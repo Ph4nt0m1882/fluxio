@@ -62,6 +62,20 @@ export function normalizeLegendPosition(raw: unknown): LegendPosition {
   return "top";
 }
 
+export interface ThresholdSpec {
+  label: string;
+  in_legend: boolean;
+  color: string;
+  linestyle: "solid" | "dashed" | "dotted" | "none";
+  linewidth: number;
+  alpha: number;
+  fill_alpha: number;
+  fill_polygons: Array<Array<[number, number]>>;
+  contour_lines: Array<Array<[number, number]>>;
+  label_anchor: [number, number] | null;
+  bound_hints: Array<[number | null, number | null]>;
+}
+
 export interface PlotCellSpec {
   id: string;
   row: number;
@@ -88,10 +102,103 @@ export interface PlotCellSpec {
   style: CellStyleOverride | null;
   description: string;
   dynamic: boolean;
+  thresholds: ThresholdSpec[];
   series: PlotSeriesSpec[];
 }
 
-export type CellSpec = NumberCellSpec | PlotCellSpec;
+export type IconAnchor = "center" | "bottom" | "top";
+
+export interface IconSpec {
+  id: string;
+  kind: "svg" | "raster";
+  svg: string | null;
+  data_uri: string;
+  view_box: [number, number, number, number];
+  force_color: boolean | string;
+  scale: number;
+  rotate: number;
+  opacity: number;
+  anchor: IconAnchor;
+  badge: string | null;
+  symbol: string;
+}
+
+export type ScatterMarkerShape =
+  | "circle"
+  | "square"
+  | "diamond"
+  | "triangle"
+  | "plus"
+  | "cross";
+
+export type ScatterMarkerId = ScatterMarkerShape | string;
+
+export function normalizeScatterMarker(raw: unknown): ScatterMarkerId {
+  const trimmed = typeof raw === "string" ? raw.trim() : "circle";
+  if (trimmed.startsWith("icon_")) return trimmed;
+  const s = trimmed.toLowerCase();
+  if (s === "square" || s === "s") return "square";
+  if (s === "diamond" || s === "d") return "diamond";
+  if (s === "triangle" || s === "^") return "triangle";
+  if (s === "plus" || s === "+") return "plus";
+  if (s === "cross" || s === "x") return "cross";
+  return "circle";
+}
+
+export interface ScatterSeriesFrame {
+  x: number[];
+  y: number[];
+  sizes?: number[];
+  colors?: Array<string | null>;
+  markers?: ScatterMarkerId[];
+}
+
+export interface ScatterSeriesSpec {
+  label: string;
+  x: number[];
+  y: number[];
+  sizes: number[];
+  colors: Array<string | null>;
+  markers: ScatterMarkerId[];
+  color: string | null;
+  marker: ScatterMarkerId;
+  alpha: number;
+  frames: ScatterSeriesFrame[] | null;
+}
+
+export interface ScatterCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "scatter";
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  merge_overlaps: boolean;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  series: ScatterSeriesSpec[];
+}
+
+export type CellSpec = NumberCellSpec | PlotCellSpec | ScatterCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -105,6 +212,7 @@ export interface FigureSpec {
   dynamic: boolean;
   theme: ThemeSpec;
   toolbar: ToolbarSpec;
+  icons: Record<string, IconSpec>;
   cells: CellSpec[];
 }
 
@@ -112,7 +220,7 @@ export interface TickUpdate {
   id: string;
   value?: number;
   formatted?: string;
-  series_data?: PlotSeriesFrame[];
+  series_data?: Array<PlotSeriesFrame & Partial<ScatterSeriesFrame>>;
 }
 
 export interface TickMessage {
@@ -176,6 +284,81 @@ function parseTuple2(raw: unknown): [number, number] | null {
     return [Number(raw[0]), Number(raw[1])];
   }
   return null;
+}
+
+function parseIconsRecord(raw: unknown): Record<string, IconSpec> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, IconSpec> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== "object") continue;
+    const o = val as Record<string, unknown>;
+    const vbRaw = Array.isArray(o.view_box) ? o.view_box : [0, 0, 24, 24];
+    const anc = String(o.anchor ?? "center").toLowerCase();
+    const fc = o.force_color;
+    out[key] = {
+      id: String(o.id ?? key),
+      kind: o.kind === "raster" ? "raster" : "svg",
+      svg: typeof o.svg === "string" ? o.svg : null,
+      data_uri: String(o.data_uri ?? ""),
+      view_box: [
+        Number(vbRaw[0] ?? 0),
+        Number(vbRaw[1] ?? 0),
+        Number(vbRaw[2] ?? 24),
+        Number(vbRaw[3] ?? 24),
+      ],
+      force_color:
+        typeof fc === "boolean" || typeof fc === "string" ? fc : false,
+      scale: Math.max(0.1, Number(o.scale ?? 1)),
+      rotate: Number(o.rotate ?? 0),
+      opacity: Math.max(0.05, Math.min(1, Number(o.opacity ?? 1))),
+      anchor: anc === "bottom" || anc === "top" ? anc : "center",
+      badge: typeof o.badge === "string" ? o.badge : null,
+      symbol: String(o.symbol ?? "◈"),
+    };
+  }
+  return out;
+}
+
+function parseThresholdsArray(raw: unknown): ThresholdSpec[] {
+  if (!Array.isArray(raw)) return [];
+  const parsePolyList = (arr: unknown): Array<Array<[number, number]>> => {
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((poly) =>
+        Array.isArray(poly)
+          ? poly
+              .filter((pt) => Array.isArray(pt) && pt.length >= 2)
+              .map((pt) => [Number(pt[0]), Number(pt[1])] as [number, number])
+          : [],
+      )
+      .filter((poly) => poly.length >= 2);
+  };
+
+  return raw
+    .filter((it) => it && typeof it === "object")
+    .map((it) => {
+      const o = it as Record<string, unknown>;
+      const ls = String(o.linestyle ?? "dashed").toLowerCase();
+      const anc = parseTuple2(o.label_anchor);
+      const rawHints = Array.isArray(o.bound_hints) ? o.bound_hints : [];
+      const hints: Array<[number | null, number | null]> = rawHints
+        .filter((h) => Array.isArray(h) && h.length >= 2)
+        .map((h) => [parseOptFiniteNumber(h[0]), parseOptFiniteNumber(h[1])]);
+      return {
+        label: String(o.label ?? ""),
+        in_legend: Boolean(o.in_legend ?? false),
+        color: typeof o.color === "string" ? o.color : "#ef4444",
+        linestyle:
+          ls === "solid" || ls === "dotted" || ls === "none" ? ls : "dashed",
+        linewidth: Math.max(0.5, Number(o.linewidth ?? 1.8)),
+        alpha: Math.max(0, Math.min(1, Number(o.alpha ?? 0.9))),
+        fill_alpha: Math.max(0, Math.min(1, Number(o.fill_alpha ?? 0.14))),
+        fill_polygons: parsePolyList(o.fill_polygons),
+        contour_lines: parsePolyList(o.contour_lines),
+        label_anchor: anc,
+        bound_hints: hints,
+      };
+    });
 }
 
 export function parseFigureSpec(raw: unknown): FigureSpec {
@@ -264,6 +447,84 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         style: styleObj,
         description: String(item.description ?? ""),
         dynamic: Boolean(item.dynamic ?? false),
+        thresholds: parseThresholdsArray(item.thresholds),
+        series,
+      };
+    }
+
+    if (kind === "scatter") {
+      const rawSeries = Array.isArray(item.series) ? item.series : [];
+      const parseScatFrame = (fr: unknown): ScatterSeriesFrame => {
+        const fObj = fr as Record<string, unknown>;
+        return {
+          x: Array.isArray(fObj.x) ? fObj.x.map((n) => Number(n)) : [],
+          y: Array.isArray(fObj.y) ? fObj.y.map((n) => Number(n)) : [],
+          sizes: Array.isArray(fObj.sizes)
+            ? fObj.sizes.map((n) => Number(n))
+            : undefined,
+          colors: Array.isArray(fObj.colors)
+            ? fObj.colors.map((c) => (typeof c === "string" ? c : null))
+            : undefined,
+          markers: Array.isArray(fObj.markers)
+            ? fObj.markers.map((m) => normalizeScatterMarker(m))
+            : undefined,
+        };
+      };
+      const series: ScatterSeriesSpec[] = rawSeries.map((sRaw) => {
+        const s = sRaw as Record<string, unknown>;
+        const xs = Array.isArray(s.x) ? s.x.map((n) => Number(n)) : [];
+        const ys = Array.isArray(s.y) ? s.y.map((n) => Number(n)) : [];
+        const defMarker = normalizeScatterMarker(s.marker);
+        return {
+          label: String(s.label ?? ""),
+          x: xs,
+          y: ys,
+          sizes: Array.isArray(s.sizes)
+            ? s.sizes.map((n) => Number(n))
+            : xs.map(() => 8),
+          colors: Array.isArray(s.colors)
+            ? s.colors.map((c) => (typeof c === "string" ? c : null))
+            : xs.map(() => null),
+          markers: Array.isArray(s.markers)
+            ? s.markers.map((m) => normalizeScatterMarker(m))
+            : xs.map(() => defMarker),
+          color: typeof s.color === "string" ? s.color : null,
+          marker: defMarker,
+          alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.9))),
+          frames: Array.isArray(s.frames) ? s.frames.map(parseScatFrame) : null,
+        };
+      });
+
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "scatter",
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        merge_overlaps: Boolean(item.merge_overlaps ?? true),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -298,6 +559,13 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
     };
   });
 
+  const icons = parseIconsRecord(obj.icons);
+  for (const c of cells) {
+    if (c.kind === "scatter" && c.icons) {
+      Object.assign(icons, c.icons);
+    }
+  }
+
   return {
     version: String(obj.version ?? "0.1"),
     id: String(obj.id ?? "fig_default"),
@@ -310,6 +578,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
     dynamic: Boolean(obj.dynamic ?? cells.some((c) => c.dynamic)),
     theme,
     toolbar,
+    icons,
     cells,
   };
 }
@@ -330,6 +599,17 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
         if (target) {
           target.x = sd.x;
           target.y = sd.y;
+        }
+      });
+    } else if (cell.kind === "scatter" && Array.isArray(upd.series_data)) {
+      upd.series_data.forEach((sd, i) => {
+        const target = cell.series[i];
+        if (target) {
+          target.x = sd.x;
+          target.y = sd.y;
+          if (sd.sizes) target.sizes = sd.sizes;
+          if (sd.colors) target.colors = sd.colors;
+          if (sd.markers) target.markers = sd.markers.map((m) => normalizeScatterMarker(m));
         }
       });
     }

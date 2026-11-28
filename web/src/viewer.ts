@@ -1,3 +1,4 @@
+import { preloadIcons } from "./icons";
 import {
   createInitialViewport,
   hitTestCell,
@@ -212,6 +213,10 @@ export class FluxioViewer {
     const bg = this.spec.theme.background_spec;
     this.bgCache = null;
     this.cellCache.clear();
+    preloadIcons(this.spec.icons, () => {
+      this.cellCache.clear();
+      this.scheduleDraw(true);
+    });
     if (bg.type === "image" && bg.data_url && typeof Image !== "undefined") {
       const img = new Image();
       img.onload = () => {
@@ -558,6 +563,19 @@ export class FluxioViewer {
             const fr = s.frames[idx]!;
             s.x = fr.x;
             s.y = fr.y;
+          }
+        }
+      } else if (cell.kind === "scatter") {
+        for (const s of cell.series) {
+          if (s.frames && s.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
+            const fr = s.frames[idx]!;
+            s.x = fr.x;
+            s.y = fr.y;
+            if (fr.sizes) s.sizes = fr.sizes;
+            if (fr.colors) s.colors = fr.colors;
+            if (fr.markers) s.markers = fr.markers;
           }
         }
       }

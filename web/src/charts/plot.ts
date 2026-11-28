@@ -11,6 +11,8 @@ import {
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
   renderAxis2DScaffold,
+  renderAxis2DThresholdFills,
+  renderAxis2DThresholdOverlays,
   renderHoverTooltip,
   type Axis2DLayout,
   type AxisBounds,
@@ -160,7 +162,25 @@ export function renderPlotChart(
     cell.xmax,
     cell.ymin,
     cell.ymax,
+    cell.thresholds,
   );
+  const plotLegendItems = [
+    ...cell.series.map((s) => ({
+      label: s.label,
+      color: s.color,
+      linestyle: s.linestyle,
+    })),
+    ...cell.thresholds
+      .filter((th) => th.in_legend && th.label.trim().length > 0)
+      .map((th) => ({
+        label: th.label,
+        color: th.color,
+        linestyle:
+          th.linestyle === "dotted" || th.linestyle === "solid"
+            ? th.linestyle
+            : ("dashed" as const),
+      })),
+  ];
 
   // Stabilize auto-scaled Y bounds on live oscillating waves so axes don't jitter or thrash scaffold cache
   if (
@@ -194,7 +214,7 @@ export function renderPlotChart(
 
     if (!cell.dynamic) {
       // Static Plot: cache the ENTIRE card + axes + curves + markers! Hover tooltip draws on top in 0.04ms!
-      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.series.length}`;
+      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.series.length}|${cell.thresholds.length}`;
       if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
         cacheEntry.canvas.width = pw;
         cacheEntry.canvas.height = ph;
@@ -219,11 +239,7 @@ export function renderPlotChart(
             ystep: cell.ystep,
             xmin: cell.xmin,
             ymin: cell.ymin,
-            legendItems: cell.series.map((s) => ({
-              label: s.label,
-              color: s.color,
-              linestyle: s.linestyle,
-            })),
+            legendItems: plotLegendItems,
           });
           renderAxis2DHeaderAndLegend(
             cctx,
@@ -242,7 +258,21 @@ export function renderPlotChart(
             cell.ylabel,
             cell.grid,
           );
+          renderAxis2DThresholdFills(
+            cctx,
+            localLayout.area,
+            bounds,
+            cell.thresholds,
+          );
           drawPlotCurvesIntoArea(cctx, cell, cs, localLayout, strokeScale);
+          renderAxis2DThresholdOverlays(
+            cctx,
+            localLayout.area,
+            bounds,
+            cell.thresholds,
+            cs,
+            strokeScale,
+          );
 
           const worldArea = {
             x: rect.x + (localLayout.area.x - pad),
@@ -280,7 +310,7 @@ export function renderPlotChart(
     }
 
     // Dynamic Plot: cache Card + Crescent + Title + Legend + Grid + Ticks + Axis Titles; ONLY stroke curves per tick!
-    const key = `plotDyn|${pw}x${ph}|${dpr}|${hStep}|${playing}|${bKey}|${cell.series.length}`;
+    const key = `plotDyn|${pw}x${ph}|${dpr}|${hStep}|${playing}|${bKey}|${cell.series.length}|${cell.thresholds.length}`;
     if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
       cacheEntry.canvas.width = pw;
       cacheEntry.canvas.height = ph;
@@ -305,11 +335,7 @@ export function renderPlotChart(
           ystep: cell.ystep,
           xmin: cell.xmin,
           ymin: cell.ymin,
-          legendItems: cell.series.map((s) => ({
-            label: s.label,
-            color: s.color,
-            linestyle: s.linestyle,
-          })),
+          legendItems: plotLegendItems,
         });
         renderAxis2DHeaderAndLegend(
           cctx,
@@ -327,6 +353,12 @@ export function renderPlotChart(
           cell.xlabel,
           cell.ylabel,
           cell.grid,
+        );
+        renderAxis2DThresholdFills(
+          cctx,
+          localLayout.area,
+          bounds,
+          cell.thresholds,
         );
 
         const worldArea = {
@@ -354,6 +386,14 @@ export function renderPlotChart(
     if (cacheEntry.plotMeta) {
       const worldLayout = cacheEntry.plotMeta.layout;
       drawPlotCurvesIntoArea(ctx, cell, cs, worldLayout, strokeScale);
+      renderAxis2DThresholdOverlays(
+        ctx,
+        worldLayout.area,
+        worldLayout.bounds,
+        cell.thresholds,
+        cs,
+        strokeScale,
+      );
       if (eased > 0.01 && pointerWorld) {
         const snapped = findNearestPlotPoint(
           cell,
@@ -382,11 +422,7 @@ export function renderPlotChart(
     ystep: cell.ystep,
     xmin: cell.xmin,
     ymin: cell.ymin,
-    legendItems: cell.series.map((s) => ({
-      label: s.label,
-      color: s.color,
-      linestyle: s.linestyle,
-    })),
+    legendItems: plotLegendItems,
   });
   renderAxis2DHeaderAndLegend(
     ctx,
@@ -398,7 +434,16 @@ export function renderPlotChart(
     playing,
   );
   renderAxis2DScaffold(ctx, layout, cs, cell.xlabel, cell.ylabel, cell.grid);
+  renderAxis2DThresholdFills(ctx, layout.area, bounds, cell.thresholds);
   drawPlotCurvesIntoArea(ctx, cell, cs, layout, strokeScale);
+  renderAxis2DThresholdOverlays(
+    ctx,
+    layout.area,
+    bounds,
+    cell.thresholds,
+    cs,
+    strokeScale,
+  );
 
   if (eased > 0.01 && pointerWorld) {
     const snapped = findNearestPlotPoint(

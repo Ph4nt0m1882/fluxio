@@ -22,6 +22,10 @@ import {
   TOOLBAR_ICONS,
 } from "../src/renderer";
 import { computeCardUiScale } from "../src/charts/base";
+import {
+  clusterScatterPoints,
+  findNearestScatterCluster,
+} from "../src/charts/scatter";
 import { renderBlockDigits } from "../src/text_digits";
 import {
   computeAxis2DBounds,
@@ -269,5 +273,281 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     expect(computeFigureUiScale(2560, 1440)).toBeGreaterThan(1.7);
     expect(computeCardUiScale(420, 260)).toBe(1.0);
     expect(computeCardUiScale(1800, 900)).toBeGreaterThan(1.7);
+  });
+
+  it("parses Scatter specs, normalizes 6 marker shapes, and fuses overlapping points into radial clusters", () => {
+    const scatSpec = parseFigureSpec({
+      version: "0.1",
+      id: "fig_scat",
+      title: "Scatter Test",
+      rows: 1,
+      cols: 1,
+      size: [800, 450],
+      fps: 60,
+      dynamic: false,
+      theme: { name: "dark" },
+      cells: [
+        {
+          id: "s_0_0",
+          row: 0,
+          col: 0,
+          row_span: 1,
+          col_span: 1,
+          kind: "scatter",
+          label: "Fusion",
+          xlabel: "X",
+          ylabel: "Y",
+          merge_overlaps: true,
+          series: [
+            {
+              label: "Cluster",
+              x: [2, 2, 2, 2, 6],
+              y: [3, 3, 3, 3, 7],
+              sizes: [10, 12, 10, 14, 8],
+              colors: ["#38bdf8", "#f97316", "#22c55e", "#ef4444", "#a855f7"],
+              markers: ["o", "d", "+", "x", "s"],
+              marker: "o",
+              alpha: 0.9,
+            },
+          ],
+        },
+      ],
+    });
+
+    const sCell = scatSpec.cells[0]!;
+    expect(sCell.kind).toBe("scatter");
+    if (sCell.kind === "scatter") {
+      expect(sCell.series[0]!.markers).toEqual([
+        "circle",
+        "diamond",
+        "plus",
+        "cross",
+        "square",
+      ]);
+      const cs = resolveCellStyle(scatSpec.theme, null, null);
+      const area = { x: 60, y: 60, width: 400, height: 240 };
+      const bounds = { xMin: 0, xMax: 10, yMin: 0, yMax: 10 };
+      const clusters = clusterScatterPoints(sCell, cs, area, bounds, 1.0);
+      // 4 points at (2, 3) fuse into 1 cluster of 4 slices, plus 1 singleton at (6, 7)
+      expect(clusters.length).toBe(2);
+      expect(clusters[0]!.length).toBe(4);
+      expect(clusters[1]!.length).toBe(1);
+
+      const hit = findNearestScatterCluster(
+        clusters,
+        area,
+        clusters[0]![0]!.canvasX + 3,
+        clusters[0]![0]!.canvasY - 2,
+      );
+      expect(hit).not.toBeNull();
+      expect(hit!.length).toBe(4);
+    }
+  });
+
+  it("parses deduplicated fx.Icon specs and clusters custom SVG icon markers", () => {
+    const iconSpecFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_icons",
+      title: "Fast-Food Icons",
+      rows: 1,
+      cols: 1,
+      size: [800, 450],
+      fps: 60,
+      dynamic: false,
+      theme: { name: "dark" },
+      icons: {
+        icon_burger: {
+          id: "icon_burger",
+          kind: "svg",
+          svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#000"/></svg>',
+          data_uri: "data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiPjwvc3ZnPg==",
+          view_box: [0, 0, 24, 24],
+          force_color: true,
+          scale: 1.2,
+          rotate: 0,
+          opacity: 1.0,
+          anchor: "center",
+          badge: null,
+          symbol: "🍔",
+        },
+        icon_pizza: {
+          id: "icon_pizza",
+          kind: "svg",
+          svg: '<svg viewBox="0 0 24 24"><polygon points="12,2 22,20 2,20" fill="#000"/></svg>',
+          data_uri: "data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiPjwvc3ZnPg==",
+          view_box: [0, 0, 24, 24],
+          force_color: "#ef4444",
+          scale: 1.1,
+          rotate: 15,
+          opacity: 0.95,
+          anchor: "bottom",
+          badge: "#ffffff",
+          symbol: "🍕",
+        },
+      },
+      cells: [
+        {
+          id: "s_ic",
+          row: 0,
+          col: 0,
+          row_span: 1,
+          col_span: 1,
+          kind: "scatter",
+          label: "Burger vs Pizza",
+          merge_overlaps: true,
+          series: [
+            {
+              label: "Restaurants",
+              x: [3, 3, 7],
+              y: [4, 4, 8],
+              sizes: [12, 12, 14],
+              colors: ["#f97316", "#eab308", "#22c55e"],
+              markers: ["icon_burger", "icon_pizza", "icon_burger"],
+              marker: "icon_burger",
+              alpha: 0.95,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(Object.keys(iconSpecFig.icons)).toEqual(["icon_burger", "icon_pizza"]);
+    expect(iconSpecFig.icons["icon_burger"]!.force_color).toBe(true);
+    expect(iconSpecFig.icons["icon_pizza"]!.force_color).toBe("#ef4444");
+    expect(iconSpecFig.icons["icon_pizza"]!.anchor).toBe("bottom");
+    expect(iconSpecFig.icons["icon_pizza"]!.badge).toBe("#ffffff");
+
+    const cell = iconSpecFig.cells[0]!;
+    expect(cell.kind).toBe("scatter");
+    if (cell.kind === "scatter") {
+      expect(cell.series[0]!.markers).toEqual([
+        "icon_burger",
+        "icon_pizza",
+        "icon_burger",
+      ]);
+      const cs = resolveCellStyle(iconSpecFig.theme, null, null);
+      const area = { x: 60, y: 60, width: 400, height: 240 };
+      const bounds = { xMin: 0, xMax: 10, yMin: 0, yMax: 10 };
+      const clusters = clusterScatterPoints(
+        cell,
+        cs,
+        area,
+        bounds,
+        1.0,
+        1.6,
+        iconSpecFig.icons,
+      );
+      expect(clusters.length).toBe(2);
+      expect(clusters[0]!.length).toBe(2);
+      expect(clusters[0]![0]!.icon?.id).toBe("icon_burger");
+      expect(clusters[0]![1]!.icon?.id).toBe("icon_pizza");
+      // Pizza has fixed force_color="#ef4444", while Burger tints to point color "#f97316"
+      expect(clusters[0]![0]!.color).toBe("#f97316");
+      expect(clusters[0]![1]!.color).toBe("#ef4444");
+    }
+  });
+
+  it("parses Axis2D thresholds (lines, bands, polygons, declarative zones) on Plot & Scatter", () => {
+    const thFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_th",
+      title: "Thresholds Test",
+      rows: 1,
+      cols: 2,
+      size: [900, 420],
+      fps: 60,
+      dynamic: false,
+      theme: { name: "dark" },
+      cells: [
+        {
+          id: "p_0",
+          row: 0,
+          col: 0,
+          row_span: 1,
+          col_span: 1,
+          kind: "plot",
+          label: "Plot With Threshold",
+          series: [{ label: "S1", x: [0, 5], y: [20, 90] }],
+          thresholds: [
+            {
+              label: "Critical > 80",
+              in_legend: true,
+              color: "#ef4444",
+              linestyle: "dashed",
+              linewidth: 1.8,
+              alpha: 0.9,
+              fill_alpha: 0.14,
+              fill_polygons: [
+                [
+                  [0, 80],
+                  [5, 80],
+                  [5, 100],
+                  [0, 100],
+                ],
+              ],
+              contour_lines: [
+                [
+                  [0, 80],
+                  [5, 80],
+                ],
+              ],
+              label_anchor: [4.8, 80],
+            },
+          ],
+        },
+        {
+          id: "s_1",
+          row: 0,
+          col: 1,
+          row_span: 1,
+          col_span: 1,
+          kind: "scatter",
+          label: "Scatter With Zone",
+          series: [{ label: "Pts", x: [1, 4], y: [2, 6], sizes: [8, 8], colors: [null, null], markers: ["o", "s"], marker: "o", alpha: 0.9 }],
+          thresholds: [
+            {
+              label: "Safe Zone",
+              in_legend: false,
+              color: "#22c55e",
+              linestyle: "solid",
+              linewidth: 1.6,
+              alpha: 0.85,
+              fill_alpha: 0.16,
+              fill_polygons: [
+                [
+                  [1, 1],
+                  [3, 1],
+                  [3, 4],
+                  [1, 4],
+                ],
+              ],
+              contour_lines: [
+                [
+                  [1, 1],
+                  [3, 1],
+                  [3, 4],
+                  [1, 4],
+                  [1, 1],
+                ],
+              ],
+              label_anchor: [2, 4],
+            },
+          ],
+        },
+      ],
+    });
+
+    const pCell = thFig.cells[0]!;
+    const sCell = thFig.cells[1]!;
+    expect(pCell.kind).toBe("plot");
+    expect(sCell.kind).toBe("scatter");
+    if (pCell.kind === "plot" && sCell.kind === "scatter") {
+      expect(pCell.thresholds.length).toBe(1);
+      expect(pCell.thresholds[0]!.label).toBe("Critical > 80");
+      expect(pCell.thresholds[0]!.in_legend).toBe(true);
+      expect(pCell.thresholds[0]!.fill_polygons[0]!.length).toBe(4);
+      expect(sCell.thresholds.length).toBe(1);
+      expect(sCell.thresholds[0]!.contour_lines[0]!.length).toBe(5);
+    }
   });
 });

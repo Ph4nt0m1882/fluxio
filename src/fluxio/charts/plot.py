@@ -8,6 +8,12 @@ from dataclasses import dataclass, field
 from typing import Any
 from PIL import Image, ImageDraw
 from ..theme import MONOSPACE_STACK, resolve_cell_style
+from ..threshold import (
+    render_thresholds_pillow_fills,
+    render_thresholds_pillow_overlays,
+    render_thresholds_svg_fills,
+    render_thresholds_svg_overlays,
+)
 from .base import register_chart_renderers
 from .braille import BrailleCanvas, _ansi_fg
 from .families import (
@@ -248,7 +254,7 @@ class Plot(Axis2D):
             legend=legend,
             label=card_title,
             description=description,
-            color=color,
+            color=None,
             title=title,
             subtitle=subtitle,
             theme=theme,
@@ -410,6 +416,8 @@ class Plot(Axis2D):
                 }
             )
 
+        compiled_th = self.compile_thresholds_for_series(series_specs)
+
         return {
             "id": self.id,
             "row": self.row,
@@ -437,6 +445,7 @@ class Plot(Axis2D):
             "resolved_style": resolved,
             "description": self.description,
             "dynamic": self.is_dynamic,
+            "thresholds": compiled_th,
             "series": series_specs,
         }
 
@@ -568,7 +577,13 @@ def _render_plot_pillow(
 
     series_list = cell.get("series", [])
     leg_mode = normalize_legend_pos(cell.get("legend", True))
-    has_any_lbl = any(str(sr.get("label", "")).strip() for sr in series_list)
+    thresholds = cell.get("thresholds") or []
+    leg_items_all = list(series_list) + [
+        {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
+        for th in thresholds
+        if th.get("in_legend") and str(th.get("label", "")).strip()
+    ]
+    has_any_lbl = any(str(sr.get("label", "")).strip() for sr in leg_items_all)
     eff_leg = leg_mode if has_any_lbl else "none"
 
     label = str(cell.get("label", "")).strip()
@@ -609,7 +624,7 @@ def _render_plot_pillow(
     )
     leg_rows = (
         _pack_legend_rows(
-            series_list,
+            leg_items_all,
             cs,
             is_rev,
             leg_avail_w,
@@ -644,6 +659,7 @@ def _render_plot_pillow(
         xmax=cell.get("xmax"),
         ymin=cell.get("ymin"),
         ymax=cell.get("ymax"),
+        thresholds=thresholds,
     )
     est_ax_h = max(32.0 * s, ch_i - top_pad - bot_pad)
     y_ticks = compute_axis_ticks(
@@ -768,6 +784,17 @@ def _render_plot_pillow(
     ph_i = max(4, int(round(ax_h)))
     plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
 
+    def to_local_x(xv: float) -> float:
+        return ((xv - x_min) / (x_max - x_min or 1.0)) * pw_i
+
+    def to_local_y(yv: float) -> float:
+        return ph_i - ((yv - y_min) / (y_max - y_min or 1.0)) * ph_i
+
+    if thresholds:
+        plot_layer = render_thresholds_pillow_fills(
+            plot_layer, thresholds, to_local_x, to_local_y, rgba
+        )
+
     base_data_y = max(y_min, min(y_max, 0.0))
     base_local_y = ph_i - ((base_data_y - y_min) / (y_max - y_min or 1.0)) * ph_i
 
@@ -845,6 +872,20 @@ def _render_plot_pillow(
                         [px - mr, py - mr, px + mr, py + mr], fill=rgba(s_col, 1.0)
                     )
 
+    if thresholds:
+        render_thresholds_pillow_overlays(
+            plot_layer,
+            thresholds,
+            to_local_x,
+            to_local_y,
+            rgba,
+            load_font,
+            fscale,
+            s,
+            is_mono,
+            _draw_dashed_polyline_pillow,
+        )
+
     tdraw._image.alpha_composite(plot_layer, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
 
     # Dedicated wrapped legend band (top under title, or bottom under xlabel)
@@ -897,7 +938,13 @@ def _render_plot_svg(
 
     series_list = cell.get("series", [])
     leg_mode = normalize_legend_pos(cell.get("legend", True))
-    has_any_lbl = any(str(sr.get("label", "")).strip() for sr in series_list)
+    thresholds = cell.get("thresholds") or []
+    leg_items_all = list(series_list) + [
+        {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
+        for th in thresholds
+        if th.get("in_legend") and str(th.get("label", "")).strip()
+    ]
+    has_any_lbl = any(str(sr.get("label", "")).strip() for sr in leg_items_all)
     eff_leg = leg_mode if has_any_lbl else "none"
 
     label = str(cell.get("label", "")).strip()
@@ -913,7 +960,7 @@ def _render_plot_svg(
     )
     leg_rows = (
         _pack_legend_rows(
-            series_list,
+            leg_items_all,
             cs,
             is_rev,
             leg_avail_w,
@@ -947,6 +994,7 @@ def _render_plot_svg(
         xmax=cell.get("xmax"),
         ymin=cell.get("ymin"),
         ymax=cell.get("ymax"),
+        thresholds=thresholds,
     )
     est_ax_h = max(32.0, rh - top_pad - bot_pad)
     y_ticks = compute_axis_ticks(
@@ -1068,6 +1116,8 @@ def _render_plot_svg(
         f"</clipPath></defs>"
     )
     parts.append(f'  <g clip-path="url(#{clip_plot_id})">')
+    if thresholds:
+        parts.extend(render_thresholds_svg_fills(thresholds, to_svg_x, to_svg_y))
 
     base_data_y = max(y_min, min(y_max, 0.0))
     base_svg_y = to_svg_y(base_data_y)
@@ -1135,6 +1185,12 @@ def _render_plot_svg(
                         f'    <circle cx="{px:.2f}" cy="{py:.2f}" r="{r_mk}" fill="{s_col}" />'
                     )
 
+    if thresholds:
+        parts.extend(
+            render_thresholds_svg_overlays(
+                thresholds, to_svg_x, to_svg_y, ax_x, ax_y, ax_w, ax_h, cell_font, fscale
+            )
+        )
     parts.append("  </g>")
 
     if leg_rows:
@@ -1183,6 +1239,7 @@ def _render_plot_tui(
     primary_accent = str(helpers.get("accent_hex", "#38bdf8"))
 
     series_list = cell.get("series", [])
+    thresholds_tui = cell.get("thresholds") or []
     x_min, x_max, y_min, y_max = compute_axis2d_bounds(
         series_list,
         cell.get("xlim"),
@@ -1191,6 +1248,7 @@ def _render_plot_tui(
         xmax=cell.get("xmax"),
         ymin=cell.get("ymin"),
         ymax=cell.get("ymax"),
+        thresholds=thresholds_tui,
     )
 
     leg_mode = normalize_legend_pos(cell.get("legend", True))
@@ -1214,6 +1272,19 @@ def _render_plot_tui(
     right_pad = max(0, inner_w - y_col_w - canvas_w)
 
     braille = BrailleCanvas(canvas_w, canvas_h)
+
+    for th in thresholds_tui:
+        th_col = str(th.get("color", "#ef4444"))
+        th_ls = str(th.get("linestyle", "dashed"))
+        if th_ls == "none":
+            continue
+        for c_line in th.get("contour_lines") or ():
+            for k_i in range(len(c_line) - 1):
+                px0 = max(0, min(braille.px_w - 1, int(round(((float(c_line[k_i][0]) - x_min) / (x_max - x_min or 1.0)) * (braille.px_w - 1)))))
+                py0 = max(0, min(braille.px_h - 1, int(round((braille.px_h - 1) - ((float(c_line[k_i][1]) - y_min) / (y_max - y_min or 1.0)) * (braille.px_h - 1)))))
+                px1 = max(0, min(braille.px_w - 1, int(round(((float(c_line[k_i + 1][0]) - x_min) / (x_max - x_min or 1.0)) * (braille.px_w - 1)))))
+                py1 = max(0, min(braille.px_h - 1, int(round((braille.px_h - 1) - ((float(c_line[k_i + 1][1]) - y_min) / (y_max - y_min or 1.0)) * (braille.px_h - 1)))))
+                braille.draw_line(px0, py0, px1, py1, th_col, linestyle=th_ls)
 
     for idx, sr in enumerate(series_list):
         xs = sr.get("x", [])

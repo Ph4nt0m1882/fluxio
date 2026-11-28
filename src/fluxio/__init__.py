@@ -9,12 +9,15 @@ from .charts import (
     Number,
     Plot,
     Polar2D,
+    Scatter,
     Scene,
     Space3D,
     Visual,
 )
 from .figure import Figure, FigureStyle, SubplotSlot
+from .icon import Icon
 from .protocol import NumberCell, ToolbarConfig
+from .threshold import Threshold
 from .text_render import render_spec_to_terminal
 from .theme import (
     BUILTIN_THEMES,
@@ -39,14 +42,17 @@ __all__ = [
     "Figure",
     "FigureStyle",
     "Gradient",
+    "Icon",
     "Indicator",
     "Number",
     "NumberCell",
     "Plot",
     "Polar2D",
+    "Scatter",
     "Scene",
     "Space3D",
     "SubplotSlot",
+    "Threshold",
     "ToolbarConfig",
     "Visual",
     "llm_context",

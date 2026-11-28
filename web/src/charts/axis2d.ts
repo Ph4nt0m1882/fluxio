@@ -1,8 +1,12 @@
 import type { GridRect } from "../layout";
+import { drawIconCanvas } from "../icons";
 import {
   normalizeLegendPosition,
+  type IconSpec,
   type LegendPosition,
   type PlotCellSpec,
+  type ScatterMarkerShape,
+  type ThresholdSpec,
 } from "../protocol";
 import { MONOSPACE_STACK, rgbaString, type ResolvedCellStyle } from "../themes";
 import { addRoundedRectSubpath, computeCardUiScale } from "./base";
@@ -160,6 +164,7 @@ export function computeAxis2DBounds(
   xmax?: number | null,
   ymin?: number | null,
   ymax?: number | null,
+  thresholds?: ThresholdSpec[],
 ): AxisBounds {
   const effXMin =
     typeof xmin === "number" && Number.isFinite(xmin)
@@ -201,6 +206,21 @@ export function computeAxis2DBounds(
         if (xv > xMax) xMax = xv;
         if (yv < yMin) yMin = yv;
         if (yv > yMax) yMax = yv;
+      }
+    }
+  }
+
+  if (thresholds) {
+    for (const th of thresholds) {
+      for (const [hx, hy] of th.bound_hints) {
+        if (typeof hx === "number" && Number.isFinite(hx)) {
+          if (hx < xMin) xMin = hx;
+          if (hx > xMax) xMax = hx;
+        }
+        if (typeof hy === "number" && Number.isFinite(hy)) {
+          if (hy < yMin) yMin = hy;
+          if (hy > yMax) yMax = hy;
+        }
       }
     }
   }
@@ -268,12 +288,16 @@ export interface LegendItemInput {
   label: string;
   color: string | null;
   linestyle?: "solid" | "dashed" | "dotted";
+  markerShape?: ScatterMarkerShape;
+  markerIcon?: IconSpec;
 }
 
 export interface PlacedLegendItem {
   label: string;
   color: string;
   linestyle: "solid" | "dashed" | "dotted";
+  markerShape?: ScatterMarkerShape;
+  markerIcon?: IconSpec;
   width: number;
 }
 
@@ -343,10 +367,26 @@ export function packLegendRows(
 
     if (curRow.length > 0 && curW + needed > maxW) {
       rows.push(curRow);
-      curRow = [{ label: lbl, color: col, linestyle: ls, width: itemW }];
+      curRow = [
+        {
+          label: lbl,
+          color: col,
+          linestyle: ls,
+          markerShape: it.markerShape,
+          markerIcon: it.markerIcon,
+          width: itemW,
+        },
+      ];
       curW = itemW;
     } else {
-      curRow.push({ label: lbl, color: col, linestyle: ls, width: itemW });
+      curRow.push({
+        label: lbl,
+        color: col,
+        linestyle: ls,
+        markerShape: it.markerShape,
+        markerIcon: it.markerIcon,
+        width: itemW,
+      });
       curW += needed;
     }
   });
@@ -573,16 +613,38 @@ export function renderAxis2DHeaderAndLegend(
       const cy = layout.legendBaseY + (rIdx + 0.5) * layout.legendRowHeight;
       let curX = rect.x + padX;
       for (const item of row) {
-        ctx.beginPath();
-        if (item.linestyle === "dashed") ctx.setLineDash([4, 3]);
-        else if (item.linestyle === "dotted") ctx.setLineDash([1.5, 2.5]);
-        else ctx.setLineDash([]);
-        ctx.strokeStyle = item.color;
-        ctx.lineWidth = 2.4;
-        ctx.moveTo(curX, cy);
-        ctx.lineTo(curX + swLen, cy);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        if (item.markerIcon) {
+          drawIconCanvas(
+            ctx,
+            item.markerIcon,
+            curX + swLen * 0.5,
+            cy,
+            5 * s,
+            item.color,
+            1.0,
+            true,
+          );
+        } else if (item.markerShape) {
+          drawMiniLegendShape(
+            ctx,
+            curX + swLen * 0.5,
+            cy,
+            5 * s,
+            item.markerShape,
+            item.color,
+          );
+        } else {
+          ctx.beginPath();
+          if (item.linestyle === "dashed") ctx.setLineDash([4, 3]);
+          else if (item.linestyle === "dotted") ctx.setLineDash([1.5, 2.5]);
+          else ctx.setLineDash([]);
+          ctx.strokeStyle = item.color;
+          ctx.lineWidth = 2.4;
+          ctx.moveTo(curX, cy);
+          ctx.lineTo(curX + swLen, cy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
 
         ctx.fillStyle = textCol;
         ctx.fillText(item.label, curX + swLen + swGap, cy);
@@ -591,6 +653,62 @@ export function renderAxis2DHeaderAndLegend(
     });
   }
   ctx.restore();
+}
+
+function drawMiniLegendShape(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  shape: ScatterMarkerShape,
+  color: string,
+): void {
+  ctx.beginPath();
+  if (shape === "circle") {
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  } else if (shape === "square") {
+    const h = r * 0.88;
+    ctx.rect(cx - h, cy - h, h * 2, h * 2);
+  } else if (shape === "diamond") {
+    const d = r * 1.15;
+    ctx.moveTo(cx, cy - d);
+    ctx.lineTo(cx + d, cy);
+    ctx.lineTo(cx, cy + d);
+    ctx.lineTo(cx - d, cy);
+    ctx.closePath();
+  } else if (shape === "triangle") {
+    ctx.moveTo(cx, cy - r * 1.16);
+    ctx.lineTo(cx + r * 1.06, cy + r * 0.82);
+    ctx.lineTo(cx - r * 1.06, cy + r * 0.82);
+    ctx.closePath();
+  } else {
+    const L = r * 1.1;
+    const t = r * 0.38;
+    const pts: Array<[number, number]> = [
+      [-t, -L],
+      [t, -L],
+      [t, -t],
+      [L, -t],
+      [L, t],
+      [t, t],
+      [t, L],
+      [-t, L],
+      [-t, t],
+      [-L, t],
+      [-L, -t],
+      [-t, -t],
+    ];
+    const c45 = Math.SQRT1_2;
+    pts.forEach(([dx, dy], idx) => {
+      const rx = shape === "cross" ? (dx - dy) * c45 : dx;
+      const ry = shape === "cross" ? (dx + dy) * c45 : dy;
+      if (idx === 0) ctx.moveTo(cx + rx, cy + ry);
+      else ctx.lineTo(cx + rx, cy + ry);
+    });
+    ctx.closePath();
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
 }
 
 export function renderAxis2DScaffold(
@@ -816,6 +934,157 @@ export function renderHoverTooltip(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText(text, bx + 10, by + boxH / 2);
+
+  ctx.restore();
+}
+
+export function renderAxis2DThresholdFills(
+  ctx: CanvasRenderingContext2D,
+  area: PlotArea,
+  bounds: AxisBounds,
+  thresholds: ThresholdSpec[] | undefined,
+): void {
+  if (!thresholds || thresholds.length === 0) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(
+    Math.floor(area.x),
+    Math.floor(area.y),
+    Math.ceil(area.width),
+    Math.ceil(area.height),
+  );
+  ctx.clip();
+
+  for (const th of thresholds) {
+    if (th.fill_polygons.length === 0 || th.fill_alpha <= 1e-4) continue;
+    ctx.beginPath();
+    for (const poly of th.fill_polygons) {
+      if (poly.length < 3) continue;
+      ctx.moveTo(
+        dataToCanvasX(poly[0]![0], area, bounds),
+        dataToCanvasY(poly[0]![1], area, bounds),
+      );
+      for (let i = 1; i < poly.length; i++) {
+        ctx.lineTo(
+          dataToCanvasX(poly[i]![0], area, bounds),
+          dataToCanvasY(poly[i]![1], area, bounds),
+        );
+      }
+      ctx.closePath();
+    }
+    ctx.fillStyle = rgbaString(th.color, th.fill_alpha);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function renderAxis2DThresholdOverlays(
+  ctx: CanvasRenderingContext2D,
+  area: PlotArea,
+  bounds: AxisBounds,
+  thresholds: ThresholdSpec[] | undefined,
+  cs: ResolvedCellStyle,
+  strokeScale = 1,
+): void {
+  if (!thresholds || thresholds.length === 0) return;
+  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
+  const s = cs.font_scale * strokeScale;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(
+    Math.floor(area.x),
+    Math.floor(area.y),
+    Math.ceil(area.width),
+    Math.ceil(area.height),
+  );
+  ctx.clip();
+
+  const placedBadges: Array<[number, number, number, number]> = [];
+  for (const th of thresholds) {
+    if (th.linestyle !== "none" && th.alpha > 1e-4 && th.contour_lines.length > 0) {
+      ctx.beginPath();
+      if (th.linestyle === "dashed") {
+        ctx.setLineDash([6 * strokeScale, 4 * strokeScale]);
+      } else if (th.linestyle === "dotted") {
+        ctx.setLineDash([2 * strokeScale, 3.5 * strokeScale]);
+      } else {
+        ctx.setLineDash([]);
+      }
+      for (const line of th.contour_lines) {
+        if (line.length < 2) continue;
+        ctx.moveTo(
+          dataToCanvasX(line[0]![0], area, bounds),
+          dataToCanvasY(line[0]![1], area, bounds),
+        );
+        for (let i = 1; i < line.length; i++) {
+          ctx.lineTo(
+            dataToCanvasX(line[i]![0], area, bounds),
+            dataToCanvasY(line[i]![1], area, bounds),
+          );
+        }
+      }
+      ctx.strokeStyle = rgbaString(th.color, th.alpha);
+      ctx.lineWidth = Math.max(1, th.linewidth * strokeScale);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const lbl = th.label.trim();
+    if (lbl && th.label_anchor) {
+      const px = dataToCanvasX(th.label_anchor[0], area, bounds);
+      const py = dataToCanvasY(th.label_anchor[1], area, bounds);
+      const badgeFontPx = Math.max(9, Math.round(10.5 * s));
+      ctx.font = `700 ${badgeFontPx}px ${font}`;
+      const tw = ctx.measureText(lbl).width;
+      const bw = tw + 12 * strokeScale;
+      const bh = 17 * s;
+      const bx = Math.max(
+        area.x + 3,
+        Math.min(area.x + area.width - bw - 3, px - bw * 0.5),
+      );
+      let by = Math.max(
+        area.y + 3,
+        Math.min(area.y + area.height - bh - 3, py - bh * 0.5),
+      );
+      const gap = 3 * strokeScale;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const hit = placedBadges.find(
+          ([ox, oy, ow, oh]) =>
+            bx < ox + ow + gap &&
+            bx + bw + gap > ox &&
+            by < oy + oh + gap &&
+            by + bh + gap > oy,
+        );
+        if (!hit) break;
+        const [, oy, , oh] = hit;
+        if (oy + oh + gap + bh <= area.y + area.height - 3) {
+          by = oy + oh + gap;
+        } else if (oy - bh - gap >= area.y + 3) {
+          by = oy - bh - gap;
+        } else {
+          break;
+        }
+      }
+      placedBadges.push([bx, by, bw, bh]);
+
+      ctx.beginPath();
+      addRoundedRectSubpath(ctx, bx, by, bw, bh, 5);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = rgbaString(th.color, 0.85);
+      ctx.stroke();
+
+      ctx.fillStyle = th.color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(lbl, bx + bw * 0.5, by + bh * 0.5);
+    }
+  }
 
   ctx.restore();
 }

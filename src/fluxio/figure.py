@@ -9,10 +9,11 @@ from collections.abc import Iterator, MutableMapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .charts import Number, NumberSource, Plot, Visual
+from .charts import Axis2D, Number, NumberSource, Plot, Scatter, Visual
 from .html_export import render_jupyter_html, render_standalone_html
 from .protocol import ToolbarConfig
 from .render_2d import save_gif, save_png, save_svg, save_video
+from .threshold import Threshold
 from .text_render import (
     get_active_ipython_kernel,
     live_print_figure,
@@ -269,6 +270,86 @@ class SubplotSlot:
             row_span=row_span,
             col_span=col_span,
         )
+
+    def scatter(
+        self,
+        x_or_y: Any = None,
+        y: Any = None,
+        *,
+        s: Any = 8.0,
+        sizes: Any = None,
+        color: Any = None,
+        cmap: str = "viridis",
+        marker: Any = "circle",
+        alpha: float = 0.90,
+        merge_overlaps: bool = True,
+        label: str = "",
+        max_points: int = 120,
+        card_title: str = "",
+        xlabel: str = "",
+        ylabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = True,
+        legend: bool | str = True,
+        description: str = "",
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Scatter:
+        return self._figure.scatter(
+            x_or_y,
+            y,
+            s=s,
+            sizes=sizes,
+            color=color,
+            cmap=cmap,
+            marker=marker,
+            alpha=alpha,
+            merge_overlaps=merge_overlaps,
+            label=label,
+            max_points=max_points,
+            card_title=card_title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            xlim=xlim,
+            ylim=ylim,
+            xmin=xmin,
+            xmax=xmax,
+            xstep=xstep,
+            ymin=ymin,
+            ymax=ymax,
+            ystep=ystep,
+            grid=grid,
+            legend=legend,
+            description=description,
+            row=self._row,
+            col=self._col,
+            row_span=row_span,
+            col_span=col_span,
+        )
+
+
+    def threshold(
+        self,
+        threshold_or_where: Any = None,
+        **kwargs: Any,
+    ) -> Axis2D:
+        """Attach a `Threshold` onto the existing `Axis2D` chart at `(row, col)`."""
+        existing = next(
+            (c for c in self._figure.cells if c.row == self._row and c.col == self._col),
+            None,
+        )
+        if not isinstance(existing, Axis2D):
+            raise RuntimeError(
+                f"No Axis2D chart at ({self._row}, {self._col}) to attach a threshold to."
+            )
+        return existing.threshold(threshold_or_where, **kwargs)
 
 
 class Figure:
@@ -545,6 +626,102 @@ class Figure:
         self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
         return visual
 
+    def scatter(
+        self,
+        x_or_y: Any = None,
+        y: Any = None,
+        *,
+        s: Any = 8.0,
+        sizes: Any = None,
+        color: Any = None,
+        cmap: str = "viridis",
+        marker: Any = "circle",
+        alpha: float = 0.90,
+        merge_overlaps: bool = True,
+        label: str = "",
+        max_points: int = 120,
+        card_title: str = "",
+        xlabel: str = "",
+        ylabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = True,
+        legend: bool | str = True,
+        description: str = "",
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Scatter:
+        """Add or superpose a 2D point cloud (`Scatter`) on the target grid cell."""
+        if row is not None and col is not None:
+            for existing in self.cells:
+                if existing.row == row and existing.col == col:
+                    if isinstance(existing, Scatter):
+                        return existing.scatter(
+                            x_or_y,
+                            y,
+                            s=s,
+                            sizes=sizes,
+                            color=color,
+                            cmap=cmap,
+                            marker=marker,
+                            alpha=alpha,
+                            merge_overlaps=merge_overlaps,
+                            label=label,
+                            max_points=max_points,
+                            xlabel=xlabel or None,
+                            ylabel=ylabel or None,
+                            card_title=card_title or None,
+                            xlim=xlim,
+                            ylim=ylim,
+                            xmin=xmin,
+                            xmax=xmax,
+                            xstep=xstep,
+                            ymin=ymin,
+                            ymax=ymax,
+                            ystep=ystep,
+                        )
+                    break
+
+        visual = Scatter(
+            x_or_y,
+            y,
+            s=s,
+            sizes=sizes,
+            color=color,
+            cmap=cmap,
+            marker=marker,
+            alpha=alpha,
+            merge_overlaps=merge_overlaps,
+            label=label,
+            max_points=max_points,
+            card_title=card_title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            xlim=xlim,
+            ylim=ylim,
+            xmin=xmin,
+            xmax=xmax,
+            xstep=xstep,
+            ymin=ymin,
+            ymax=ymax,
+            ystep=ystep,
+            grid=grid,
+            legend=legend,
+            description=description,
+            row_span=row_span,
+            col_span=col_span,
+        )
+        self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
+        return visual
+
     def evaluate_frame(
         self,
         t: float,
@@ -565,6 +742,21 @@ class Figure:
         bake_duration: float | None = None,
     ) -> dict[str, Any]:
         theme_dict = self.resolved_theme
+        cell_dicts = [
+            c.to_dict(
+                theme_dict=theme_dict,
+                t=t,
+                step_index=step_index,
+                bake_duration=bake_duration,
+                fps=self.fps,
+            )
+            for c in self.cells
+        ]
+        merged_icons: dict[str, Any] = {}
+        for cd in cell_dicts:
+            c_icons = cd.get("icons")
+            if isinstance(c_icons, dict):
+                merged_icons.update(c_icons)
         return {
             "version": "0.1",
             "id": self.id,
@@ -577,16 +769,8 @@ class Figure:
             "dynamic": self.is_dynamic,
             "theme": theme_dict,
             "toolbar": self.toolbar.to_dict(),
-            "cells": [
-                c.to_dict(
-                    theme_dict=theme_dict,
-                    t=t,
-                    step_index=step_index,
-                    bake_duration=bake_duration,
-                    fps=self.fps,
-                )
-                for c in self.cells
-            ],
+            "icons": merged_icons,
+            "cells": cell_dicts,
         }
 
     def to_text(

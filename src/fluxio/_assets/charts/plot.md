@@ -58,6 +58,7 @@ fig.plot(x_or_y, y=None, *, label="", color=None, linewidth=2.4, linestyle="soli
 | `xstep`, `ystep` | `float \| None` | `None` | Exact gridline & tick spacing along X and Y (e.g. `xmin=0, xmax=10, xstep=2` draws grid columns at `0, 2, 4, 6, 8, 10`). |
 | `xlim`, `ylim` | `tuple \| None` | `None` | Shorthand `(min, max)` or 3-tuple `(min, max, step)` (e.g. `xlim=(0, 10, 2)`). |
 | `legend` | `bool \| str` | `True` | `"top"` / `True` (dedicated wrapped line right under the bold card title), `"bottom"` (below `xlabel`, Grafana-style), or `False` / `"none"`. |
+| `p.threshold(...)` | `Axis2D` method | — | Add one or more `fx.Threshold` lines or shaded zones: `y=80`, `y="> 80"`, `y=(30, 60)`, `x=5`, `center=(cx,cy), radius=r`, `polygon=[...], smooth=True`, or declarative `where="y > 2*x + 5"`! |
 
 !!! info "Two Automatic Real-Time Modes"
     `Plot` inspects what your `Callable[[float], ...]` or Python generator returns:

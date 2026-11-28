@@ -4,6 +4,7 @@ import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
 import { buildTaperedAccentSvgPath } from "./charts/base";
 import { renderNumberChart } from "./charts/number";
 import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
+import { renderScatterChart } from "./charts/scatter";
 
 export { buildTaperedAccentSvgPath };
 
@@ -239,6 +240,18 @@ export function renderFigureToCanvas(
           dpr,
           cacheEntry,
         );
+      } else if (cell.kind === "scatter") {
+        renderScatterChart(
+          ctx,
+          cell,
+          rect,
+          cs,
+          rawHover,
+          playing,
+          pointerWorld ?? null,
+          dpr,
+          cacheEntry,
+        );
       }
       ctx.restore();
     }
@@ -371,6 +384,20 @@ export function renderFigureToCanvas(
           pointerWorld ?? null,
           dpr,
           cacheEntry,
+        );
+        break;
+      case "scatter":
+        renderScatterChart(
+          ctx,
+          cell,
+          rect,
+          cs,
+          rawHover,
+          playing,
+          pointerWorld ?? null,
+          dpr,
+          cacheEntry,
+          spec.icons,
         );
         break;
     }

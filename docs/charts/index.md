@@ -13,6 +13,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Continuous & dashed multi-series curves, Grafana-style area glow, magnetic hover tooltip, and Braille TUI.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="scatter/">
+    <img class="fx-gallery-thumb" src="../assets/charts/scatter.png" alt="Scatter — fig.scatter()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Scatter — fig.scatter()</h3>
+      <p class="fx-gallery-desc">Point clouds with variable size/color/shape, live point mutation, and radial N-sector overlap fusion.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

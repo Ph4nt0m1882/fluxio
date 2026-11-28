@@ -8,6 +8,7 @@ import shutil
 import sys
 import time
 from typing import TYPE_CHECKING, Any
+from .icon import char_display_width
 from .theme import MONOSPACE_STACK, hex_to_rgb, resolve_cell_style
 
 if TYPE_CHECKING:
@@ -494,7 +495,12 @@ def render_ansi_to_svg(
             if chunk:
                 eff_fg = "#94a3b8" if (dim and fg == default_fg) else fg
                 for ch_c in chunk:
+                    w_c = char_display_width(ch_c)
+                    if w_c == 0:
+                        continue
                     row_cells.append((ch_c, eff_fg, bg, bold))
+                    if w_c == 2:
+                        row_cells.append(("\0", eff_fg, bg, bold))
             codes_str = m.group(1)
             codes = codes_str.split(";") if codes_str else ["0"]
             idx = 0
@@ -539,7 +545,12 @@ def render_ansi_to_svg(
         if tail:
             eff_fg = "#94a3b8" if (dim and fg == default_fg) else fg
             for ch_c in tail:
+                w_c = char_display_width(ch_c)
+                if w_c == 0:
+                    continue
                 row_cells.append((ch_c, eff_fg, bg, bold))
+                if w_c == 2:
+                    row_cells.append(("\0", eff_fg, bg, bold))
         grid.append(row_cells)
 
     cw = 9.0
@@ -594,7 +605,7 @@ def render_ansi_to_svg(
         y1 = y0 + ch
         cy = y0 + ch * 0.5
         for c_idx, (ch_c, c_fg, _c_bg, c_bold) in enumerate(row_cells):
-            if ch_c == " " or ch_c == "\u2800":
+            if ch_c == " " or ch_c == "\u2800" or ch_c == "\0":
                 continue
             x0 = pad_x + c_idx * cw
             x1 = x0 + cw

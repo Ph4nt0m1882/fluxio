@@ -1,0 +1,357 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 702.0 334.0" width="702" height="334">
+  <defs>
+    <clipPath id="fxTermClip"><rect width="702.0" height="334.0" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#fxTermClip)">
+    <rect width="702.0" height="334.0" fill="#090d16"/>
+    <rect width="702.0" height="34.0" fill="#0f172a"/>
+    <line x1="0" y1="34.0" x2="702.0" y2="34.0" stroke="#1e293b" stroke-width="1"/>
+    <circle cx="20" cy="17" r="5.2" fill="#ef4444"/>
+    <circle cx="36" cy="17" r="5.2" fill="#f59e0b"/>
+    <circle cx="52" cy="17" r="5.2" fill="#22c55e"/>
+    <text x="351.0" y="21.2" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="11.8" font-weight="600">python3 — print(sc)</text>
+    <text x="22.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">▸</text>
+    <text x="40.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">S</text>
+    <text x="49.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">c</text>
+    <text x="58.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="67.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">t</text>
+    <text x="76.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">t</text>
+    <text x="85.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="94.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">r</text>
+    <text x="112.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">—</text>
+    <text x="130.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">V</text>
+    <text x="139.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="148.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">r</text>
+    <text x="157.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">i</text>
+    <text x="166.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="175.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">b</text>
+    <text x="184.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">l</text>
+    <text x="193.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="211.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">S</text>
+    <text x="220.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">h</text>
+    <text x="229.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="238.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">p</text>
+    <text x="247.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="256.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="274.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">&amp;</text>
+    <text x="292.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">R</text>
+    <text x="301.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="310.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">d</text>
+    <text x="319.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">i</text>
+    <text x="328.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="337.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">l</text>
+    <text x="355.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">O</text>
+    <text x="364.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">v</text>
+    <text x="373.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="382.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">r</text>
+    <text x="391.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">l</text>
+    <text x="400.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="409.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">p</text>
+    <text x="427.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">F</text>
+    <text x="436.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">u</text>
+    <text x="445.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="454.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">i</text>
+    <text x="463.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">o</text>
+    <text x="472.50" y="61.14" text-anchor="middle" fill="#a855f7" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">n</text>
+    <path d="M 22.50 102.25 L 22.50 96.60 Q 22.50 93.00 26.10 93.00 L 27.25 93.00" fill="none" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="26.75" y1="93.00" x2="36.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="35.75" y1="93.00" x2="45.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="44.75" y1="93.00" x2="54.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="53.75" y1="93.00" x2="63.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="62.75" y1="93.00" x2="72.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="71.75" y1="93.00" x2="81.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="80.75" y1="93.00" x2="90.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="89.75" y1="93.00" x2="99.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="98.75" y1="93.00" x2="108.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="107.75" y1="93.00" x2="117.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="116.75" y1="93.00" x2="126.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="125.75" y1="93.00" x2="135.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="134.75" y1="93.00" x2="144.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="143.75" y1="93.00" x2="153.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="152.75" y1="93.00" x2="162.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="161.75" y1="93.00" x2="171.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="170.75" y1="93.00" x2="180.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="179.75" y1="93.00" x2="189.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="188.75" y1="93.00" x2="198.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="197.75" y1="93.00" x2="207.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="206.75" y1="93.00" x2="216.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="215.75" y1="93.00" x2="225.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="224.75" y1="93.00" x2="234.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="233.75" y1="93.00" x2="243.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="242.75" y1="93.00" x2="252.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="251.75" y1="93.00" x2="261.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="260.75" y1="93.00" x2="270.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="269.75" y1="93.00" x2="279.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="278.75" y1="93.00" x2="288.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="287.75" y1="93.00" x2="297.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="296.75" y1="93.00" x2="306.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="305.75" y1="93.00" x2="315.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="314.75" y1="93.00" x2="324.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="323.75" y1="93.00" x2="333.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="332.75" y1="93.00" x2="342.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="341.75" y1="93.00" x2="351.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="350.75" y1="93.00" x2="360.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="359.75" y1="93.00" x2="369.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="368.75" y1="93.00" x2="378.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="377.75" y1="93.00" x2="387.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="386.75" y1="93.00" x2="396.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="395.75" y1="93.00" x2="405.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="404.75" y1="93.00" x2="414.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="413.75" y1="93.00" x2="423.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="422.75" y1="93.00" x2="432.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="431.75" y1="93.00" x2="441.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="440.75" y1="93.00" x2="450.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="449.75" y1="93.00" x2="459.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="458.75" y1="93.00" x2="468.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="467.75" y1="93.00" x2="477.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="476.75" y1="93.00" x2="486.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="485.75" y1="93.00" x2="495.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="494.75" y1="93.00" x2="504.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="503.75" y1="93.00" x2="513.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="512.75" y1="93.00" x2="522.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="521.75" y1="93.00" x2="531.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="530.75" y1="93.00" x2="540.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="539.75" y1="93.00" x2="549.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="548.75" y1="93.00" x2="558.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="557.75" y1="93.00" x2="567.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="566.75" y1="93.00" x2="576.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="575.75" y1="93.00" x2="585.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="584.75" y1="93.00" x2="594.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="593.75" y1="93.00" x2="603.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="602.75" y1="93.00" x2="612.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="611.75" y1="93.00" x2="621.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="620.75" y1="93.00" x2="630.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="629.75" y1="93.00" x2="639.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="638.75" y1="93.00" x2="648.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="647.75" y1="93.00" x2="657.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="656.75" y1="93.00" x2="666.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="665.75" y1="93.00" x2="675.25" y2="93.00" stroke="#a855f7" stroke-width="1.45"/>
+    <path d="M 674.75 93.00 L 675.90 93.00 Q 679.50 93.00 679.50 96.60 L 679.50 102.25" fill="none" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="101.75" x2="22.50" y2="120.25" stroke="#a855f7" stroke-width="3.0"/>
+    <text x="40.50" y="115.14" text-anchor="middle" fill="#38bdf8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">●</text>
+    <text x="58.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">6</text>
+    <text x="76.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">S</text>
+    <text x="85.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">h</text>
+    <text x="94.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">a</text>
+    <text x="103.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">p</text>
+    <text x="112.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="121.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="139.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">&amp;</text>
+    <text x="157.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">F</text>
+    <text x="166.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">u</text>
+    <text x="175.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="184.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="193.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">d</text>
+    <text x="211.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">C</text>
+    <text x="220.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">l</text>
+    <text x="229.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">u</text>
+    <text x="238.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="247.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">t</text>
+    <text x="256.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="265.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">r</text>
+    <text x="274.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="292.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">(</text>
+    <text x="301.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">2</text>
+    <text x="310.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">,</text>
+    <text x="328.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">4</text>
+    <text x="346.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">&amp;</text>
+    <text x="364.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">6</text>
+    <text x="382.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="391.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">l</text>
+    <text x="400.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">i</text>
+    <text x="409.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">c</text>
+    <text x="418.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">e</text>
+    <text x="427.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">s</text>
+    <text x="436.50" y="115.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">)</text>
+    <line x1="679.50" y1="101.75" x2="679.50" y2="120.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="119.75" x2="22.50" y2="138.25" stroke="#a855f7" stroke-width="3.0"/>
+    <text x="40.50" y="133.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">6</text>
+    <text x="49.50" y="133.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">.</text>
+    <text x="58.50" y="133.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">2</text>
+    <path d="M 62.75 129.00 L 67.50 129.00 M 67.50 119.75 L 67.50 129.00 M 67.50 129.00 L 67.50 138.25" fill="none" stroke="#a855f7" stroke-width="1.45" stroke-linecap="square"/>
+    <line x1="679.50" y1="119.75" x2="679.50" y2="138.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="137.75" x2="22.50" y2="156.25" stroke="#a855f7" stroke-width="3.0"/>
+    <line x1="67.50" y1="137.75" x2="67.50" y2="156.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="679.50" y1="137.75" x2="679.50" y2="156.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="155.75" x2="22.50" y2="174.25" stroke="#a855f7" stroke-width="3.0"/>
+    <line x1="67.50" y1="155.75" x2="67.50" y2="174.25" stroke="#a855f7" stroke-width="1.45"/>
+    <text x="157.50" y="169.14" text-anchor="middle" fill="#38bdf8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">●</text>
+    <text x="247.50" y="169.14" text-anchor="middle" fill="#06b6d4" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">◆</text>
+    <text x="328.50" y="169.14" text-anchor="middle" fill="#d946ef" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">✚</text>
+    <text x="409.50" y="169.14" text-anchor="middle" fill="#eab308" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">✖</text>
+    <text x="490.50" y="169.14" text-anchor="middle" fill="#22c55e" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">▲</text>
+    <text x="580.50" y="169.14" text-anchor="middle" fill="#ef4444" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">■</text>
+    <line x1="679.50" y1="155.75" x2="679.50" y2="174.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="173.75" x2="22.50" y2="192.25" stroke="#a855f7" stroke-width="3.0"/>
+    <line x1="67.50" y1="173.75" x2="67.50" y2="192.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="679.50" y1="173.75" x2="679.50" y2="192.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="191.75" x2="22.50" y2="210.25" stroke="#a855f7" stroke-width="3.0"/>
+    <text x="40.50" y="205.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">3</text>
+    <text x="49.50" y="205.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">.</text>
+    <text x="58.50" y="205.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">1</text>
+    <path d="M 62.75 201.00 L 67.50 201.00 M 67.50 191.75 L 67.50 201.00 M 67.50 201.00 L 67.50 210.25" fill="none" stroke="#a855f7" stroke-width="1.45" stroke-linecap="square"/>
+    <line x1="679.50" y1="191.75" x2="679.50" y2="210.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="209.75" x2="22.50" y2="228.25" stroke="#a855f7" stroke-width="3.0"/>
+    <line x1="67.50" y1="209.75" x2="67.50" y2="228.25" stroke="#a855f7" stroke-width="1.45"/>
+    <text x="229.50" y="223.14" text-anchor="middle" fill="#f97316" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">❖</text>
+    <text x="364.50" y="223.14" text-anchor="middle" fill="#ef4444" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">❖</text>
+    <text x="508.50" y="223.14" text-anchor="middle" fill="#ef4444" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">❖</text>
+    <line x1="679.50" y1="209.75" x2="679.50" y2="228.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="227.75" x2="22.50" y2="246.25" stroke="#a855f7" stroke-width="3.0"/>
+    <line x1="67.50" y1="227.75" x2="67.50" y2="246.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="679.50" y1="227.75" x2="679.50" y2="246.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="245.75" x2="22.50" y2="264.25" stroke="#a855f7" stroke-width="3.0"/>
+    <text x="58.50" y="259.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">0</text>
+    <path d="M 62.75 255.00 L 67.50 255.00 M 67.50 245.75 L 67.50 255.00 M 67.50 255.00 L 67.50 264.25" fill="none" stroke="#a855f7" stroke-width="1.45" stroke-linecap="square"/>
+    <line x1="679.50" y1="245.75" x2="679.50" y2="264.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="263.75" x2="22.50" y2="282.25" stroke="#a855f7" stroke-width="3.0"/>
+    <path d="M 67.50 273.00 L 72.25 273.00 M 67.50 263.75 L 67.50 273.00" fill="none" stroke="#a855f7" stroke-width="1.45" stroke-linecap="square"/>
+    <line x1="71.75" y1="273.00" x2="81.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="80.75" y1="273.00" x2="90.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="89.75" y1="273.00" x2="99.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="98.75" y1="273.00" x2="108.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="107.75" y1="273.00" x2="117.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="116.75" y1="273.00" x2="126.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="125.75" y1="273.00" x2="135.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="134.75" y1="273.00" x2="144.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="143.75" y1="273.00" x2="153.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="152.75" y1="273.00" x2="162.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="161.75" y1="273.00" x2="171.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="170.75" y1="273.00" x2="180.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="179.75" y1="273.00" x2="189.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="188.75" y1="273.00" x2="198.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="197.75" y1="273.00" x2="207.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="206.75" y1="273.00" x2="216.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="215.75" y1="273.00" x2="225.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="224.75" y1="273.00" x2="234.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="233.75" y1="273.00" x2="243.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="242.75" y1="273.00" x2="252.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="251.75" y1="273.00" x2="261.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="260.75" y1="273.00" x2="270.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="269.75" y1="273.00" x2="279.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="278.75" y1="273.00" x2="288.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="287.75" y1="273.00" x2="297.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="296.75" y1="273.00" x2="306.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="305.75" y1="273.00" x2="315.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="314.75" y1="273.00" x2="324.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="323.75" y1="273.00" x2="333.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="332.75" y1="273.00" x2="342.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="341.75" y1="273.00" x2="351.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="350.75" y1="273.00" x2="360.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="359.75" y1="273.00" x2="369.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="368.75" y1="273.00" x2="378.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="377.75" y1="273.00" x2="387.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="386.75" y1="273.00" x2="396.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="395.75" y1="273.00" x2="405.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="404.75" y1="273.00" x2="414.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="413.75" y1="273.00" x2="423.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="422.75" y1="273.00" x2="432.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="431.75" y1="273.00" x2="441.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="440.75" y1="273.00" x2="450.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="449.75" y1="273.00" x2="459.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="458.75" y1="273.00" x2="468.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="467.75" y1="273.00" x2="477.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="476.75" y1="273.00" x2="486.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="485.75" y1="273.00" x2="495.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="494.75" y1="273.00" x2="504.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="503.75" y1="273.00" x2="513.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="512.75" y1="273.00" x2="522.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="521.75" y1="273.00" x2="531.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="530.75" y1="273.00" x2="540.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="539.75" y1="273.00" x2="549.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="548.75" y1="273.00" x2="558.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="557.75" y1="273.00" x2="567.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="566.75" y1="273.00" x2="576.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="575.75" y1="273.00" x2="585.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="584.75" y1="273.00" x2="594.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="593.75" y1="273.00" x2="603.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="602.75" y1="273.00" x2="612.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="611.75" y1="273.00" x2="621.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="620.75" y1="273.00" x2="630.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="629.75" y1="273.00" x2="639.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="638.75" y1="273.00" x2="648.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="647.75" y1="273.00" x2="657.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="656.75" y1="273.00" x2="666.25" y2="273.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="679.50" y1="263.75" x2="679.50" y2="282.25" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="22.50" y1="281.75" x2="22.50" y2="300.25" stroke="#a855f7" stroke-width="3.0"/>
+    <text x="76.50" y="295.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">0</text>
+    <text x="364.50" y="295.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">X</text>
+    <text x="661.50" y="295.14" text-anchor="middle" fill="#94a3b8" font-family="'Noto Sans Mono', 'DejaVu Sans Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace" font-size="13.2" font-weight="700">7</text>
+    <line x1="679.50" y1="281.75" x2="679.50" y2="300.25" stroke="#a855f7" stroke-width="1.45"/>
+    <path d="M 22.50 299.75 L 22.50 305.40 Q 22.50 309.00 26.10 309.00 L 27.25 309.00" fill="none" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="26.75" y1="309.00" x2="36.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="35.75" y1="309.00" x2="45.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="44.75" y1="309.00" x2="54.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="53.75" y1="309.00" x2="63.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="62.75" y1="309.00" x2="72.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="71.75" y1="309.00" x2="81.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="80.75" y1="309.00" x2="90.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="89.75" y1="309.00" x2="99.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="98.75" y1="309.00" x2="108.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="107.75" y1="309.00" x2="117.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="116.75" y1="309.00" x2="126.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="125.75" y1="309.00" x2="135.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="134.75" y1="309.00" x2="144.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="143.75" y1="309.00" x2="153.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="152.75" y1="309.00" x2="162.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="161.75" y1="309.00" x2="171.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="170.75" y1="309.00" x2="180.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="179.75" y1="309.00" x2="189.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="188.75" y1="309.00" x2="198.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="197.75" y1="309.00" x2="207.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="206.75" y1="309.00" x2="216.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="215.75" y1="309.00" x2="225.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="224.75" y1="309.00" x2="234.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="233.75" y1="309.00" x2="243.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="242.75" y1="309.00" x2="252.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="251.75" y1="309.00" x2="261.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="260.75" y1="309.00" x2="270.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="269.75" y1="309.00" x2="279.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="278.75" y1="309.00" x2="288.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="287.75" y1="309.00" x2="297.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="296.75" y1="309.00" x2="306.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="305.75" y1="309.00" x2="315.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="314.75" y1="309.00" x2="324.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="323.75" y1="309.00" x2="333.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="332.75" y1="309.00" x2="342.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="341.75" y1="309.00" x2="351.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="350.75" y1="309.00" x2="360.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="359.75" y1="309.00" x2="369.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="368.75" y1="309.00" x2="378.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="377.75" y1="309.00" x2="387.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="386.75" y1="309.00" x2="396.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="395.75" y1="309.00" x2="405.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="404.75" y1="309.00" x2="414.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="413.75" y1="309.00" x2="423.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="422.75" y1="309.00" x2="432.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="431.75" y1="309.00" x2="441.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="440.75" y1="309.00" x2="450.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="449.75" y1="309.00" x2="459.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="458.75" y1="309.00" x2="468.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="467.75" y1="309.00" x2="477.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="476.75" y1="309.00" x2="486.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="485.75" y1="309.00" x2="495.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="494.75" y1="309.00" x2="504.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="503.75" y1="309.00" x2="513.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="512.75" y1="309.00" x2="522.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="521.75" y1="309.00" x2="531.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="530.75" y1="309.00" x2="540.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="539.75" y1="309.00" x2="549.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="548.75" y1="309.00" x2="558.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="557.75" y1="309.00" x2="567.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="566.75" y1="309.00" x2="576.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="575.75" y1="309.00" x2="585.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="584.75" y1="309.00" x2="594.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="593.75" y1="309.00" x2="603.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="602.75" y1="309.00" x2="612.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="611.75" y1="309.00" x2="621.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="620.75" y1="309.00" x2="630.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="629.75" y1="309.00" x2="639.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="638.75" y1="309.00" x2="648.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="647.75" y1="309.00" x2="657.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="656.75" y1="309.00" x2="666.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <line x1="665.75" y1="309.00" x2="675.25" y2="309.00" stroke="#a855f7" stroke-width="1.45"/>
+    <path d="M 674.75 309.00 L 675.90 309.00 Q 679.50 309.00 679.50 305.40 L 679.50 299.75" fill="none" stroke="#a855f7" stroke-width="1.45"/>
+  </g>
+  <rect x="0.75" y="0.75" width="700.5" height="332.5" rx="15.25" fill="none" stroke="#334155" stroke-opacity="0.7" stroke-width="1.5"/>
+</svg>

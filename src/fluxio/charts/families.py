@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 import math
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Self
+from ..threshold import Threshold
 from .base import Visual
 
 SERIES_PALETTE = (
@@ -184,6 +185,8 @@ def compute_axis2d_bounds(
     xmax: float | None = None,
     ymin: float | None = None,
     ymax: float | None = None,
+    thresholds: Sequence[Mapping[str, Any]] | None = None,
+    bound_hints: Sequence[tuple[float | None, float | None]] | None = None,
 ) -> tuple[float, float, float, float]:
     eff_xmin = (
         float(xmin)
@@ -219,6 +222,25 @@ def compute_axis2d_bounds(
                 x_max = max(x_max, fx_v)
                 y_min = min(y_min, fy_v)
                 y_max = max(y_max, fy_v)
+
+    extra_hints: list[tuple[float | None, float | None]] = list(bound_hints or ())
+    if thresholds:
+        for th in thresholds:
+            for hp in th.get("bound_hints") or ():
+                if isinstance(hp, Sequence) and len(hp) >= 2:
+                    extra_hints.append(
+                        (
+                            float(hp[0]) if hp[0] is not None else None,
+                            float(hp[1]) if hp[1] is not None else None,
+                        )
+                    )
+    for hx, hy in extra_hints:
+        if hx is not None and math.isfinite(hx):
+            x_min = min(x_min, hx)
+            x_max = max(x_max, hx)
+        if hy is not None and math.isfinite(hy):
+            y_min = min(y_min, hy)
+            y_max = max(y_max, hy)
 
     if not (math.isfinite(x_min) and math.isfinite(x_max)):
         x_min, x_max = 0.0, 1.0
@@ -327,6 +349,7 @@ class Axis2D(Visual):
         ystep: float | None = None,
         grid: bool = True,
         legend: bool | str = True,
+        thresholds: Sequence[Threshold] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -342,6 +365,89 @@ class Axis2D(Visual):
         )
         self.grid = grid
         self.legend = normalize_legend_pos(legend)
+        self._thresholds: list[Threshold] = list(thresholds) if thresholds else []
+
+    def threshold(
+        self,
+        threshold_or_where: Threshold | str | Callable[[float, float], bool | float] | None = None,
+        *,
+        y: float | str | Sequence[float | None] | None = None,
+        x: float | str | Sequence[float | None] | None = None,
+        center: tuple[float, float] | Sequence[float] | None = None,
+        radius: float | Sequence[float] | None = None,
+        polygon: Sequence[Sequence[float]] | None = None,
+        smooth: bool = False,
+        where: str | Callable[[float, float], bool | float] | None = None,
+        outside: bool = False,
+        label: str = "",
+        in_legend: bool = False,
+        color: str = "#ef4444",
+        linestyle: str = "dashed",
+        linewidth: float = 1.8,
+        alpha: float = 0.90,
+        fill: bool | None = None,
+        fill_alpha: float = 0.14,
+    ) -> Self:
+        """Attach a `Threshold` (horizontal/vertical line or band, radial zone, polygon/blob, or `where` rule)."""
+        if isinstance(threshold_or_where, Threshold):
+            th_obj = threshold_or_where
+        else:
+            th_obj = Threshold(
+                threshold_or_where,
+                y=y,
+                x=x,
+                center=center,
+                radius=radius,
+                polygon=polygon,
+                smooth=smooth,
+                where=where,
+                outside=outside,
+                label=label,
+                in_legend=in_legend,
+                color=color,
+                linestyle=linestyle,
+                linewidth=linewidth,
+                alpha=alpha,
+                fill=fill,
+                fill_alpha=fill_alpha,
+            )
+        self._thresholds.append(th_obj)
+        self._mutation_version = getattr(self, "_mutation_version", 0) + 1
+        return self
+
+    def clear_thresholds(self) -> Self:
+        """Remove all thresholds attached to this `Axis2D` chart."""
+        self._thresholds.clear()
+        self._mutation_version = getattr(self, "_mutation_version", 0) + 1
+        return self
+
+    def compile_thresholds_for_series(
+        self,
+        series_specs: Sequence[Mapping[str, Any]],
+        *,
+        pad_x_auto: float = 0.0,
+    ) -> list[dict[str, Any]]:
+        """Compile attached `Threshold` objects over this chart's resolved `(x_min, x_max, y_min, y_max)`."""
+        if not self._thresholds:
+            return []
+        hints: list[tuple[float | None, float | None]] = []
+        for th in self._thresholds:
+            hints.extend(th.bound_hints())
+        x0, x1, y0, y1 = compute_axis2d_bounds(
+            series_specs,
+            self.xlim,
+            self.ylim,
+            xmin=self.xmin,
+            xmax=self.xmax,
+            ymin=self.ymin,
+            ymax=self.ymax,
+            bound_hints=hints,
+        )
+        if pad_x_auto > 0 and self.xlim is None and self.xmin is None and self.xmax is None:
+            dx = (x1 - x0) * pad_x_auto
+            x0 -= dx
+            x1 += dx
+        return [th.compile_spec(x0, x1, y0, y1) for th in self._thresholds]
 
     @property
     def xlim(self) -> tuple[float, float] | None:

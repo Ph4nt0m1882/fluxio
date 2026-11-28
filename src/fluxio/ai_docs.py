@@ -79,6 +79,49 @@ def _build_plot_thumb() -> Any:
     return p
 
 
+def _build_scatter_thumb() -> Any:
+    import fluxio as fx
+
+    shapes_6 = ["circle", "diamond", "plus", "cross", "triangle", "square"]
+    colors_6 = ["#38bdf8", "#06b6d4", "#d946ef", "#eab308", "#22c55e", "#ef4444"]
+    xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] + [1.8, 1.8] + [3.5] * 4 + [5.2] * 6
+    ys = [4.7] * 6 + [2.0, 2.0] + [2.0] * 4 + [2.0] * 6
+    ss = [13.0] * 6 + [21.0, 21.0] + [23.0] * 4 + [25.0] * 6
+    cs = (
+        list(colors_6)
+        + ["#38bdf8", "#f97316"]
+        + ["#38bdf8", "#06b6d4", "#22c55e", "#ef4444"]
+        + list(colors_6)
+    )
+    ms = (
+        list(shapes_6)
+        + ["circle", "diamond"]
+        + ["circle", "diamond", "triangle", "square"]
+        + list(shapes_6)
+    )
+    sc = fx.Scatter(
+        xs,
+        ys,
+        s=ss,
+        color=cs,
+        marker=ms,
+        label="6 Shapes & Fused Clusters (2, 4 & 6 slices)",
+        xlabel="X",
+        ylabel="Y",
+        xlim=(0, 7, 1),
+        ylim=(0, 6.2, 2),
+        title="Scatter — Variable Shapes & Radial Overlap Fusion",
+        size=(760, 428),
+    )
+    sc.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        accent="#a855f7",
+        accent_side="left",
+        radius=20,
+    )
+    return sc
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -88,6 +131,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Continuous & dashed multi-series curves, Grafana-style area glow, magnetic hover tooltip, and Braille TUI.",
         builder=_build_plot_thumb,
+    ),
+    GalleryEntry(
+        slug="scatter",
+        title="Scatter — fig.scatter()",
+        family="Axis2D",
+        category="1. Basic 1D / 2D Charts",
+        accent_class="fx-purple",
+        summary="Point clouds with variable size/color/shape, live point mutation, and radial N-sector overlap fusion.",
+        builder=_build_scatter_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -304,6 +356,49 @@ def _build_visual_assets() -> list[Path]:
     )
     written.append(p_tut_term)
 
+    # Scatter animated GIF & terminal SVG
+    scat_anim = fx.Scatter(
+        lambda t: (
+            [
+                math.cos(2 * math.pi * k / 6 + 2 * math.pi * t / 2.0)
+                * abs(math.cos(math.pi * t / 2.0))
+                * 1.8
+                for k in range(6)
+            ],
+            [
+                math.sin(2 * math.pi * k / 6 + 2 * math.pi * t / 2.0)
+                * abs(math.cos(math.pi * t / 2.0))
+                * 1.8
+                for k in range(6)
+            ],
+        ),
+        s=15,
+        color=["#38bdf8", "#06b6d4", "#d946ef", "#eab308", "#22c55e", "#ef4444"],
+        marker=["circle", "diamond", "plus", "cross", "triangle", "square"],
+        label="Converging Shapes",
+        xlim=(-2.4, 2.4, 1.2),
+        ylim=(-2.4, 2.4, 1.2),
+        title="Orbiting & Fusing Multi-Shape Particles",
+        size=(720, 350),
+        fps=14,
+    )
+    scat_anim.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        accent="#a855f7",
+        radius=18,
+    )
+    p_scat_gif = charts_assets_dir / "scatter_anim.gif"
+    scat_anim.save(p_scat_gif, duration=2.0, fps=14, scale=0.85)
+    written.append(p_scat_gif)
+
+    scat_term = _build_scatter_thumb()
+    p_scat_term = charts_assets_dir / "scatter_terminal.svg"
+    p_scat_term.write_text(
+        render_ansi_to_svg(scat_term.to_text(ansi=True, width=74), title="python3 — print(sc)"),
+        encoding="utf-8",
+    )
+    written.append(p_scat_term)
+
     if gh_assets.exists():
         readme_tui = fx.Figure(
             rows=1,
@@ -343,6 +438,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.base.Visual": "Visual",
         "fluxio.charts.number.Number": "Number",
         "fluxio.charts.plot.Plot": "Plot",
+        "fluxio.charts.scatter.Scatter": "Scatter",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
         "fluxio.theme.BackgroundImage": "BackgroundImage",
@@ -448,6 +544,8 @@ def generate_stub_pyi() -> str:
     classes = [
         fx.Gradient,
         fx.BackgroundImage,
+        fx.Icon,
+        fx.Threshold,
         fx.ToolbarConfig,
         fx.Visual,
         fx.Indicator,
@@ -458,6 +556,7 @@ def generate_stub_pyi() -> str:
         fx.Scene,
         fx.Number,
         fx.Plot,
+        fx.Scatter,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,

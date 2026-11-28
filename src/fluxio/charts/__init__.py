@@ -12,6 +12,7 @@ from .families import (
 )
 from .number import Number, NumberSource
 from .plot import Plot
+from .scatter import Scatter
 
 __all__ = [
     "Axis2D",
@@ -21,6 +22,7 @@ __all__ = [
     "NumberSource",
     "Plot",
     "Polar2D",
+    "Scatter",
     "Scene",
     "Space3D",
     "Visual",

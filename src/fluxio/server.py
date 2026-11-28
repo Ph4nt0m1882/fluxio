@@ -80,8 +80,8 @@ class FluxioLiveServer:
         http_sock = next(iter(self._http_server.sockets))
         self.port = int(http_sock.getsockname()[1])
 
-        if self.fig.is_dynamic:
-            self._ticker_task = asyncio.create_task(self._tick_loop())
+        # Always run the lightweight loop so post-creation mutations (`add_points`, `set_point`) push live!
+        self._ticker_task = asyncio.create_task(self._tick_loop())
 
     async def stop(self) -> None:
         if self._ticker_task is not None:
@@ -198,6 +198,9 @@ class FluxioLiveServer:
     async def _tick_loop(self) -> None:
         interval = 1.0 / max(1, self.fig.fps)
         next_deadline = time.monotonic() + interval
+        last_mut_sig = tuple(
+            getattr(c, "_mutation_version", 0) for c in self.fig.cells
+        )
         while True:
             now = time.monotonic()
             sleep_dur = next_deadline - now
@@ -211,7 +214,19 @@ class FluxioLiveServer:
             else:
                 next_deadline += interval
 
-            if not self.playing or not self._clients:
+            if not self._clients:
+                continue
+
+            cur_mut_sig = tuple(
+                getattr(c, "_mutation_version", 0) for c in self.fig.cells
+            )
+            if cur_mut_sig != last_mut_sig:
+                last_mut_sig = cur_mut_sig
+                spec = self.fig.to_spec(t=self.current_elapsed(), step_index=None)
+                await self._broadcast({"type": "snapshot", "spec": spec})
+                continue
+
+            if not self.playing or not self.fig.is_dynamic:
                 continue
             t = self.current_elapsed()
             self._step_index += 1
