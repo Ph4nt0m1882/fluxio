@@ -134,22 +134,23 @@ export function drawIconCanvas(
     ctx.rotate((icon.rotate * Math.PI) / 180);
   }
 
+  const glyphHalf = icon.badge ? halfSz * 0.76 : halfSz;
   const img = getOrLoadIconImage(icon);
   const tint = resolveIconTint(icon, targetColor);
   if (img) {
     if (tint) {
-      const tinted = getTintedIconCanvas(icon, img, tint, halfSz * 2 * dpr);
+      const tinted = getTintedIconCanvas(icon, img, tint, glyphHalf * 2 * dpr);
       if (tinted) {
-        ctx.drawImage(tinted, -halfSz, -halfSz, halfSz * 2, halfSz * 2);
+        ctx.drawImage(tinted, -glyphHalf, -glyphHalf, glyphHalf * 2, glyphHalf * 2);
         ctx.restore();
         return;
       }
     }
-    ctx.drawImage(img, -halfSz, -halfSz, halfSz * 2, halfSz * 2);
+    ctx.drawImage(img, -glyphHalf, -glyphHalf, glyphHalf * 2, glyphHalf * 2);
   } else {
     // Immediate placeholder on frame 0 before async data-URI decode completes
     ctx.beginPath();
-    ctx.arc(0, 0, halfSz * 0.78, 0, Math.PI * 2);
+    ctx.arc(0, 0, glyphHalf * 0.78, 0, Math.PI * 2);
     ctx.fillStyle = tint ?? targetColor;
     ctx.fill();
   }

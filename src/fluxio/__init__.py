@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from .charts import (
     Axis2D,
+    Bar,
     Field2D,
     Indicator,
     Number,
@@ -13,6 +14,7 @@ from .charts import (
     Scene,
     Space3D,
     Visual,
+    barh,
 )
 from .figure import Figure, FigureStyle, SubplotSlot
 from .icon import Icon
@@ -38,6 +40,7 @@ __all__ = [
     "VALID_VARIANTS",
     "Axis2D",
     "BackgroundImage",
+    "Bar",
     "Field2D",
     "Figure",
     "FigureStyle",
@@ -55,6 +58,7 @@ __all__ = [
     "Threshold",
     "ToolbarConfig",
     "Visual",
+    "barh",
     "llm_context",
     "print",
     "render_spec_to_terminal",

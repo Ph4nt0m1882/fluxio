@@ -18,7 +18,15 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
     <div class="fx-gallery-body">
       <span class="fx-gallery-badge">Axis2D</span>
       <h3 class="fx-gallery-title">Scatter — fig.scatter()</h3>
-      <p class="fx-gallery-desc">Point clouds with variable size/color/shape, live point mutation, and radial N-sector overlap fusion.</p>
+      <p class="fx-gallery-desc">Point clouds with variable size/color/shape, custom SVG icons (fx.Icon), and radial N-sector overlap fusion.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-orange" href="bar/">
+    <img class="fx-gallery-thumb" src="../assets/charts/bar.png" alt="Bar & barh — fig.bar()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Bar & barh — fig.bar()</h3>
+      <p class="fx-gallery-desc">Unified vertical & horizontal bars (grouped, stacked, 100% percent) with custom SVG logos at bar tips and thresholds.</p>
     </div>
   </a>
 </div>

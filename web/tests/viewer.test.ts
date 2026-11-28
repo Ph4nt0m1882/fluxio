@@ -33,6 +33,10 @@ import {
   computeNiceTicks,
   findNearestPlotPoint,
 } from "../src/charts/axis2d";
+import {
+  computePlacedCanvasBars,
+  stepBarRaceSlots,
+} from "../src/charts/bar";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -548,6 +552,171 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(pCell.thresholds[0]!.fill_polygons[0]!.length).toBe(4);
       expect(sCell.thresholds.length).toBe(1);
       expect(sCell.thresholds[0]!.contour_lines[0]!.length).toBe(5);
+    }
+  });
+
+  it("parses unified Bar specs (vertical & horizontal, grouped/stacked/percent, icons & values)", () => {
+    const barFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_bar",
+      title: "Bar & Barh Test",
+      rows: 1,
+      cols: 2,
+      size: [920, 420],
+      fps: 60,
+      dynamic: false,
+      theme: { name: "dark" },
+      icons: {
+        icon_ai: {
+          id: "icon_ai",
+          kind: "svg",
+          svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#38bdf8"/></svg>',
+          data_uri: "data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiPjwvc3ZnPg==",
+          view_box: [0, 0, 24, 24],
+          force_color: false,
+          scale: 1,
+          rotate: 0,
+          opacity: 1,
+          anchor: "bottom",
+          badge: "#ffffff",
+          symbol: "🤖",
+        },
+      },
+      cells: [
+        {
+          id: "b_v",
+          row: 0,
+          col: 0,
+          row_span: 1,
+          col_span: 1,
+          kind: "bar",
+          orientation: "v",
+          mode: "grouped",
+          categories: ["Gemini", "Claude"],
+          bar_width: 0.72,
+          bar_radius: 6,
+          show_values: true,
+          unit: "%",
+          precision: 1,
+          series: [
+            {
+              label: "MMLU",
+              values: [92.6, 89.4],
+              colors: ["#38bdf8", "#f97316"],
+              icons: ["icon_ai", "icon_ai"],
+              color: null,
+              icon: "icon_ai",
+              alpha: 0.92,
+            },
+          ],
+        },
+        {
+          id: "b_h",
+          row: 0,
+          col: 1,
+          row_span: 1,
+          col_span: 1,
+          kind: "bar",
+          orientation: "h",
+          mode: "percent",
+          categories: ["Paris", "Lyon"],
+          bar_width: 0.75,
+          bar_radius: 5,
+          show_values: false,
+          unit: "%",
+          precision: 0,
+          series: [
+            { label: "Burger", values: [60, 40], colors: [null, null], icons: [null, null], color: "#f97316", icon: null, alpha: 0.9 },
+            { label: "Pizza", values: [40, 60], colors: [null, null], icons: [null, null], color: "#ef4444", icon: null, alpha: 0.9 },
+          ],
+        },
+      ],
+    });
+
+    const c0 = barFig.cells[0]!;
+    const c1 = barFig.cells[1]!;
+    expect(c0.kind).toBe("bar");
+    expect(c1.kind).toBe("bar");
+    if (c0.kind === "bar" && c1.kind === "bar") {
+      expect(c0.orientation).toBe("v");
+      expect(c0.mode).toBe("grouped");
+      expect(c0.categories).toEqual(["Gemini", "Claude"]);
+      expect(c0.show_values).toBe(true);
+      expect(c0.series[0]!.icons).toEqual(["icon_ai", "icon_ai"]);
+      expect(c1.orientation).toBe("h");
+      expect(c1.mode).toBe("percent");
+      expect(c1.series.length).toBe(2);
+    }
+  });
+
+  it("supports Bar waterfall bridges, floating base, track, gradient, and smooth race slot interpolation", () => {
+    const wfFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_wf",
+      rows: 1,
+      cols: 1,
+      size: [840, 420],
+      fps: 60,
+      dynamic: true,
+      theme: { name: "dark" },
+      cells: [
+        {
+          id: "b_wf",
+          row: 0,
+          col: 0,
+          row_span: 1,
+          col_span: 1,
+          kind: "bar",
+          orientation: "v",
+          mode: "waterfall",
+          categories: ["Start", "Gain", "Cost", "Net"],
+          sort: "desc",
+          track: 200,
+          gradient: true,
+          show_values: true,
+          unit: " k€",
+          series: [
+            {
+              label: "Bridge",
+              values: [100, 50, -30, 0],
+              bases: [0, 0, 0, 0],
+              totals: [false, false, false, true],
+              colors: [null, null, null, null],
+              icons: [null, null, null, null],
+              color: null,
+              icon: null,
+              alpha: 0.92,
+            },
+          ],
+        },
+      ],
+    });
+
+    const wfCell = wfFig.cells[0]!;
+    expect(wfCell.kind).toBe("bar");
+    if (wfCell.kind === "bar") {
+      expect(wfCell.mode).toBe("waterfall");
+      expect(wfCell.sort).toBe("desc");
+      expect(wfCell.track).toBe(200);
+      expect(wfCell.gradient).toBe(true);
+      const cs = resolveCellStyle(wfFig.theme, null, null);
+      const placed = computePlacedCanvasBars(wfCell, cs, {});
+      expect(placed.length).toBe(4);
+      expect([placed[0]!.valV0, placed[0]!.valV1]).toEqual([0, 100]);
+      expect([placed[1]!.valV0, placed[1]!.valV1]).toEqual([100, 150]);
+      expect([placed[2]!.valV0, placed[2]!.valV1]).toEqual([150, 120]);
+      expect([placed[3]!.valV0, placed[3]!.valV1]).toEqual([0, 120]);
+
+      // Smooth Bar Chart Race slot interpolation across rank swap
+      const s0 = stepBarRaceSlots("race_1", ["Alpha", "Beta"], "h", 1000);
+      expect(s0.slots.get("Alpha")).toBe(1);
+      expect(s0.slots.get("Beta")).toBe(0);
+
+      // Beta overtakes Alpha 60ms later -> smoothly partway between 0 and 1!
+      const s1 = stepBarRaceSlots("race_1", ["Beta", "Alpha"], "h", 1060);
+      expect(s1.animating).toBe(true);
+      expect(s1.slots.get("Beta")!).toBeGreaterThan(0.1);
+      expect(s1.slots.get("Beta")!).toBeLessThan(0.95);
     }
   });
 });

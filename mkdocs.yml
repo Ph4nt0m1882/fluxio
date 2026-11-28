@@ -57,6 +57,7 @@ nav:
       - 1. Basic 1D / 2D Charts:
           - Plot: charts/plot.md
           - Scatter: charts/scatter.md
+          - Bar & barh: charts/bar.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

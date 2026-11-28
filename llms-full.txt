@@ -29,9 +29,21 @@ class BackgroundImage:
     def to_spec(self) -> dict[str, Any]: ...
 
 class Icon:
-    """Reusable custom `.svg` (or `.png`/`.webp`) icon primitive for Fluxio charts (`Scatter`, `Bar`, `Pie`, `GeoMap`...)."""
+    """Reusable `.svg`/`.png` icon primitive supporting files, URLs, Simple Icons (`si:...`), and Lucide/Iconify (`lucide:...`)."""
     def __init__(self, source: str | Path, *, force_color: bool | str = False, scale: float = 1.0, rotate: float = 0.0, opacity: float = 1.0, anchor: str = 'center', badge: str | bool | None = None, symbol: str = '◈') -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @classmethod
+    def brand(cls, slug: str, **kwargs: Any) -> Icon:
+        """Load an official app, dev-tool, or AI brand logo from Simple Icons (e.g. `'github'`, `'claude'`, `'gemini'`, `'openai'`)."""
+        ...
+    @classmethod
+    def lucide(cls, name: str, **kwargs: Any) -> Icon:
+        """Load a clean vector UI/object icon from Lucide (e.g. `'pizza'`, `'sandwich'`, `'cpu'`, `'rocket'`)."""
+        ...
+    @classmethod
+    def iconify(cls, spec: str, **kwargs: Any) -> Icon:
+        """Load any icon from Iconify's 200k+ open-source catalog (e.g. `'mdi:hamburger'`, `'tabler:rocket'`, `'logos:python'`)."""
         ...
     def resolve_tint_color(self, target_color: str | None) -> str | None: ...
     def anchor_center_offset(self, half_size: float) -> tuple[float, float]:
@@ -207,6 +219,34 @@ class Scatter(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Bar(Axis2D):
+    """Unified 2D vertical & horizontal bar chart (`Visual` -> `Axis2D` -> `Bar`) supporting `grouped`,"""
+    def __init__(self, cats_or_vals: Any = None, values: Any = None, *, orientation: str = 'v', mode: str = 'grouped', base: Any = None, sort: str | bool | None = None, track: bool | float | None = None, gradient: bool = False, width: float = 0.72, bar_radius: float = 6.0, color: Any = None, cmap: str = 'viridis', icon: Any = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def bar(self, cats_or_vals: Any, values: Any = None, *, orientation: str | None = None, mode: str | None = None, base: Any = None, sort: str | bool | None = None, track: bool | float | None = None, gradient: bool | None = None, width: float | None = None, bar_radius: float | None = None, color: Any = None, cmap: str = 'viridis', icon: Any = None, show_values: bool | None = None, unit: str | None = None, precision: int | None = None, alpha: float = 0.92, label: str = '', xlabel: str | None = None, ylabel: str | None = None, card_title: str | None = None, xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, legend: bool | str | None = None) -> Bar:
+        """Superpose an additional bar series (`grouped`, `stacked`, `percent`, or `waterfall`) onto this `Bar`."""
+        ...
+    def barh(self, cats_or_vals: Any, values: Any = None, **kwargs: Any) -> Bar:
+        """Convenience alias for `self.bar(..., orientation='h')`."""
+        ...
+    def add_bars(self, categories: Any, values: Any, *, base: Any = None, color: Any = None, icon: Any = None, series: int = 0) -> Bar:
+        """Append one `(category, value)` or sequences `(cats, vals)` to `series` (default 0)."""
+        ...
+    def set_bar(self, index_or_category: int | str, value: float | None = None, *, base: float | None = None, color: str | None = None, icon: Icon | str | None = None, category: str | None = None, series: int = 0) -> Bar:
+        """Update an existing bar by integer index or category name in-place (chainable)."""
+        ...
+    def set_data(self, cats_or_vals: Any, values: Any = None, *, base: Any = None, color: Any = None, icon: Any = None, series: int = 0) -> Bar:
+        """Replace all bars in `series` (default 0)."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -235,6 +275,10 @@ class SubplotSlot:
     def threshold(self, threshold_or_where: Any = None, **kwargs: Any) -> Axis2D:
         """Attach a `Threshold` onto the existing `Axis2D` chart at `(row, col)`."""
         ...
+    def bar(self, cats_or_vals: Any = None, values: Any = None, *, orientation: str = 'v', mode: str = 'grouped', base: Any = None, sort: str | bool | None = None, track: bool | float | None = None, gradient: bool = False, width: float = 0.72, bar_radius: float = 6.0, color: Any = None, cmap: str = 'viridis', icon: Any = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Bar: ...
+    def barh(self, cats_or_vals: Any = None, values: Any = None, **kwargs: Any) -> Bar:
+        """Convenience alias calling `self.bar(..., orientation='h')`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -259,6 +303,12 @@ class Figure:
     def scatter(self, x_or_y: Any = None, y: Any = None, *, s: Any = 8.0, sizes: Any = None, color: Any = None, cmap: str = 'viridis', marker: Any = 'circle', alpha: float = 0.9, merge_overlaps: bool = True, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Scatter:
         """Add or superpose a 2D point cloud (`Scatter`) on the target grid cell."""
         ...
+    def bar(self, cats_or_vals: Any = None, values: Any = None, *, orientation: str = 'v', mode: str = 'grouped', base: Any = None, sort: str | bool | None = None, track: bool | float | None = None, gradient: bool = False, width: float = 0.72, bar_radius: float = 6.0, color: Any = None, cmap: str = 'viridis', icon: Any = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Bar:
+        """Add or superpose a vertical/horizontal `Bar` series on the target grid cell."""
+        ...
+    def barh(self, cats_or_vals: Any = None, values: Any = None, **kwargs: Any) -> Bar:
+        """Convenience alias calling `self.bar(..., orientation='h')`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -267,6 +317,9 @@ class Figure:
     def show(self, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str: ...
     def save(self, path: str | Path, *, duration: float = 3.0, fps: int | None = None, scale: float = 2.0) -> Path: ...
 
+def barh(cats_or_vals: Any = None, values: Any = None, **kwargs: Any) -> Bar:
+    """Top-level convenience constructor equivalent to `fx.Bar(..., orientation='h')`."""
+    ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
     ...
@@ -712,6 +765,196 @@ All exports run headlessly in milliseconds without Chromium:
 
 ---
 
+<!-- source: docs/charts/bar.md -->
+
+# `Bar` & `barh` — Unified Vertical & Horizontal Bar Chart (`fx.Bar` / `fig.bar` / `fig.barh`)
+
+**OOP Hierarchy**: `Visual` → `Axis2D` → **`Bar`**
+
+Unified 2D bar chart supporting **vertical columns (`orientation="v"`)** and **horizontal bars (`orientation="h"` or `fx.barh` / `fig.barh`)** in a single class, with **`grouped`, `stacked`, `percent` (100%), and `waterfall` bridge** modes, **auto-sorting & smooth real-time *Bar Chart Race* (`sort="desc" | "asc"`)**, **floating intervals (`base=...`)**, **background rails (`track=True | float`)**, **luminous bar gradients (`gradient=True`)**, **custom `.svg`/`.png` & brand logos (`fx.Icon`)**, and **inherited `fx.Threshold` lines & zones**.
+
+## Signatures
+
+```python
+# 1. Standalone Visual object (or `fx.barh(...)` shorthand for `orientation="h"`)
+fx.Bar(
+    cats_or_vals: Any = None,
+    values: Any = None,
+    *,
+    orientation: str = "v",              # "v" ("vertical") | "h" ("horizontal")
+    mode: str = "grouped",               # "grouped" | "stacked" | "percent" | "waterfall"
+    base: float | Sequence[float] | None = None,
+    sort: str | bool | None = None,      # None | "desc" (or True) | "asc" (live Bar Chart Race!)
+    track: bool | float | None = None,   # None | True | numeric ceiling (e.g. 100)
+    gradient: bool = False,              # Sleek linear gradient from bar base to tip
+    width: float = 0.72,
+    bar_radius: float = 6.0,
+    color: str | Sequence[str | float] | None = None,
+    cmap: str = "viridis",
+    icon: fx.Icon | Sequence[fx.Icon | None] | None = None,
+    show_values: bool = False,
+    unit: str = "",
+    precision: int | None = None,
+    alpha: float = 0.92,
+    label: str = "",
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xmin: float | None = None,
+    xmax: float | None = None,
+    xstep: float | None = None,
+    ymin: float | None = None,
+    ymax: float | None = None,
+    ystep: float | None = None,
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 460),
+)
+
+fx.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
+
+# 2. Directly on a Figure or SubplotSlot (superposes series when called multiple times on the same cell!)
+fig.bar(cats_or_vals=None, values=None, *, orientation="v", mode="grouped", icon=None, show_values=False, label="", row=None, col=None) -> Bar
+fig.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
+```
+
+## Parameters & Post-Creation Mutation
+
+| Parameter / Method | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `cats_or_vals`, `values` | `Sequence \| Mapping \| Callable \| Iterator` | `None` | Pass `(categories, values)`, a single `values` sequence, a `{cat: val}` dict, a `fn(t)` callable, or a Python generator (`yield`). |
+| `orientation` | `"v" \| "h"` | `"v"` | `"v"` / `"vertical"` for vertical columns, `"h"` / `"horizontal"` (or `fx.barh` / `fig.barh`) for horizontal leaderboards. |
+| `mode` | `"grouped" \| "stacked" \| "percent" \| "waterfall"` | `"grouped"` | Side-by-side grouped, cumulative stacked, 100%-normalized composition, or cumulative `waterfall` bridge (pass `None` as a value to auto-anchor a cumulative summary bar from `0`!). |
+| `base` | `float \| Sequence[float] \| None` | `None` | Starting offset(s) for floating range bars (replaces both Matplotlib `bottom` and `left`). |
+| `sort` | `None \| "desc" \| "asc" \| bool` | `None` | Sorts categories, values, colors, and icons automatically; on live `f(t)` / generator streams, animates smooth *Bar Chart Race* rank swaps at 60 FPS! |
+| `track` | `None \| True \| float` | `None` | Draws a subtle rounded background rail behind each bar (`True` = full axis span, `float` = explicit ceiling such as `track=100`). |
+| `gradient` | `bool` | `False` | Fills each bar with a smooth linear gradient from dark base to highlighted tip across `<canvas>`, PNG/GIF/MP4, and SVG. |
+| `icon` | `fx.Icon \| Sequence[fx.Icon \| None] \| None` | `None` | Places a custom logo at each bar tip: local `.svg`/`.png`, `"https://..."` URL, Simple Icons brand (`"si:github"` / `fx.Icon.brand("claude")`), or Lucide/Iconify (`"lucide:pizza"`, `"mdi:hamburger"`), cached offline in `~/.cache/fluxio/icons/`. |
+| `show_values`, `unit`, `precision` | `bool`, `str`, `int \| None` | `False`, `""`, `None` | Displays formatted numeric scores (e.g. `"92.6%"`) at each bar tip. |
+| `bar_radius` | `float` | `6.0` | Corner rounding in pixels on the outer tip of each bar (`0.0` for sharp rectangular bars). |
+| `b.add_bars(cat, val, ...)` | method | — | Appends one `(category, value)` or sequences `(cats, vals)` after creation. |
+| `b.set_bar(idx_or_cat, val, ...)` | method | — | Updates a bar by integer index or category name (e.g. `b.set_bar("Gemini", 94.2)`). |
+| `b.threshold(...)` | `Axis2D` method | — | Adds horizontal (`y=...`) or vertical (`x=...` on `barh`) `fx.Threshold` target lines & zones. |
+
+## Examples
+
+=== "1. Minimal (`Bar` & `barh`)"
+
+    ```python
+    import fluxio as fx
+
+    fx.Bar({"Burger": 64, "Pizza": 48, "Tacos": 31}, show_values=True, unit=" k€").show()
+    ```
+
+=== "2. AI Benchmark with Brand Logos (`fx.Icon.brand(...)`) & `fx.barh`"
+
+    ```python
+    import fluxio as fx
+
+    logos = [
+        fx.Icon.brand("gemini",  badge="#ffffff"),  # or fx.Icon("si:gemini", badge="#ffffff")
+        fx.Icon.brand("claude",  badge="#ffffff"),
+        fx.Icon.brand("openai",  badge="#ffffff"),
+        fx.Icon.brand("mistral", badge="#ffffff"),
+    ]
+    models = ["Gemini", "Claude", "GPT", "Mistral"]
+    cols   = ["#38bdf8", "#f97316", "#10a37f", "#a855f7"]
+
+    fig = fx.Figure(rows=1, cols=2, title="AI Model Benchmark — Vertical & Horizontal")
+    fig[0, 0].bar(
+        models,
+        [92.6, 89.4, 88.1, 84.5],
+        color=cols,
+        icon=logos,
+        show_values=True,
+        unit="%",
+        precision=1,
+        card_title="MMLU Score (%)",
+        ylim=(0, 120, 25),
+    ).threshold(y=90, label="SOTA (90%)", color="#ef4444")
+
+    fig[0, 1].barh(
+        models,
+        [168, 122, 108, 146],
+        color=cols,
+        icon=logos,
+        show_values=True,
+        unit=" tok/s",
+        card_title="Throughput (barh)",
+    ).threshold(x="> 140", label="Fast", color="#22c55e")
+    fig.show()
+    ```
+
+    === "3. Waterfall Bridge (`mode='waterfall'`) & Floating Intervals (`base=...`)"
+
+    ```python
+    import fluxio as fx
+
+    fig = fx.Figure(rows=1, cols=2, title="Financial Waterfall & Floating Temperature Ranges")
+    fig[0, 0].bar(
+        {"Initial": 100, "Cloud": 45, "Enterprise": 25, "Infra": -32, "R&D": -18, "Net Total": None},
+        mode="waterfall",
+        gradient=True,
+        show_values=True,
+        unit=" k€",
+        card_title="Revenue Bridge (None = auto total)",
+    )
+    fig[0, 1].barh(
+        ["Jan", "Apr", "Jul", "Oct"],
+        [8, 12, 14, 10],
+        base=[2, 8, 17, 9],
+        track=35,
+        gradient=True,
+        show_values=True,
+        unit=" °C",
+        card_title="Min–Max Temperature Span",
+    )
+    fig.show()
+    ```
+
+=== "4. Grouped, Stacked & 100% Percent Modes"
+
+    ```python
+    import fluxio as fx
+
+    cities = ["Paris", "Lyon", "Bordeaux"]
+    b = fx.Bar(cities, [62, 48, 55], label="Burger", mode="percent", show_values=True, precision=0)
+    b.bar(cities, [38, 52, 45], label="Pizza", color="#ef4444")
+    b.show()
+    ```
+
+=== "5. Live *Bar Chart Race* (`sort='desc'`) & Terminal (`print`)"
+
+    ```python
+    import math
+    import fluxio as fx
+
+    b = fx.barh(
+        lambda t: (
+            ["Core 0", "Core 1", "Core 2", "Core 3"],
+            [50 + 40 * math.sin(2 * math.pi * t / 2.0 + k * 0.9) for k in range(4)],
+        ),
+        color=["#38bdf8", "#34d399", "#f97316", "#a855f7"],
+        sort="desc",
+        track=100,
+        gradient=True,
+        show_values=True,
+        unit="%",
+        precision=0,
+        xlim=(0, 105),
+        title="Live Sorted Per-Core CPU Race",
+    )
+    b.save("bar_anim.gif", duration=2.0, fps=14)
+    print(b)
+    ```
+
+---
+
 <!-- source: docs/charts/number.md -->
 
 # `Number` / `fig.number()` — Numeric KPI & Live Value Card
@@ -1040,7 +1283,7 @@ fig.scatter(x_or_y, y=None, *, s=8.0, color=None, marker="circle", merge_overlap
 | `s` / `sizes` | `float \| Sequence[float]` | `8.0` | Marker radius in pixels (scalar or per-point sequence). |
 | `color` | `str \| Sequence[str \| float] \| None` | `None` | Single `#hex`, per-point `#hex` list, or numeric values mapped via `cmap` (`"viridis"`, `"plasma"`, `"turbo"`, `"coolwarm"`, `"magma"`). |
 | `marker` | `str \| fx.Icon \| Sequence[str \| fx.Icon]` | `"circle"` | `"circle"` (`"o"`), `"square"` (`"s"`), `"diamond"` (`"d"`), `"triangle"` (`"^"`), `"plus"` (`"+"`), `"cross"` (`"x"`), or any custom `fx.Icon("logo.svg", ...)` — scalar or per-point list! |
-| `fx.Icon(source, ...)` | reusable icon object | — | Custom `.svg` (file or inline `<svg>`) or `.png`/`.webp` icon reusable across `Scatter`, `Bar`, `Pie`, `GeoMap`... Options: `force_color=False \| True \| "#hex"`, `scale=1.0`, `rotate=0.0`, `opacity=1.0`, `anchor="center" \| "bottom" \| "top"`, `badge=None \| "#hex"`, `symbol="◈"`. |
+| `fx.Icon(source, ...)` | reusable icon object | — | Accepts local `.svg`/`.png`, inline `<svg>`, `"https://..."` URLs, Simple Icons brands (`"si:github"` / `fx.Icon.brand("claude")`), or Lucide/Iconify (`"lucide:pizza"`, `"mdi:hamburger"`, `fx.Icon.lucide("pizza")`), cached offline in `~/.cache/fluxio/icons/`. Options: `force_color=False \| True \| "#hex"`, `scale=1.0`, `rotate=0.0`, `opacity=1.0`, `anchor="center" \| "bottom" \| "top"`, `badge=None \| "#hex"`, `symbol="◈"`. |
 | `merge_overlaps` | `bool` | `True` | Automatically fuses `2..8` overlapping points at the same `(x, y)` into radial `360° / N` wedges so no shape hides another! |
 | `sc.add_points(x, y, ...)` | method | — | Appends one `(x, y)` point or sequences `(xs, ys)` after creation (refreshes open live windows automatically). |
 | `sc.set_point(i, ...)` | method | — | Updates `x`, `y`, `s`, `color`, or `marker` of point `i` in-place. |
@@ -1083,21 +1326,21 @@ fig.scatter(x_or_y, y=None, *, s=8.0, color=None, marker="circle", merge_overlap
     sc.show()
     ```
 
-    === "3. Custom `.svg` Icons (`fx.Icon` — Burger vs Pizza & Brand Logos)"
+    === "3. Custom & Catalog Icons (`fx.Icon` — `mdi:hamburger`, `lucide:pizza`, `fx.Icon.brand`)"
 
     ```python
     import fluxio as fx
 
-    burger = fx.Icon("burger.svg", force_color=True, scale=1.2, symbol="🍔")
-    pizza  = fx.Icon("pizza.svg",  force_color=True, scale=1.2, symbol="🍕")
-    brand  = fx.Icon("ai_logo.svg", force_color=False, badge="#ffffff", anchor="bottom")
+    burger = fx.Icon("mdi:hamburger", force_color=True, scale=1.2, symbol="🍔")
+    pizza  = fx.Icon.lucide("pizza",  force_color=True, scale=1.2, symbol="🍕")
+    github = fx.Icon.brand("github",  force_color=False, badge="#ffffff", anchor="bottom")
 
     sc = fx.Scatter(
         [1, 3, 2, 2, 5],
         [4, 4, 2, 2, 4],  # Burger & Pizza at (2, 2) fuse half-and-half!
         s=15,
         color=["#f97316", "#ef4444", "#f97316", "#ef4444", "#38bdf8"],
-        marker=[burger, pizza, burger, pizza, brand],
+        marker=[burger, pizza, burger, pizza, github],
         label="Restaurants & HQ",
     )
     sc.show()

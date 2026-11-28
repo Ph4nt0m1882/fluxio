@@ -1,3 +1,4 @@
+import { isAnyBarRaceAnimating } from "./charts/bar";
 import { preloadIcons } from "./icons";
 import {
   createInitialViewport,
@@ -578,6 +579,20 @@ export class FluxioViewer {
             if (fr.markers) s.markers = fr.markers;
           }
         }
+      } else if (cell.kind === "bar") {
+        for (const s of cell.series) {
+          if (s.frames && s.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
+            const fr = s.frames[idx]!;
+            if (fr.categories) cell.categories = fr.categories;
+            s.values = fr.values;
+            if (fr.bases) s.bases = fr.bases;
+            if (fr.totals) s.totals = fr.totals;
+            if (fr.colors) s.colors = fr.colors;
+            if (fr.icons) s.icons = fr.icons;
+          }
+        }
       }
     }
   }
@@ -627,7 +642,12 @@ export class FluxioViewer {
       this.drawNow(elapsed, canPartial);
       this.fullPaintNeeded = false;
 
-      if (this.hoverAnimating || offlineAnimating || this.dirty) {
+      if (
+        this.hoverAnimating ||
+        offlineAnimating ||
+        this.dirty ||
+        isAnyBarRaceAnimating()
+      ) {
         this.rafId = window.requestAnimationFrame(step);
       }
     };

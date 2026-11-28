@@ -9,7 +9,7 @@ from collections.abc import Iterator, MutableMapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .charts import Axis2D, Number, NumberSource, Plot, Scatter, Visual
+from .charts import Axis2D, Bar, Number, NumberSource, Plot, Scatter, Visual
 from .html_export import render_jupyter_html, render_standalone_html
 from .protocol import ToolbarConfig
 from .render_2d import save_gif, save_png, save_svg, save_video
@@ -350,6 +350,93 @@ class SubplotSlot:
                 f"No Axis2D chart at ({self._row}, {self._col}) to attach a threshold to."
             )
         return existing.threshold(threshold_or_where, **kwargs)
+
+    def bar(
+        self,
+        cats_or_vals: Any = None,
+        values: Any = None,
+        *,
+        orientation: str = "v",
+        mode: str = "grouped",
+        base: Any = None,
+        sort: str | bool | None = None,
+        track: bool | float | None = None,
+        gradient: bool = False,
+        width: float = 0.72,
+        bar_radius: float = 6.0,
+        color: Any = None,
+        cmap: str = "viridis",
+        icon: Any = None,
+        show_values: bool = False,
+        unit: str = "",
+        precision: int | None = None,
+        alpha: float = 0.92,
+        label: str = "",
+        card_title: str = "",
+        xlabel: str = "",
+        ylabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = True,
+        legend: bool | str = True,
+        description: str = "",
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Bar:
+        return self._figure.bar(
+            cats_or_vals,
+            values,
+            orientation=orientation,
+            mode=mode,
+            base=base,
+            sort=sort,
+            track=track,
+            gradient=gradient,
+            width=width,
+            bar_radius=bar_radius,
+            color=color,
+            cmap=cmap,
+            icon=icon,
+            show_values=show_values,
+            unit=unit,
+            precision=precision,
+            alpha=alpha,
+            label=label,
+            card_title=card_title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            xlim=xlim,
+            ylim=ylim,
+            xmin=xmin,
+            xmax=xmax,
+            xstep=xstep,
+            ymin=ymin,
+            ymax=ymax,
+            ystep=ystep,
+            grid=grid,
+            legend=legend,
+            description=description,
+            row=self._row,
+            col=self._col,
+            row_span=row_span,
+            col_span=col_span,
+        )
+
+    def barh(
+        self,
+        cats_or_vals: Any = None,
+        values: Any = None,
+        **kwargs: Any,
+    ) -> Bar:
+        """Convenience alias calling `self.bar(..., orientation='h')`."""
+        kwargs.setdefault("orientation", "h")
+        return self.bar(cats_or_vals, values, **kwargs)
 
 
 class Figure:
@@ -721,6 +808,133 @@ class Figure:
         )
         self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
         return visual
+
+    def bar(
+        self,
+        cats_or_vals: Any = None,
+        values: Any = None,
+        *,
+        orientation: str = "v",
+        mode: str = "grouped",
+        base: Any = None,
+        sort: str | bool | None = None,
+        track: bool | float | None = None,
+        gradient: bool = False,
+        width: float = 0.72,
+        bar_radius: float = 6.0,
+        color: Any = None,
+        cmap: str = "viridis",
+        icon: Any = None,
+        show_values: bool = False,
+        unit: str = "",
+        precision: int | None = None,
+        alpha: float = 0.92,
+        label: str = "",
+        card_title: str = "",
+        xlabel: str = "",
+        ylabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = True,
+        legend: bool | str = True,
+        description: str = "",
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Bar:
+        """Add or superpose a vertical/horizontal `Bar` series on the target grid cell."""
+        if row is not None and col is not None:
+            for existing in self.cells:
+                if existing.row == row and existing.col == col:
+                    if isinstance(existing, Bar):
+                        return existing.bar(
+                            cats_or_vals,
+                            values,
+                            orientation=orientation if orientation != "v" else None,
+                            mode=mode if mode != "grouped" else None,
+                            base=base,
+                            sort=sort,
+                            track=track,
+                            gradient=gradient if gradient else None,
+                            width=width if width != 0.72 else None,
+                            bar_radius=bar_radius if bar_radius != 6.0 else None,
+                            color=color,
+                            cmap=cmap,
+                            icon=icon,
+                            show_values=show_values if show_values else None,
+                            unit=unit if unit else None,
+                            precision=precision,
+                            alpha=alpha,
+                            label=label,
+                            xlabel=xlabel or None,
+                            ylabel=ylabel or None,
+                            card_title=card_title or None,
+                            xlim=xlim,
+                            ylim=ylim,
+                            xmin=xmin,
+                            xmax=xmax,
+                            xstep=xstep,
+                            ymin=ymin,
+                            ymax=ymax,
+                            ystep=ystep,
+                        )
+                    break
+
+        visual = Bar(
+            cats_or_vals,
+            values,
+            orientation=orientation,
+            mode=mode,
+            base=base,
+            sort=sort,
+            track=track,
+            gradient=gradient,
+            width=width,
+            bar_radius=bar_radius,
+            color=color,
+            cmap=cmap,
+            icon=icon,
+            show_values=show_values,
+            unit=unit,
+            precision=precision,
+            alpha=alpha,
+            label=label,
+            card_title=card_title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            xlim=xlim,
+            ylim=ylim,
+            xmin=xmin,
+            xmax=xmax,
+            xstep=xstep,
+            ymin=ymin,
+            ymax=ymax,
+            ystep=ystep,
+            grid=grid,
+            legend=legend,
+            description=description,
+            row_span=row_span,
+            col_span=col_span,
+        )
+        self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
+        return visual
+
+    def barh(
+        self,
+        cats_or_vals: Any = None,
+        values: Any = None,
+        **kwargs: Any,
+    ) -> Bar:
+        """Convenience alias calling `self.bar(..., orientation='h')`."""
+        kwargs.setdefault("orientation", "h")
+        return self.bar(cats_or_vals, values, **kwargs)
 
     def evaluate_frame(
         self,

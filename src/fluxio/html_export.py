@@ -10,13 +10,18 @@ from typing import Any
 _BUNDLE_PATH = Path(__file__).parent / "_assets" / "viewer.bundle.js"
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
+def _read_bundle_by_mtime(mtime_ns: int) -> str:
+    _ = mtime_ns
+    return _BUNDLE_PATH.read_text(encoding="utf-8")
+
+
 def get_viewer_bundle_js() -> str:
     if not _BUNDLE_PATH.exists():
         raise FileNotFoundError(
             f"Fluxio viewer bundle missing at {_BUNDLE_PATH}. Run 'pnpm build' first."
         )
-    return _BUNDLE_PATH.read_text(encoding="utf-8")
+    return _read_bundle_by_mtime(_BUNDLE_PATH.stat().st_mtime_ns)
 
 
 def _safe_json_for_script(data: Any) -> str:

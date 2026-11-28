@@ -12,7 +12,10 @@ from fluxio.ai_docs import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# Utility / lifecycle methods on Figure that are NOT chart constructors
+# Documented convenience aliases mapping to their canonical unified chart slug
+CHART_METHOD_ALIASES = {
+    "barh": "bar",
+}
 NON_CHART_FIGURE_METHODS = {
     "add",
     "evaluate_frame",
@@ -58,6 +61,8 @@ def test_generated_pyi_stub_is_valid_python_and_covers_public_api():
         "Icon",
         "Threshold",
         "Scatter",
+        "Bar",
+        "barh",
         "show",
         "save",
         "print",
@@ -91,14 +96,15 @@ def test_every_chart_method_has_dedicated_mkdocs_page():
 
     gallery_index = (REPO_ROOT / "docs" / "charts" / "index.md").read_text(encoding="utf-8")
     for chart in chart_methods:
-        page = REPO_ROOT / "docs" / "charts" / f"{chart}.md"
-        thumb = REPO_ROOT / "docs" / "assets" / "charts" / f"{chart}.png"
-        notebook = REPO_ROOT / "examples" / "all_examples" / f"{chart}.ipynb"
+        slug = CHART_METHOD_ALIASES.get(chart, chart)
+        page = REPO_ROOT / "docs" / "charts" / f"{slug}.md"
+        thumb = REPO_ROOT / "docs" / "assets" / "charts" / f"{slug}.png"
+        notebook = REPO_ROOT / "examples" / "all_examples" / f"{slug}.ipynb"
         assert page.exists(), f"Missing MkDocs chart page: {page}"
         assert thumb.exists(), f"Missing generated gallery thumbnail: {thumb}"
         assert notebook.exists(), f"Missing per-chart showcase notebook: {notebook}"
-        assert f'href="{chart}/"' in gallery_index, f"Chart '{chart}' missing from Gallery Overview!"
-        chart_doc = fx.llm_context(chart=chart)
+        assert f'href="{slug}/"' in gallery_index, f"Chart '{slug}' missing from Gallery Overview!"
+        chart_doc = fx.llm_context(chart=slug)
         assert f"fig.{chart}" in chart_doc
 
 

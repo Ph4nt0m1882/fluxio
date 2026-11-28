@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Sequence
 from functools import lru_cache
 import hashlib
 import html
 import io
 import math
+import os
 from pathlib import Path
 import re
+import sys
+import threading
 from typing import Any, Mapping
 import unicodedata
+from urllib.error import HTTPError, URLError
+import urllib.request
 import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageChops, ImageDraw
@@ -19,6 +25,58 @@ from PIL import Image, ImageChops, ImageDraw
 from .theme import hex_to_rgb
 
 VALID_ICON_ANCHORS = ("center", "bottom", "top")
+
+_SIMPLE_ICONS_ALIASES: dict[str, str] = {
+    "gemini": "googlegemini",
+    "googlegemini": "googlegemini",
+    "claudeai": "claude",
+    "gpt": "openai",
+    "chatgpt": "openai",
+    "mistral": "mistralai",
+    "hf": "huggingface",
+    "llama": "meta",
+    "metaai": "meta",
+    "aws": "amazonaws",
+    "vscode": "visualstudiocode",
+    "c++": "cplusplus",
+    "cpp": "cplusplus",
+    "c#": "csharp",
+    "nodejs": "nodedotjs",
+    "node": "nodedotjs",
+    "nextjs": "nextdotjs",
+    "vuejs": "vuedotjs",
+    "vue": "vuedotjs",
+    "nuxt": "nuxtdotjs",
+    "threejs": "threedotjs",
+    "golang": "go",
+    "postgres": "postgresql",
+    "k8s": "kubernetes",
+    "xtwitter": "x",
+}
+
+_BRAND_FALLBACK_COLORS: dict[str, str] = {
+    "openai": "#10a37f",
+    "amazonaws": "#ff9900",
+    "microsoft": "#00a4ef",
+    "microsoftazure": "#0078d4",
+    "azure": "#0078d4",
+    "linkedin": "#0a66c2",
+    "java": "#ed8b00",
+}
+
+_SVG_PRESENTATION_ATTRS = (
+    "fill",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "fill-rule",
+    "fill-opacity",
+    "stroke-opacity",
+    "opacity",
+    "color",
+    "style",
+)
 
 _NAMED_SVG_COLORS: dict[str, str] = {
     "black": "#000000",
@@ -690,26 +748,215 @@ def _recolor_svg_inner_xml(inner_xml: str, tint_hex: str) -> str:
     return res
 
 
-def _strip_svg_outer_tag(svg_xml: str) -> str:
-    """Extract inner child elements of `<svg ...>...</svg>`, stripping XML namespaces cleanly."""
+def get_icon_cache_dir() -> Path:
+    """Return the persistent local icon cache directory (`$FLUXIO_CACHE_DIR/icons` or `~/.cache/fluxio/icons`)."""
+    env_override = os.environ.get("FLUXIO_CACHE_DIR", "").strip()
+    if env_override:
+        return Path(env_override).expanduser() / "icons"
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg_cache:
+        return Path(xdg_cache).expanduser() / "fluxio" / "icons"
+    if sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app:
+            return Path(local_app) / "fluxio" / "Cache" / "icons"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "fluxio" / "icons"
+    return Path.home() / ".cache" / "fluxio" / "icons"
+
+
+def _http_get_bytes(url: str, timeout: float = 6.0) -> tuple[bytes, str]:
+    """Fetch raw icon bytes and Content-Type header over HTTP/HTTPS."""
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Fluxio/0.1 (+https://github.com/fluxio)",
+            "Accept": "image/svg+xml,image/*,*/*;q=0.8",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read()
+        ctype = str(resp.headers.get("Content-Type", ""))
+        return (data, ctype)
+
+
+def _normalize_simple_icons_slug(raw_slug: str) -> str:
+    s = raw_slug.strip().lower()
+    if s in _SIMPLE_ICONS_ALIASES:
+        return _SIMPLE_ICONS_ALIASES[s]
+    compact = (
+        s.replace("+", "plus")
+        .replace("#", "sharp")
+        .replace("&", "and")
+        .replace(".", "dot")
+    )
+    compact = re.sub(r"[\s_-]+", "", compact)
+    compact = re.sub(r"[^a-z0-9]", "", compact)
+    return _SIMPLE_ICONS_ALIASES.get(compact, compact)
+
+
+def _resolve_remote_icon_source(spec_str: str) -> tuple[str, list[str], str | None] | None:
+    """Resolve URLs or catalog prefixes (`si:...`, `lucide:...`, `<prefix>:...`) into `(cache_key, urls, fallback_hex)`."""
+    low = spec_str.lower()
+    if low.startswith(("http://", "https://")):
+        return (f"url:{spec_str}", [spec_str], None)
+
+    m = re.match(r"^([a-zA-Z][a-zA-Z0-9-]{1,30}):(.+)$", spec_str)
+    if not m:
+        return None
+
+    prefix = m.group(1).lower()
+    rest = m.group(2).strip()
+    if prefix in ("http", "https", "data", "file") or not rest:
+        return None
+
+    if prefix in ("si", "simple-icons", "simpleicons"):
+        if "/" in rest:
+            slug_part, color_part = rest.split("/", 1)
+        else:
+            slug_part, color_part = rest, ""
+        norm_slug = _normalize_simple_icons_slug(slug_part)
+        if not norm_slug:
+            raise ValueError(f"Invalid Simple Icons slug in {spec_str!r}.")
+        c_hex = color_part.strip().lstrip("#")
+        if c_hex:
+            urls = [
+                f"https://cdn.simpleicons.org/{norm_slug}/{c_hex}",
+                f"https://api.iconify.design/simple-icons/{norm_slug}.svg",
+            ]
+            fb_col = f"#{c_hex}" if len(c_hex) in (3, 6) else _BRAND_FALLBACK_COLORS.get(norm_slug)
+            return (f"si:{norm_slug}:{c_hex.lower()}", urls, fb_col)
+        urls = [
+            f"https://cdn.simpleicons.org/{norm_slug}",
+            f"https://api.iconify.design/simple-icons/{norm_slug}.svg",
+        ]
+        return (f"si:{norm_slug}", urls, _BRAND_FALLBACK_COLORS.get(norm_slug))
+
+    icon_name = rest.lstrip("/")
+    return (
+        f"iconify:{prefix}:{icon_name}",
+        [f"https://api.iconify.design/{prefix}/{icon_name}.svg"],
+        None,
+    )
+
+
+def _clean_xml_namespaces(elem: ET.Element) -> None:
+    if "}" in elem.tag:
+        elem.tag = elem.tag.split("}", 1)[1]
+    for k in list(elem.attrib.keys()):
+        if "}" in k:
+            v = elem.attrib.pop(k)
+            elem.attrib[k.split("}", 1)[1]] = v
+    for ch in elem:
+        _clean_xml_namespaces(ch)
+
+
+def _normalize_svg_xml(svg_xml: str, fallback_color: str | None = None) -> str:
+    """Normalize SVG XML with explicit `xmlns`, `viewBox`, pixel `width`/`height`, and resolved `currentColor`."""
+    vb_x, vb_y, vb_w, vb_h = _extract_svg_viewbox(svg_xml)
     root = ET.fromstring(svg_xml)
+    _clean_xml_namespaces(root)
+    root.attrib["xmlns"] = "http://www.w3.org/2000/svg"
+    if "viewBox" not in root.attrib and "viewbox" not in root.attrib:
+        root.attrib["viewBox"] = f"{vb_x:g} {vb_y:g} {vb_w:g} {vb_h:g}"
 
-    def _clean_ns(elem: ET.Element) -> None:
-        if "}" in elem.tag:
-            elem.tag = elem.tag.split("}", 1)[1]
-        for k in list(elem.attrib.keys()):
-            if "}" in k:
-                v = elem.attrib.pop(k)
-                elem.attrib[k.split("}", 1)[1]] = v
-        for ch in elem:
-            _clean_ns(ch)
+    w_raw = root.attrib.get("width", "").strip().lower()
+    h_raw = root.attrib.get("height", "").strip().lower()
+    needs_px_dims = (
+        not w_raw
+        or not h_raw
+        or any(u in w_raw or u in h_raw for u in ("em", "rem", "%", "pt", "vh", "vw"))
+    )
+    if needs_px_dims:
+        max_side = max(vb_w, vb_h, 1.0)
+        px_w = max(16, int(round(96.0 * vb_w / max_side)))
+        px_h = max(16, int(round(96.0 * vb_h / max_side)))
+        root.attrib["width"] = str(px_w)
+        root.attrib["height"] = str(px_h)
 
-    _clean_ns(root)
-    return "".join(ET.tostring(ch, encoding="unicode") for ch in root)
+    serialized = ET.tostring(root, encoding="unicode")
+    repl_col = fallback_color or "#0f172a"
+    serialized = re.sub(r"\bcurrentColor\b", repl_col, serialized, flags=re.IGNORECASE)
+    return serialized
+
+
+def _atomic_write_bytes(target: Path, payload: bytes) -> None:
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.parent / f".tmp_{os.getpid()}_{threading.get_ident()}_{target.name}"
+        tmp.write_bytes(payload)
+        tmp.replace(target)
+    except OSError:
+        pass
+
+
+def _load_or_fetch_remote(
+    cache_key: str,
+    urls: Sequence[str],
+    fallback_color: str | None,
+) -> tuple[str, str | bytes]:
+    """Load remote/catalog icon from persistent disk cache, or download once and cache on disk."""
+    cache_dir = get_icon_cache_dir()
+    safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", cache_key)[:40].strip("_") or "icon"
+    digest = hashlib.sha1(cache_key.encode("utf-8")).hexdigest()[:12]
+    svg_cache_path = cache_dir / f"{safe_stem}_{digest}.svg"
+    bin_cache_path = cache_dir / f"{safe_stem}_{digest}.bin"
+
+    if svg_cache_path.is_file():
+        return ("svg", svg_cache_path.read_text(encoding="utf-8"))
+    if bin_cache_path.is_file():
+        return ("raster", bin_cache_path.read_bytes())
+
+    last_err: Exception | None = None
+    for url in urls:
+        try:
+            raw_bytes, ctype = _http_get_bytes(url)
+            head = raw_bytes[:512].lstrip()
+            is_svg = (
+                "svg" in ctype.lower()
+                or head.startswith(b"<svg")
+                or (head.startswith(b"<?xml") and b"<svg" in head)
+                or b"<svg" in head[:320]
+            )
+            if is_svg:
+                svg_text = raw_bytes.decode("utf-8")
+                norm_svg = _normalize_svg_xml(svg_text, fallback_color=fallback_color)
+                _atomic_write_bytes(svg_cache_path, norm_svg.encode("utf-8"))
+                return ("svg", norm_svg)
+            _atomic_write_bytes(bin_cache_path, raw_bytes)
+            return ("raster", raw_bytes)
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+            last_err = exc
+            continue
+
+    raise RuntimeError(
+        f"Failed to download icon {cache_key!r} from {list(urls)}: {last_err}"
+    ) from last_err
+
+
+def _strip_svg_outer_tag(svg_xml: str) -> str:
+    """Extract inner visual elements of `<svg ...>...</svg>`, preserving root presentation attributes."""
+    root = ET.fromstring(svg_xml)
+    _clean_xml_namespaces(root)
+
+    pres_attrs: list[str] = []
+    for attr_name in _SVG_PRESENTATION_ATTRS:
+        val = root.attrib.get(attr_name)
+        if val is not None and str(val).strip():
+            pres_attrs.append(f'{attr_name}="{html.escape(str(val).strip())}"')
+
+    children_xml = "".join(
+        ET.tostring(ch, encoding="unicode")
+        for ch in root
+        if _local_tag(ch.tag) not in ("title", "desc", "metadata")
+    )
+    if pres_attrs:
+        return f"<g {' '.join(pres_attrs)}>{children_xml}</g>"
+    return children_xml
 
 
 class Icon:
-    """Reusable custom `.svg` (or `.png`/`.webp`) icon primitive for Fluxio charts (`Scatter`, `Bar`, `Pie`, `GeoMap`...)."""
+    """Reusable `.svg`/`.png` icon primitive supporting files, URLs, Simple Icons (`si:...`), and Lucide/Iconify (`lucide:...`)."""
 
     def __init__(
         self,
@@ -774,14 +1021,27 @@ class Icon:
                 self.svg = None
                 self.data_uri = s_trim
             else:
-                p = Path(s_trim)
-                if not p.is_file():
-                    raise FileNotFoundError(
-                        f"Icon source {source!r} is neither inline '<svg>...</svg>' nor an existing file."
-                    )
-                self._load_from_path(p)
+                remote = _resolve_remote_icon_source(s_trim)
+                if remote is not None:
+                    c_key, c_urls, fb_col = remote
+                    r_kind, r_payload = _load_or_fetch_remote(c_key, c_urls, fb_col)
+                    if r_kind == "svg":
+                        assert isinstance(r_payload, str)
+                        self._init_from_svg_text(r_payload)
+                    else:
+                        assert isinstance(r_payload, bytes)
+                        self._init_from_raster_bytes(r_payload)
+                else:
+                    p = Path(s_trim)
+                    if not p.is_file():
+                        raise FileNotFoundError(
+                            f"Icon source {source!r} is neither inline '<svg>...</svg>', a catalog/URL, nor an existing file."
+                        )
+                    self._load_from_path(p)
         else:
-            raise TypeError("fx.Icon expects a Path, '.svg'/'.png' file path string, or inline '<svg>...</svg>'.")
+            raise TypeError(
+                "fx.Icon expects a Path, '.svg'/'.png' path, HTTP(S) URL, catalog spec ('si:github', 'lucide:pizza'), or inline '<svg>'."
+            )
 
         sig_payload = (
             f"{self.kind}|{self.svg or self.data_uri}|{self.force_color!r}|"
@@ -790,12 +1050,49 @@ class Icon:
         digest = hashlib.sha1(sig_payload.encode("utf-8")).hexdigest()[:10]
         self.id: str = f"icon_{digest}"
 
+    @classmethod
+    def brand(cls, slug: str, **kwargs: Any) -> Icon:
+        """Load an official app, dev-tool, or AI brand logo from Simple Icons (e.g. `'github'`, `'claude'`, `'gemini'`, `'openai'`)."""
+        clean = slug.strip()
+        if clean.lower().startswith(("si:", "simple-icons:")):
+            return cls(clean, **kwargs)
+        return cls(f"si:{clean}", **kwargs)
+
+    @classmethod
+    def lucide(cls, name: str, **kwargs: Any) -> Icon:
+        """Load a clean vector UI/object icon from Lucide (e.g. `'pizza'`, `'sandwich'`, `'cpu'`, `'rocket'`)."""
+        clean = name.strip()
+        if clean.lower().startswith("lucide:"):
+            return cls(clean, **kwargs)
+        return cls(f"lucide:{clean}", **kwargs)
+
+    @classmethod
+    def iconify(cls, spec: str, **kwargs: Any) -> Icon:
+        """Load any icon from Iconify's 200k+ open-source catalog (e.g. `'mdi:hamburger'`, `'tabler:rocket'`, `'logos:python'`)."""
+        clean = spec.strip()
+        if ":" not in clean and "/" in clean:
+            prefix, rest = clean.split("/", 1)
+            clean = f"{prefix}:{rest}"
+        return cls(clean, **kwargs)
+
     def _init_from_svg_text(self, svg_xml: str) -> None:
+        norm = _normalize_svg_xml(svg_xml)
         self.kind = "svg"
-        self.view_box = _extract_svg_viewbox(svg_xml)
-        self.svg = svg_xml
-        b64 = base64.b64encode(svg_xml.encode("utf-8")).decode("ascii")
+        self.view_box = _extract_svg_viewbox(norm)
+        self.svg = norm
+        b64 = base64.b64encode(norm.encode("utf-8")).decode("ascii")
         self.data_uri = f"data:image/svg+xml;base64,{b64}"
+
+    def _init_from_raster_bytes(self, raw_bytes: bytes) -> None:
+        self.kind = "raster"
+        self.svg = None
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            rgba_im = im.convert("RGBA")
+            self.view_box = (0.0, 0.0, float(rgba_im.width), float(rgba_im.height))
+            buf = io.BytesIO()
+            rgba_im.save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            self.data_uri = f"data:image/png;base64,{b64}"
 
     def _load_from_path(self, path: Path) -> None:
         if not path.is_file():
@@ -804,15 +1101,7 @@ class Icon:
         if ext == ".svg":
             self._init_from_svg_text(path.read_text(encoding="utf-8"))
         else:
-            self.kind = "raster"
-            self.svg = None
-            with Image.open(path) as im:
-                rgba_im = im.convert("RGBA")
-                self.view_box = (0.0, 0.0, float(rgba_im.width), float(rgba_im.height))
-                buf = io.BytesIO()
-                rgba_im.save(buf, format="PNG")
-                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-                self.data_uri = f"data:image/png;base64,{b64}"
+            self._init_from_raster_bytes(path.read_bytes())
 
     def resolve_tint_color(self, target_color: str | None) -> str | None:
         if isinstance(self.force_color, str):
@@ -886,7 +1175,10 @@ class Icon:
         return inst
 
     def __repr__(self) -> str:
-        return f"<fluxio.Icon id={self.id!r} kind={self.kind!r} force_color={self.force_color!r}>"
+        ic_id = getattr(self, "id", "uninitialized")
+        kind = getattr(self, "kind", "?")
+        fc = getattr(self, "force_color", False)
+        return f"<fluxio.Icon id={ic_id!r} kind={kind!r} force_color={fc!r}>"
 
 
 def draw_icon_on_pillow(
@@ -923,7 +1215,8 @@ def draw_icon_on_pillow(
         by0 = int(round(ic_cy - c_mid))
         _safe_alpha_composite(target_img, b_im, bx0, by0)
 
-    px_sz = max(6, int(round(half_sz * 2.0)))
+    px_half = half_sz * 0.76 if icon.badge else half_sz
+    px_sz = max(6, int(round(px_half * 2.0)))
     ic_im = icon.render_pillow(px_sz, target_color=target_color, extra_alpha=alpha)
     ix0 = int(round(ic_cx - px_sz * 0.5))
     iy0 = int(round(ic_cy - px_sz * 0.5))
@@ -972,10 +1265,11 @@ def render_icon_svg_markup(
             f'fill="{html.escape(icon.badge)}" stroke="#090d16" stroke-opacity="0.45" stroke-width="1" />'
         )
 
+    glyph_half = half_sz * 0.76 if icon.badge else half_sz
     rot_tf = f" rotate({icon.rotate:.2f})" if abs(icon.rotate) > 1e-3 else ""
     if icon.kind == "svg" and icon.svg is not None:
         vb_x, vb_y, vb_w, vb_h = icon.view_box
-        box_sz = half_sz * 2.0
+        box_sz = glyph_half * 2.0
         sc = min(box_sz / vb_w, box_sz / vb_h)
         inner = _strip_svg_outer_tag(icon.svg)
         if tint is not None:
@@ -987,10 +1281,10 @@ def render_icon_svg_markup(
             f"{inner}</g>"
         )
     else:
-        box_sz = half_sz * 2.0
+        box_sz = glyph_half * 2.0
         pieces.append(
             f'<g transform="translate({ic_cx:.2f} {ic_cy:.2f}){rot_tf}">'
-            f'<image href="{html.escape(icon.data_uri)}" x="{-half_sz:.2f}" y="{-half_sz:.2f}" '
+            f'<image href="{html.escape(icon.data_uri)}" x="{-glyph_half:.2f}" y="{-glyph_half:.2f}" '
             f'width="{box_sz:.2f}" height="{box_sz:.2f}" preserveAspectRatio="xMidYMid meet" /></g>'
         )
     pieces.append("</g>")

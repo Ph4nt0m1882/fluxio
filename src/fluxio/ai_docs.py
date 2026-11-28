@@ -122,6 +122,49 @@ def _build_scatter_thumb() -> Any:
     return sc
 
 
+def _build_bar_thumb() -> Any:
+    import fluxio as fx
+
+    ic_gem = fx.Icon.brand("gemini", badge="#ffffff", symbol="✦")
+    ic_cla = fx.Icon.brand("claude", badge="#ffffff", symbol="☀")
+    ic_gpt = fx.Icon.brand("openai", badge="#ffffff", symbol="◈")
+    ic_mis = fx.Icon.brand("mistral", badge="#ffffff", symbol="▲")
+
+    fig = fx.Figure(rows=1, cols=2, title="Bar & barh — Brand Logos, Percent & Thresholds", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").bar(
+        ["Gemini", "Claude", "GPT", "Mistral"],
+        [92.6, 89.4, 88.1, 84.5],
+        color=["#38bdf8", "#f97316", "#10a37f", "#a855f7"],
+        icon=[ic_gem, ic_cla, ic_gpt, ic_mis],
+        track=100,
+        gradient=True,
+        show_values=True,
+        unit="%",
+        precision=1,
+        card_title="AI Benchmark + Logos",
+        ylim=(0, 122, 25),
+    ).threshold(y=90.0, label="SOTA", color="#ef4444")
+
+    fig[0, 1].style(accent="#f97316", accent_side="right").barh(
+        ["Paris", "Lyon", "Lille"],
+        [64, 45, 58],
+        label="Burger",
+        color="#f97316",
+        mode="percent",
+        card_title="Horizontal 100%",
+    ).barh(
+        ["Paris", "Lyon", "Lille"],
+        [36, 55, 42],
+        label="Pizza",
+        color="#ef4444",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -138,8 +181,17 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         family="Axis2D",
         category="1. Basic 1D / 2D Charts",
         accent_class="fx-purple",
-        summary="Point clouds with variable size/color/shape, live point mutation, and radial N-sector overlap fusion.",
+        summary="Point clouds with variable size/color/shape, custom SVG icons (fx.Icon), and radial N-sector overlap fusion.",
         builder=_build_scatter_thumb,
+    ),
+    GalleryEntry(
+        slug="bar",
+        title="Bar & barh — fig.bar()",
+        family="Axis2D",
+        category="1. Basic 1D / 2D Charts",
+        accent_class="fx-orange",
+        summary="Unified vertical & horizontal bars (grouped, stacked, 100% percent) with custom SVG logos at bar tips and thresholds.",
+        builder=_build_bar_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -399,6 +451,44 @@ def _build_visual_assets() -> list[Path]:
     )
     written.append(p_scat_term)
 
+    # Bar animated GIF & terminal SVG
+    bar_anim = fx.barh(
+        lambda t: (
+            ["Core 0", "Core 1", "Core 2", "Core 3"],
+            [52.0 + 38.0 * math.sin(2.0 * math.pi * t / 2.0 + k * 0.9) for k in range(4)],
+        ),
+        color=["#38bdf8", "#34d399", "#f97316", "#a855f7"],
+        show_values=True,
+        unit="%",
+        precision=0,
+        xlim=(0, 105, 25),
+        title="Live Per-Core CPU Load (barh)",
+        size=(720, 320),
+        fps=14,
+    )
+    bar_anim.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        accent="#38bdf8",
+        radius=18,
+    )
+    p_bar_gif = charts_assets_dir / "bar_anim.gif"
+    bar_anim.save(p_bar_gif, duration=2.0, fps=14, scale=0.85)
+    written.append(p_bar_gif)
+
+    bar_term = fx.barh(
+        {"Gemini": 92.6, "Claude": 89.4, "GPT": 88.1, "Mistral": 84.5},
+        color=["#38bdf8", "#f97316", "#22c55e", "#a855f7"],
+        unit="%",
+        precision=1,
+        card_title="AI Benchmark (barh)",
+    )
+    p_bar_term = charts_assets_dir / "bar_terminal.svg"
+    p_bar_term.write_text(
+        render_ansi_to_svg(bar_term.to_text(ansi=True, width=74), title="python3 — print(b)"),
+        encoding="utf-8",
+    )
+    written.append(p_bar_term)
+
     if gh_assets.exists():
         readme_tui = fx.Figure(
             rows=1,
@@ -439,6 +529,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.number.Number": "Number",
         "fluxio.charts.plot.Plot": "Plot",
         "fluxio.charts.scatter.Scatter": "Scatter",
+        "fluxio.charts.bar.Bar": "Bar",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
         "fluxio.theme.BackgroundImage": "BackgroundImage",
@@ -528,6 +619,10 @@ def _format_class_stub(cls: type[Any]) -> list[str]:
             ret = sig.split("->")[1].strip() if "->" in sig else "Any"
             lines.append("    @property")
             lines.append(f"    def {attr_name}(self) -> {ret}: ...")
+        elif isinstance(attr_val, classmethod):
+            if attr_name != "from_dict":
+                lines.append("    @classmethod")
+                lines.extend(_format_func_stub(attr_name, attr_val.__func__, indent="    "))
         elif inspect.isfunction(attr_val):
             lines.extend(_format_func_stub(attr_name, attr_val, indent="    "))
 
@@ -557,6 +652,7 @@ def generate_stub_pyi() -> str:
         fx.Number,
         fx.Plot,
         fx.Scatter,
+        fx.Bar,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -565,7 +661,7 @@ def generate_stub_pyi() -> str:
         blocks.append("\n".join(_format_class_stub(cls)))
 
     fn_lines: list[str] = []
-    for fn_name in ("show", "save", "print", "llm_context"):
+    for fn_name in ("barh", "show", "save", "print", "llm_context"):
         fn_obj = getattr(fx, fn_name)
         fn_lines.extend(_format_func_stub(fn_name, fn_obj))
     blocks.append("\n".join(fn_lines))

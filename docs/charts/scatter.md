@@ -54,7 +54,7 @@ fig.scatter(x_or_y, y=None, *, s=8.0, color=None, marker="circle", merge_overlap
 | `s` / `sizes` | `float \| Sequence[float]` | `8.0` | Marker radius in pixels (scalar or per-point sequence). |
 | `color` | `str \| Sequence[str \| float] \| None` | `None` | Single `#hex`, per-point `#hex` list, or numeric values mapped via `cmap` (`"viridis"`, `"plasma"`, `"turbo"`, `"coolwarm"`, `"magma"`). |
 | `marker` | `str \| fx.Icon \| Sequence[str \| fx.Icon]` | `"circle"` | `"circle"` (`"o"`), `"square"` (`"s"`), `"diamond"` (`"d"`), `"triangle"` (`"^"`), `"plus"` (`"+"`), `"cross"` (`"x"`), or any custom `fx.Icon("logo.svg", ...)` — scalar or per-point list! |
-| `fx.Icon(source, ...)` | reusable icon object | — | Custom `.svg` (file or inline `<svg>`) or `.png`/`.webp` icon reusable across `Scatter`, `Bar`, `Pie`, `GeoMap`... Options: `force_color=False \| True \| "#hex"`, `scale=1.0`, `rotate=0.0`, `opacity=1.0`, `anchor="center" \| "bottom" \| "top"`, `badge=None \| "#hex"`, `symbol="◈"`. |
+| `fx.Icon(source, ...)` | reusable icon object | — | Accepts local `.svg`/`.png`, inline `<svg>`, `"https://..."` URLs, Simple Icons brands (`"si:github"` / `fx.Icon.brand("claude")`), or Lucide/Iconify (`"lucide:pizza"`, `"mdi:hamburger"`, `fx.Icon.lucide("pizza")`), cached offline in `~/.cache/fluxio/icons/`. Options: `force_color=False \| True \| "#hex"`, `scale=1.0`, `rotate=0.0`, `opacity=1.0`, `anchor="center" \| "bottom" \| "top"`, `badge=None \| "#hex"`, `symbol="◈"`. |
 | `merge_overlaps` | `bool` | `True` | Automatically fuses `2..8` overlapping points at the same `(x, y)` into radial `360° / N` wedges so no shape hides another! |
 | `sc.add_points(x, y, ...)` | method | — | Appends one `(x, y)` point or sequences `(xs, ys)` after creation (refreshes open live windows automatically). |
 | `sc.set_point(i, ...)` | method | — | Updates `x`, `y`, `s`, `color`, or `marker` of point `i` in-place. |
@@ -99,21 +99,21 @@ fig.scatter(x_or_y, y=None, *, s=8.0, color=None, marker="circle", merge_overlap
 
     ![Scatter Fusion Preview](../assets/charts/scatter.png){ .fx-chart-preview }
 
-=== "3. Custom `.svg` Icons (`fx.Icon` — Burger vs Pizza & Brand Logos)"
+=== "3. Custom & Catalog Icons (`fx.Icon` — `mdi:hamburger`, `lucide:pizza`, `fx.Icon.brand`)"
 
     ```python
     import fluxio as fx
 
-    burger = fx.Icon("burger.svg", force_color=True, scale=1.2, symbol="🍔")
-    pizza  = fx.Icon("pizza.svg",  force_color=True, scale=1.2, symbol="🍕")
-    brand  = fx.Icon("ai_logo.svg", force_color=False, badge="#ffffff", anchor="bottom")
+    burger = fx.Icon("mdi:hamburger", force_color=True, scale=1.2, symbol="🍔")
+    pizza  = fx.Icon.lucide("pizza",  force_color=True, scale=1.2, symbol="🍕")
+    github = fx.Icon.brand("github",  force_color=False, badge="#ffffff", anchor="bottom")
 
     sc = fx.Scatter(
         [1, 3, 2, 2, 5],
         [4, 4, 2, 2, 4],  # Burger & Pizza at (2, 2) fuse half-and-half!
         s=15,
         color=["#f97316", "#ef4444", "#f97316", "#ef4444", "#38bdf8"],
-        marker=[burger, pizza, burger, pizza, brand],
+        marker=[burger, pizza, burger, pizza, github],
         label="Restaurants & HQ",
     )
     sc.show()

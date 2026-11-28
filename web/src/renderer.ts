@@ -1,6 +1,7 @@
 import { computeGridRects, type GridRect, type Viewport } from "./layout";
-import type { FigureSpec } from "./protocol";
+import type { CellSpec, FigureSpec, IconSpec } from "./protocol";
 import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
+import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
 import { renderNumberChart } from "./charts/number";
 import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
@@ -30,6 +31,99 @@ export interface RenderState {
 export function computeFigureUiScale(width: number, height: number): number {
   const r = Math.min(width / 960, height / 560);
   return r > 1.05 ? Math.min(2.2, 1 + (r - 1) * 0.55) : 1.0;
+}
+
+function renderSingleCell(
+  ctx: CanvasRenderingContext2D,
+  cell: CellSpec,
+  rect: GridRect,
+  cs: ReturnType<typeof resolveCellStyle>,
+  rawHover: number,
+  playing: boolean,
+  pointerWorld: { x: number; y: number } | null,
+  dpr: number,
+  cacheEntry: CellLayerCacheEntry | undefined,
+  iconsMap: Record<string, IconSpec>,
+): void {
+  switch (cell.kind) {
+    case "number": {
+      if (cacheEntry && !cell.dynamic) {
+        const pad = 2;
+        const pw = Math.max(4, Math.ceil((rect.width + pad * 2) * dpr));
+        const ph = Math.max(4, Math.ceil((rect.height + pad * 2) * dpr));
+        const hStep = Math.round(rawHover * 40);
+        const key = `num|${pw}x${ph}|${dpr}|${hStep}|${cell.formatted}|${cell.unit}`;
+        if (cacheEntry.key !== key) {
+          cacheEntry.canvas.width = pw;
+          cacheEntry.canvas.height = ph;
+          const cctx = cacheEntry.canvas.getContext("2d");
+          if (cctx) {
+            cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const localRect: GridRect = {
+              id: rect.id,
+              x: pad,
+              y: pad,
+              width: rect.width,
+              height: rect.height,
+            };
+            renderNumberChart(cctx, cell, localRect, cs, rawHover, playing);
+            cacheEntry.key = key;
+          }
+        }
+        ctx.drawImage(
+          cacheEntry.canvas,
+          rect.x - pad,
+          rect.y - pad,
+          pw / dpr,
+          ph / dpr,
+        );
+      } else {
+        renderNumberChart(ctx, cell, rect, cs, rawHover, playing);
+      }
+      break;
+    }
+    case "plot":
+      renderPlotChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+      );
+      break;
+    case "scatter":
+      renderScatterChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "bar":
+      renderBarChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+  }
 }
 
 /** Crisp Material-inspired monochrome SVG icons (zero OS emoji inconsistency). */
@@ -226,33 +320,18 @@ export function renderFigureToCanvas(
         }
       }
 
-      if (cell.kind === "number") {
-        renderNumberChart(ctx, cell, rect, cs, rawHover, playing);
-      } else if (cell.kind === "plot") {
-        renderPlotChart(
-          ctx,
-          cell,
-          rect,
-          cs,
-          rawHover,
-          playing,
-          pointerWorld ?? null,
-          dpr,
-          cacheEntry,
-        );
-      } else if (cell.kind === "scatter") {
-        renderScatterChart(
-          ctx,
-          cell,
-          rect,
-          cs,
-          rawHover,
-          playing,
-          pointerWorld ?? null,
-          dpr,
-          cacheEntry,
-        );
-      }
+      renderSingleCell(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld ?? null,
+        dpr,
+        cacheEntry,
+        spec.icons,
+      );
       ctx.restore();
     }
     return rects;
@@ -336,71 +415,18 @@ export function renderFigureToCanvas(
       }
     }
 
-    switch (cell.kind) {
-      case "number": {
-        if (cacheEntry && !cell.dynamic) {
-          const pad = 2;
-          const pw = Math.max(4, Math.ceil((rect.width + pad * 2) * dpr));
-          const ph = Math.max(4, Math.ceil((rect.height + pad * 2) * dpr));
-          const hStep = Math.round(rawHover * 40);
-          const key = `num|${pw}x${ph}|${dpr}|${hStep}|${cell.formatted}|${cell.unit}`;
-          if (cacheEntry.key !== key) {
-            cacheEntry.canvas.width = pw;
-            cacheEntry.canvas.height = ph;
-            const cctx = cacheEntry.canvas.getContext("2d");
-            if (cctx) {
-              cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-              const localRect: GridRect = {
-                id: rect.id,
-                x: pad,
-                y: pad,
-                width: rect.width,
-                height: rect.height,
-              };
-              renderNumberChart(cctx, cell, localRect, cs, rawHover, playing);
-              cacheEntry.key = key;
-            }
-          }
-          ctx.drawImage(
-            cacheEntry.canvas,
-            rect.x - pad,
-            rect.y - pad,
-            pw / dpr,
-            ph / dpr,
-          );
-        } else {
-          renderNumberChart(ctx, cell, rect, cs, rawHover, playing);
-        }
-        break;
-      }
-      case "plot":
-        renderPlotChart(
-          ctx,
-          cell,
-          rect,
-          cs,
-          rawHover,
-          playing,
-          pointerWorld ?? null,
-          dpr,
-          cacheEntry,
-        );
-        break;
-      case "scatter":
-        renderScatterChart(
-          ctx,
-          cell,
-          rect,
-          cs,
-          rawHover,
-          playing,
-          pointerWorld ?? null,
-          dpr,
-          cacheEntry,
-          spec.icons,
-        );
-        break;
-    }
+    renderSingleCell(
+      ctx,
+      cell,
+      rect,
+      cs,
+      rawHover,
+      playing,
+      pointerWorld ?? null,
+      dpr,
+      cacheEntry,
+      spec.icons,
+    );
   }
 
   ctx.restore();

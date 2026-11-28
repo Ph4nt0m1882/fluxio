@@ -1,5 +1,6 @@
 """Fluxio 3-level visualization class hierarchy (`Visual` -> Family -> Concrete Chart)."""
 
+from .bar import Bar, barh
 from .base import Visual
 from .families import (
     Axis2D,
@@ -16,6 +17,7 @@ from .scatter import Scatter
 
 __all__ = [
     "Axis2D",
+    "Bar",
     "Field2D",
     "Indicator",
     "Number",
@@ -26,5 +28,6 @@ __all__ = [
     "Scene",
     "Space3D",
     "Visual",
+    "barh",
     "format_number_value",
 ]

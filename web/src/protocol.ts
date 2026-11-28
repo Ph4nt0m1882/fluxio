@@ -198,7 +198,79 @@ export interface ScatterCellSpec {
   series: ScatterSeriesSpec[];
 }
 
-export type CellSpec = NumberCellSpec | PlotCellSpec | ScatterCellSpec;
+export type BarOrientation = "v" | "h";
+export type BarMode = "grouped" | "stacked" | "percent" | "waterfall";
+export type BarSortOrder = "desc" | "asc" | null;
+
+export interface BarSeriesFrame {
+  categories?: string[];
+  values: number[];
+  bases?: number[];
+  totals?: boolean[];
+  colors?: Array<string | null>;
+  icons?: Array<string | null>;
+}
+
+export interface BarSeriesSpec {
+  label: string;
+  values: number[];
+  bases: number[];
+  totals: boolean[];
+  colors: Array<string | null>;
+  icons: Array<string | null>;
+  color: string | null;
+  icon: string | null;
+  alpha: number;
+  frames: BarSeriesFrame[] | null;
+}
+
+export interface BarCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "bar";
+  orientation: BarOrientation;
+  mode: BarMode;
+  sort: BarSortOrder;
+  track: boolean | number | null;
+  gradient: boolean;
+  categories: string[];
+  bar_width: number;
+  bar_radius: number;
+  show_values: boolean;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  series: BarSeriesSpec[];
+}
+
+export type CellSpec =
+  | NumberCellSpec
+  | PlotCellSpec
+  | ScatterCellSpec
+  | BarCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -220,7 +292,12 @@ export interface TickUpdate {
   id: string;
   value?: number;
   formatted?: string;
-  series_data?: Array<PlotSeriesFrame & Partial<ScatterSeriesFrame>>;
+  categories?: string[];
+  series_data?: Array<
+    Partial<PlotSeriesFrame> &
+      Partial<ScatterSeriesFrame> &
+      Partial<BarSeriesFrame>
+  >;
 }
 
 export interface TickMessage {
@@ -529,6 +606,135 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "bar") {
+      const orientRaw = String(item.orientation ?? "v").trim().toLowerCase();
+      const orientation: BarOrientation =
+        orientRaw === "h" || orientRaw === "horiz" || orientRaw === "horizontal"
+          ? "h"
+          : "v";
+      const modeRaw = String(item.mode ?? "grouped").trim().toLowerCase();
+      const mode: BarMode =
+        modeRaw === "stacked" || modeRaw === "stack"
+          ? "stacked"
+          : modeRaw === "percent" || modeRaw === "100%"
+            ? "percent"
+            : modeRaw === "waterfall" || modeRaw === "bridge" || modeRaw === "cascade"
+              ? "waterfall"
+              : "grouped";
+      const sortRaw = item.sort;
+      const sort: BarSortOrder =
+        sortRaw === true || sortRaw === "desc" || sortRaw === "descending"
+          ? "desc"
+          : sortRaw === "asc" || sortRaw === "ascending"
+            ? "asc"
+            : null;
+      const track: boolean | number | null =
+        item.track === true
+          ? true
+          : typeof item.track === "number" && Number.isFinite(item.track)
+            ? Number(item.track)
+            : null;
+      const gradient = Boolean(item.gradient ?? false);
+      const categories = Array.isArray(item.categories)
+        ? item.categories.map((c) => String(c))
+        : [];
+      const rawSeries = Array.isArray(item.series) ? item.series : [];
+      const parseBarFrame = (fr: unknown): BarSeriesFrame => {
+        const fObj = fr as Record<string, unknown>;
+        return {
+          categories: Array.isArray(fObj.categories)
+            ? fObj.categories.map((c) => String(c))
+            : undefined,
+          values: Array.isArray(fObj.values)
+            ? fObj.values.map((n) => Number(n))
+            : [],
+          bases: Array.isArray(fObj.bases)
+            ? fObj.bases.map((n) => Number(n))
+            : undefined,
+          totals: Array.isArray(fObj.totals)
+            ? fObj.totals.map((t) => Boolean(t))
+            : undefined,
+          colors: Array.isArray(fObj.colors)
+            ? fObj.colors.map((c) => (typeof c === "string" ? c : null))
+            : undefined,
+          icons: Array.isArray(fObj.icons)
+            ? fObj.icons.map((ic) => (typeof ic === "string" ? ic : null))
+            : undefined,
+        };
+      };
+
+      const series: BarSeriesSpec[] = rawSeries.map((sRaw) => {
+        const s = sRaw as Record<string, unknown>;
+        const vals = Array.isArray(s.values)
+          ? s.values.map((n) => Number(n))
+          : [];
+        const defIc = typeof s.icon === "string" ? s.icon : null;
+        return {
+          label: String(s.label ?? ""),
+          values: vals,
+          bases: Array.isArray(s.bases)
+            ? s.bases.map((n) => Number(n))
+            : vals.map(() => 0),
+          totals: Array.isArray(s.totals)
+            ? s.totals.map((t) => Boolean(t))
+            : vals.map(() => false),
+          colors: Array.isArray(s.colors)
+            ? s.colors.map((c) => (typeof c === "string" ? c : null))
+            : vals.map(() => null),
+          icons: Array.isArray(s.icons)
+            ? s.icons.map((ic) => (typeof ic === "string" ? ic : null))
+            : vals.map(() => defIc),
+          color: typeof s.color === "string" ? s.color : null,
+          icon: defIc,
+          alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.92))),
+          frames: Array.isArray(s.frames) ? s.frames.map(parseBarFrame) : null,
+        };
+      });
+
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "bar",
+        orientation,
+        mode,
+        sort,
+        track,
+        gradient,
+        categories,
+        bar_width: Math.max(0.1, Math.min(0.96, Number(item.bar_width ?? 0.72))),
+        bar_radius: Math.max(0, Number(item.bar_radius ?? 6)),
+        show_values: Boolean(item.show_values ?? false),
+        unit: String(item.unit ?? (mode === "percent" ? "%" : "")),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
+        series,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -561,7 +767,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
 
   const icons = parseIconsRecord(obj.icons);
   for (const c of cells) {
-    if (c.kind === "scatter" && c.icons) {
+    if ((c.kind === "scatter" || c.kind === "bar") && c.icons) {
       Object.assign(icons, c.icons);
     }
   }
@@ -596,7 +802,7 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
     } else if (cell.kind === "plot" && Array.isArray(upd.series_data)) {
       upd.series_data.forEach((sd, i) => {
         const target = cell.series[i];
-        if (target) {
+        if (target && sd.x && sd.y) {
           target.x = sd.x;
           target.y = sd.y;
         }
@@ -604,12 +810,26 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
     } else if (cell.kind === "scatter" && Array.isArray(upd.series_data)) {
       upd.series_data.forEach((sd, i) => {
         const target = cell.series[i];
-        if (target) {
+        if (target && sd.x && sd.y) {
           target.x = sd.x;
           target.y = sd.y;
           if (sd.sizes) target.sizes = sd.sizes;
           if (sd.colors) target.colors = sd.colors;
           if (sd.markers) target.markers = sd.markers.map((m) => normalizeScatterMarker(m));
+        }
+      });
+    } else if (cell.kind === "bar" && Array.isArray(upd.series_data)) {
+      if (Array.isArray(upd.categories)) {
+        cell.categories = upd.categories;
+      }
+      upd.series_data.forEach((sd, i) => {
+        const target = cell.series[i];
+        if (target && Array.isArray(sd.values)) {
+          target.values = sd.values;
+          if (sd.bases) target.bases = sd.bases;
+          if (sd.totals) target.totals = sd.totals;
+          if (sd.colors) target.colors = sd.colors;
+          if (sd.icons) target.icons = sd.icons;
         }
       });
     }
