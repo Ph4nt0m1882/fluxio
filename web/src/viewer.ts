@@ -566,6 +566,17 @@ export class FluxioViewer {
             s.y = fr.y;
           }
         }
+        for (const b of cell.bands) {
+          if (b.frames && b.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % b.frames.length;
+            const fr = b.frames[idx]!;
+            b.c = fr.c;
+            b.v1 = fr.v1;
+            b.v2 = fr.v2;
+            if (fr.where !== undefined) b.where = fr.where;
+          }
+        }
       } else if (cell.kind === "scatter") {
         for (const s of cell.series) {
           if (s.frames && s.frames.length > 0) {

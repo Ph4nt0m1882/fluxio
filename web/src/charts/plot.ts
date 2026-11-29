@@ -1,29 +1,345 @@
 import type { GridRect } from "../layout";
-import type { PlotCellSpec } from "../protocol";
+import {
+  formatNumberValue,
+  type PlotCellSpec,
+  type PlotSeriesSpec,
+  type PlotStackMode,
+} from "../protocol";
 import type { CellLayerCacheEntry } from "../renderer";
-import { rgbaString, smoothstep, type ResolvedCellStyle } from "../themes";
+import {
+  MONOSPACE_STACK,
+  rgbaString,
+  smoothstep,
+  type ResolvedCellStyle,
+} from "../themes";
 import {
   clearStickyHoverTarget,
   computeAxis2DBounds,
   computeAxis2DLayout,
   dataToCanvasX,
   dataToCanvasY,
+  formatTickNumber,
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
   renderAxis2DScaffold,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
   renderHoverTooltip,
+  resolveStickyHoverTarget,
   resolveStickyPlotPoint,
   type Axis2DLayout,
   type AxisBounds,
 } from "./axis2d";
-import { computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
+import {
+  addRoundedRectSubpath,
+  computeCardUiScale,
+  renderCardSurfaceAndFrame,
+} from "./base";
 
 export interface PlotCacheMeta {
   layout: Axis2DLayout;
   envYMin?: number;
   envYMax?: number;
+}
+
+export interface StackedBand {
+  x: number[];
+  lower: number[];
+  upper: number[];
+  raw: number[];
+  total: number[];
+}
+
+export function buildFillBetweenPolygons(
+  axis: "x" | "y",
+  cs: number[],
+  v1s: number[],
+  v2s: number[],
+  where: boolean[] | null,
+  interpolate = true,
+): Array<Array<{ x: number; y: number }>> {
+  const n = Math.min(cs.length, v1s.length, v2s.length);
+  if (n < 2) return [];
+
+  const toXY = (c: number, v: number): { x: number; y: number } =>
+    axis === "y" ? { x: v, y: c } : { x: c, y: v };
+
+  const clean: Array<{ c: number; a: number; b: number; m: boolean }> = [];
+  for (let i = 0; i < n; i++) {
+    const c = cs[i]!;
+    const a = v1s[i]!;
+    const b = v2s[i]!;
+    if (Number.isFinite(c) && Number.isFinite(a) && Number.isFinite(b)) {
+      const m = !where || i >= where.length ? true : Boolean(where[i]);
+      clean.push({ c, a, b, m });
+    }
+  }
+  if (clean.length < 2) return [];
+
+  const polys: Array<Array<{ x: number; y: number }>> = [];
+  let runC: number[] = [];
+  let runA: number[] = [];
+  let runB: number[] = [];
+
+  const flushRun = (): void => {
+    if (runC.length >= 2) {
+      const loop: Array<{ x: number; y: number }> = [];
+      for (let k = 0; k < runC.length; k++) {
+        loop.push(toXY(runC[k]!, runA[k]!));
+      }
+      for (let k = runC.length - 1; k >= 0; k--) {
+        loop.push(toXY(runC[k]!, runB[k]!));
+      }
+      polys.push(loop);
+    }
+    runC = [];
+    runA = [];
+    runB = [];
+  };
+
+  for (let i = 0; i < clean.length; i++) {
+    const cur = clean[i]!;
+    if (i > 0) {
+      const prev = clean[i - 1]!;
+      if (prev.m !== cur.m) {
+        if (interpolate) {
+          const d0 = prev.a - prev.b;
+          const d1 = cur.a - cur.b;
+          const tFrac =
+            d0 * d1 <= 0 && Math.abs(d0 - d1) > 1e-12
+              ? Math.max(0, Math.min(1, d0 / (d0 - d1)))
+              : 0.5;
+          const cx = prev.c + tFrac * (cur.c - prev.c);
+          const ax = prev.a + tFrac * (cur.a - prev.a);
+          const bx = prev.b + tFrac * (cur.b - prev.b);
+          if (prev.m && !cur.m) {
+            runC.push(cx);
+            runA.push(ax);
+            runB.push(bx);
+            flushRun();
+          } else if (!prev.m && cur.m) {
+            runC.push(cx);
+            runA.push(ax);
+            runB.push(bx);
+          }
+        } else if (prev.m && !cur.m) {
+          flushRun();
+        }
+      }
+    }
+    if (cur.m) {
+      runC.push(cur.c);
+      runA.push(cur.a);
+      runB.push(cur.b);
+    }
+  }
+  flushRun();
+  return polys;
+}
+
+function interpLinear1D(
+  xs: number[],
+  ys: number[],
+  gridX: number[],
+): number[] {
+  const n = Math.min(xs.length, ys.length);
+  if (n === 0) return gridX.map(() => 0);
+  const pairs: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) {
+    const xv = xs[i]!;
+    const yv = ys[i]!;
+    if (Number.isFinite(xv) && Number.isFinite(yv)) {
+      pairs.push([xv, yv]);
+    }
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  if (pairs.length === 0) return gridX.map(() => 0);
+  if (pairs.length === 1) return gridX.map(() => pairs[0]![1]);
+
+  const out: number[] = [];
+  let idx = 0;
+  const m = pairs.length;
+  for (const gx of gridX) {
+    if (gx <= pairs[0]![0]) {
+      out.push(pairs[0]![1]);
+      continue;
+    }
+    if (gx >= pairs[m - 1]![0]) {
+      out.push(pairs[m - 1]![1]);
+      continue;
+    }
+    while (idx + 1 < m && pairs[idx + 1]![0] < gx) {
+      idx++;
+    }
+    const [x0, y0] = pairs[idx]!;
+    const [x1, y1] = pairs[Math.min(m - 1, idx + 1)]!;
+    const span = x1 - x0;
+    out.push(Math.abs(span) < 1e-12 ? y1 : y0 + ((gx - x0) / span) * (y1 - y0));
+  }
+  return out;
+}
+
+export function computeStackedBands(
+  series: Array<Pick<PlotSeriesSpec, "x" | "y">>,
+  stackMode: PlotStackMode,
+): StackedBand[] {
+  if (!stackMode || series.length === 0) return [];
+  const kCount = series.length;
+  const hasAny = series.some((s) => s.x.length > 0 && s.y.length > 0);
+  if (!hasAny) {
+    return series.map(() => ({ x: [], lower: [], upper: [], raw: [], total: [] }));
+  }
+
+  const firstValid = series.find((s) => s.x.length > 0 && s.y.length > 0)!.x;
+  const sameGrid = series.every(
+    (s) =>
+      s.x.length === firstValid.length &&
+      s.x.every((v, i) => v === firstValid[i]),
+  );
+
+  let gridX: number[];
+  let interpYs: number[][];
+  if (sameGrid) {
+    gridX = firstValid.filter(Number.isFinite);
+    const m = gridX.length;
+    interpYs = series.map((s) => {
+      const row: number[] = [];
+      for (let j = 0; j < m; j++) {
+        row.push(j < s.y.length && Number.isFinite(s.y[j]!) ? s.y[j]! : 0);
+      }
+      return row;
+    });
+  } else {
+    const uniq = new Set<number>();
+    for (const s of series) {
+      for (const xv of s.x) {
+        if (Number.isFinite(xv)) uniq.add(xv);
+      }
+    }
+    gridX = Array.from(uniq).sort((a, b) => a - b);
+    interpYs = series.map((s) => interpLinear1D(s.x, s.y, gridX));
+  }
+
+  const m = gridX.length;
+  const lowers: number[][] = Array.from({ length: kCount }, () => new Array<number>(m).fill(0));
+  const uppers: number[][] = Array.from({ length: kCount }, () => new Array<number>(m).fill(0));
+  const totals: number[] = new Array<number>(m).fill(0);
+
+  for (let j = 0; j < m; j++) {
+    let totJ = 0;
+    for (let k = 0; k < kCount; k++) totJ += interpYs[k]![j]!;
+    totals[j] = totJ;
+
+    if (stackMode === "percent") {
+      let denom = 0;
+      for (let k = 0; k < kCount; k++) denom += Math.max(0, interpYs[k]![j]!);
+      if (denom <= 1e-12) {
+        for (let k = 0; k < kCount; k++) denom += Math.abs(interpYs[k]![j]!);
+      }
+      let acc = 0;
+      for (let k = 0; k < kCount; k++) {
+        const h = denom > 1e-12 ? (100 * Math.max(0, interpYs[k]![j]!)) / denom : 0;
+        lowers[k]![j] = acc;
+        acc += h;
+        uppers[k]![j] = acc;
+      }
+    } else if (stackMode === "sym") {
+      let acc = -0.5 * totJ;
+      for (let k = 0; k < kCount; k++) {
+        lowers[k]![j] = acc;
+        acc += interpYs[k]![j]!;
+        uppers[k]![j] = acc;
+      }
+    } else {
+      let posAcc = 0;
+      let negAcc = 0;
+      for (let k = 0; k < kCount; k++) {
+        const v = interpYs[k]![j]!;
+        if (v >= 0) {
+          lowers[k]![j] = posAcc;
+          posAcc += v;
+          uppers[k]![j] = posAcc;
+        } else {
+          lowers[k]![j] = negAcc;
+          negAcc += v;
+          uppers[k]![j] = negAcc;
+        }
+      }
+    }
+  }
+
+  return series.map((_, k) => ({
+    x: gridX,
+    lower: lowers[k]!,
+    upper: uppers[k]!,
+    raw: interpYs[k]!,
+    total: totals,
+  }));
+}
+
+function computePlotBounds(cell: PlotCellSpec): AxisBounds {
+  const bandEquiv: Array<{ x: number[]; y: number[] }> = [];
+  let hasHorizBand = false;
+  for (const bs of cell.bands) {
+    if (bs.c.length > 0 && bs.v1.length > 0 && bs.v2.length > 0) {
+      if (bs.axis === "y") {
+        hasHorizBand = true;
+        bandEquiv.push({ x: bs.v1, y: bs.c });
+        bandEquiv.push({ x: bs.v2, y: bs.c });
+      } else {
+        bandEquiv.push({ x: bs.c, y: bs.v1 });
+        bandEquiv.push({ x: bs.c, y: bs.v2 });
+      }
+    }
+  }
+
+  if (!cell.stack) {
+    const b0 = computeAxis2DBounds(
+      [...cell.series, ...bandEquiv],
+      cell.xlim,
+      cell.ylim,
+      cell.xmin,
+      cell.xmax,
+      cell.ymin,
+      cell.ymax,
+      cell.thresholds,
+    );
+    if (hasHorizBand && cell.xlim === null) {
+      const spanX = Math.max(1e-9, b0.xMax - b0.xMin);
+      return {
+        ...b0,
+        xMin: cell.xmin === null ? b0.xMin - spanX * 0.05 : b0.xMin,
+        xMax: cell.xmax === null ? b0.xMax + spanX * 0.05 : b0.xMax,
+      };
+    }
+    return b0;
+  }
+  const bands = computeStackedBands(cell.series, cell.stack);
+  const equiv = [
+    ...bands.filter((b) => b.x.length > 0).map((b) => ({ x: b.x, y: b.lower })),
+    ...bands.filter((b) => b.x.length > 0).map((b) => ({ x: b.x, y: b.upper })),
+    ...bandEquiv,
+  ];
+  const b = computeAxis2DBounds(
+    equiv.length > 0 ? equiv : cell.series,
+    cell.xlim,
+    cell.ylim,
+    cell.xmin,
+    cell.xmax,
+    cell.ymin,
+    cell.ymax,
+    cell.thresholds,
+  );
+  if (
+    cell.stack === "percent" &&
+    cell.ylim === null &&
+    cell.ymin === null &&
+    cell.ymax === null &&
+    cell.thresholds.length === 0
+  ) {
+    return { ...b, yMin: 0, yMax: 100 };
+  }
+  return b;
 }
 
 function drawPlotCurvesIntoArea(
@@ -43,6 +359,137 @@ function drawPlotCurvesIntoArea(
     Math.ceil(area.height),
   );
   ctx.clip();
+
+  // Render fill_between & fill_betweenx bands underneath curves
+  cell.bands.forEach((bs, bIdx) => {
+    const bColor = pickSeriesColor(bs.color, cell.series.length + bIdx, cs.accent);
+    const polys = buildFillBetweenPolygons(
+      bs.axis,
+      bs.c,
+      bs.v1,
+      bs.v2,
+      bs.where,
+      bs.interpolate,
+    );
+    if (bs.alpha > 0 && polys.length > 0) {
+      ctx.fillStyle = rgbaString(bColor, bs.alpha);
+      for (const loop of polys) {
+        if (loop.length < 3) continue;
+        ctx.beginPath();
+        ctx.moveTo(
+          dataToCanvasX(loop[0]!.x, area, bounds),
+          dataToCanvasY(loop[0]!.y, area, bounds),
+        );
+        for (let k = 1; k < loop.length; k++) {
+          ctx.lineTo(
+            dataToCanvasX(loop[k]!.x, area, bounds),
+            dataToCanvasY(loop[k]!.y, area, bounds),
+          );
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (bs.linewidth > 0) {
+      if (bs.linestyle === "dashed") {
+        ctx.setLineDash([7 * strokeScale, 5 * strokeScale]);
+      } else if (bs.linestyle === "dotted") {
+        ctx.setLineDash([2.2 * strokeScale, 4 * strokeScale]);
+      } else {
+        ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = rgbaString(bColor, 0.9);
+      ctx.lineWidth = Math.max(1, bs.linewidth * strokeScale);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      for (const boundArr of [bs.v1, bs.v2]) {
+        const nE = Math.min(bs.c.length, boundArr.length);
+        if (nE < 2) continue;
+        ctx.beginPath();
+        for (let i = 0; i < nE; i++) {
+          const dx = bs.axis === "y" ? boundArr[i]! : bs.c[i]!;
+          const dy = bs.axis === "y" ? bs.c[i]! : boundArr[i]!;
+          const px = dataToCanvasX(dx, area, bounds);
+          const py = dataToCanvasY(dy, area, bounds);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+  });
+
+  if (cell.stack) {
+    const bands = computeStackedBands(cell.series, cell.stack);
+    cell.series.forEach((s, idx) => {
+      const band = bands[idx];
+      if (!band || band.x.length === 0) return;
+      const baseColor =
+        cs.variant === "reverse" && idx === 0 && !s.color
+          ? cs.reverse_ink
+          : pickSeriesColor(s.color, idx, cs.accent);
+
+      const upperPts = band.x.map((xv, j) => ({
+        x: dataToCanvasX(xv, area, bounds),
+        y: dataToCanvasY(band.upper[j]!, area, bounds),
+      }));
+      const lowerPts = band.x.map((xv, j) => ({
+        x: dataToCanvasX(xv, area, bounds),
+        y: dataToCanvasY(band.lower[j]!, area, bounds),
+      }));
+
+      const effAlpha = s.fill_alpha > 0 ? s.fill_alpha : 0.52;
+      if (upperPts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(upperPts[0]!.x, upperPts[0]!.y);
+        for (let i = 1; i < upperPts.length; i++) {
+          ctx.lineTo(upperPts[i]!.x, upperPts[i]!.y);
+        }
+        for (let i = lowerPts.length - 1; i >= 0; i--) {
+          ctx.lineTo(lowerPts[i]!.x, lowerPts[i]!.y);
+        }
+        ctx.closePath();
+
+        if (cell.dynamic && area.width * area.height > 240_000) {
+          ctx.fillStyle = rgbaString(baseColor, effAlpha * 0.85);
+        } else {
+          let minY = upperPts[0]!.y;
+          let maxY = lowerPts[0]!.y;
+          for (const p of upperPts) if (p.y < minY) minY = p.y;
+          for (const p of lowerPts) if (p.y > maxY) maxY = p.y;
+          const grad = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 1, maxY));
+          grad.addColorStop(0, rgbaString(baseColor, Math.min(0.92, effAlpha * 1.12)));
+          grad.addColorStop(1, rgbaString(baseColor, effAlpha * 0.55));
+          ctx.fillStyle = grad;
+        }
+        ctx.fill();
+      }
+
+      if (upperPts.length >= 2) {
+        ctx.beginPath();
+        if (s.linestyle === "dashed") {
+          ctx.setLineDash([7 * strokeScale, 5 * strokeScale]);
+        } else if (s.linestyle === "dotted") {
+          ctx.setLineDash([2.2 * strokeScale, 4 * strokeScale]);
+        } else {
+          ctx.setLineDash([]);
+        }
+        ctx.moveTo(upperPts[0]!.x, upperPts[0]!.y);
+        for (let i = 1; i < upperPts.length; i++) {
+          ctx.lineTo(upperPts[i]!.x, upperPts[i]!.y);
+        }
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = Math.max(1, s.linewidth * strokeScale);
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    });
+    ctx.restore();
+    return;
+  }
 
   const baselineDataY = Math.max(bounds.yMin, Math.min(bounds.yMax, 0));
   const baselineY = dataToCanvasY(baselineDataY, area, bounds);
@@ -68,7 +515,6 @@ function drawPlotCurvesIntoArea(
     }
     if (pts.length === 0) return;
 
-    // Subtle vertical area fill under curve (uses AVX2 solid-alpha fast-path on huge live canvases!)
     if (s.fill_alpha > 0 && pts.length >= 2) {
       ctx.beginPath();
       ctx.moveTo(pts[0]!.x, baselineY);
@@ -93,7 +539,6 @@ function drawPlotCurvesIntoArea(
       ctx.fill();
     }
 
-    // Main polyline
     ctx.beginPath();
     if (s.linestyle === "dashed") {
       ctx.setLineDash([7 * strokeScale, 5 * strokeScale]);
@@ -114,7 +559,6 @@ function drawPlotCurvesIntoArea(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Optional markers (batched into a single path!)
     if (s.marker) {
       const r = (s.marker === "circle" ? 3.5 : 2.8) * strokeScale;
       ctx.beginPath();
@@ -138,9 +582,306 @@ function drawPlotCurvesIntoArea(
   ctx.restore();
 }
 
-/**
- * Level-3 `Plot` chart renderer (family: `Axis2D`) with offscreen bitmap & scaffold caching.
- */
+interface StackedHoverTarget {
+  id: string;
+  seriesIndex: number;
+  pointIndex: number;
+  seriesLabel: string;
+  xVal: number;
+  rawVal: number;
+  totalVal: number;
+  pctShare: number;
+  cx: number;
+  cy: number;
+  color: string;
+}
+
+function renderStackedPlotHover(
+  ctx: CanvasRenderingContext2D,
+  cell: PlotCellSpec,
+  layout: Axis2DLayout,
+  pointerWorld: { x: number; y: number },
+  cs: ResolvedCellStyle,
+  hoverProgress: number,
+): void {
+  const { area, bounds } = layout;
+  const bands = computeStackedBands(cell.series, cell.stack);
+  if (bands.length === 0 || bands[0]!.x.length === 0) return;
+
+  const gridX = bands[0]!.x;
+  const buildTarget = (sIdx: number, j: number): StackedHoverTarget | null => {
+    const band = bands[sIdx];
+    const sr = cell.series[sIdx];
+    if (!band || !sr || j < 0 || j >= gridX.length) return null;
+    const color =
+      cs.variant === "reverse" && sIdx === 0 && !sr.color
+        ? cs.reverse_ink
+        : pickSeriesColor(sr.color, sIdx, cs.accent);
+    const rawV = band.raw[j]!;
+    const totV = band.total[j]!;
+    const pct = Math.abs(totV) > 1e-12 ? (100 * Math.abs(rawV)) / Math.abs(totV) : 0;
+    return {
+      id: `${sIdx}:${j}`,
+      seriesIndex: sIdx,
+      pointIndex: j,
+      seriesLabel: sr.label || `Series ${sIdx + 1}`,
+      xVal: gridX[j]!,
+      rawVal: rawV,
+      totalVal: totV,
+      pctShare: pct,
+      cx: dataToCanvasX(gridX[j]!, area, bounds),
+      cy: dataToCanvasY(band.upper[j]!, area, bounds),
+      color,
+    };
+  };
+
+  const hitAt = (wx: number, wy: number) => {
+    if (
+      wx < area.x - 14 ||
+      wx > area.x + area.width + 14 ||
+      wy < area.y - 14 ||
+      wy > area.y + area.height + 14
+    ) {
+      return null;
+    }
+    let bestJ = 0;
+    let bestDx = Infinity;
+    for (let j = 0; j < gridX.length; j++) {
+      const dx = Math.abs(dataToCanvasX(gridX[j]!, area, bounds) - wx);
+      if (dx < bestDx) {
+        bestDx = dx;
+        bestJ = j;
+      }
+    }
+    if (bestDx > 48) return null;
+
+    // Pick band containing pointer Y, or nearest upper ridge
+    let chosenIdx = -1;
+    let bestDy = Infinity;
+    for (let k = 0; k < bands.length; k++) {
+      const yTop = dataToCanvasY(bands[k]!.upper[bestJ]!, area, bounds);
+      const yBot = dataToCanvasY(bands[k]!.lower[bestJ]!, area, bounds);
+      const minPy = Math.min(yTop, yBot);
+      const maxPy = Math.max(yTop, yBot);
+      if (wy >= minPy - 3 && wy <= maxPy + 3) {
+        chosenIdx = k;
+        break;
+      }
+      const dy = Math.abs(yTop - wy);
+      if (dy < bestDy) {
+        bestDy = dy;
+        chosenIdx = k;
+      }
+    }
+    if (chosenIdx < 0) return null;
+    const tgt = buildTarget(chosenIdx, bestJ);
+    return tgt ? { id: tgt.id, target: tgt } : null;
+  };
+
+  const byId = (id: string) => {
+    const parts = id.split(":");
+    const sIdx = Number(parts[0]);
+    const j = Number(parts[1]);
+    return buildTarget(sIdx, j);
+  };
+
+  const active = resolveStickyHoverTarget(cell.id, pointerWorld, hitAt, byId);
+  if (!active) return;
+
+  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
+  ctx.save();
+  ctx.globalAlpha = hoverProgress;
+
+  // Vertical crosshair + ridge beacon
+  ctx.beginPath();
+  ctx.setLineDash([4, 4]);
+  ctx.moveTo(active.cx, area.y);
+  ctx.lineTo(active.cx, area.y + area.height);
+  ctx.strokeStyle = rgbaString(cs.muted, 0.42);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.arc(active.cx, active.cy, 5.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = active.color;
+  ctx.stroke();
+
+  const unit = cell.stack === "percent" && !cell.unit ? "%" : cell.unit;
+  const hdrLine = `x = ${formatTickNumber(active.xVal)}  •  Total: ${formatNumberValue(active.totalVal, cell.precision)}${cell.unit}`;
+  const valDisp =
+    cell.stack === "percent"
+      ? `${active.pctShare.toFixed(1)}% (${formatNumberValue(active.rawVal, cell.precision)}${cell.unit})`
+      : `${formatNumberValue(active.rawVal, cell.precision)}${unit} (${active.pctShare.toFixed(0)}%)`;
+  const itemLine = `${active.seriesLabel}: ${valDisp}`;
+
+  ctx.font = `600 11.5px ${font}`;
+  const boxW =
+    Math.max(ctx.measureText(hdrLine).width, ctx.measureText(`● ${itemLine}`).width) + 24;
+  const boxH = 48;
+  let bx = active.cx + 14;
+  let by = active.cy - boxH * 0.5;
+  if (bx + boxW > area.x + area.width) bx = active.cx - boxW - 14;
+  if (bx < area.x + 4) bx = area.x + 4;
+  if (by < area.y + 4) by = area.y + 4;
+  if (by + boxH > area.y + area.height - 4) by = area.y + area.height - boxH - 4;
+
+  ctx.beginPath();
+  addRoundedRectSubpath(ctx, bx, by, boxW, boxH, 8);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.93)";
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rgbaString(active.color, 0.78);
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 11px ${font}`;
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillText(hdrLine, bx + 10, by + 15);
+
+  ctx.font = `600 11.5px ${font}`;
+  ctx.fillStyle = active.color;
+  ctx.fillText("●", bx + 10, by + 33);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText(itemLine, bx + 10 + ctx.measureText("● ").width, by + 33);
+  ctx.restore();
+}
+
+function renderBandOnlyPlotHover(
+  ctx: CanvasRenderingContext2D,
+  cell: PlotCellSpec,
+  layout: Axis2DLayout,
+  pointerWorld: { x: number; y: number },
+  cs: ResolvedCellStyle,
+  hoverProgress: number,
+): void {
+  const { area, bounds } = layout;
+  const buildTarget = (bIdx: number, j: number) => {
+    const bs = cell.bands[bIdx];
+    if (!bs || j < 0 || j >= bs.c.length || j >= bs.v1.length || j >= bs.v2.length) return null;
+    if (bs.where && j < bs.where.length && !bs.where[j]) return null;
+    const cVal = bs.c[j]!;
+    const aVal = bs.v1[j]!;
+    const bVal = bs.v2[j]!;
+    const midV = 0.5 * (aVal + bVal);
+    const dx = bs.axis === "y" ? midV : cVal;
+    const dy = bs.axis === "y" ? cVal : midV;
+    const color = pickSeriesColor(bs.color, cell.series.length + bIdx, cs.accent);
+    return {
+      id: `${bIdx}:${j}`,
+      axis: bs.axis,
+      label: bs.label || "Band",
+      cVal,
+      low: Math.min(aVal, bVal),
+      high: Math.max(aVal, bVal),
+      cx: dataToCanvasX(dx, area, bounds),
+      cy: dataToCanvasY(dy, area, bounds),
+      color,
+    };
+  };
+
+  const hitAt = (wx: number, wy: number) => {
+    if (
+      wx < area.x - 14 ||
+      wx > area.x + area.width + 14 ||
+      wy < area.y - 14 ||
+      wy > area.y + area.height + 14
+    ) {
+      return null;
+    }
+    let best: ReturnType<typeof buildTarget> = null;
+    let bestDist = 48;
+    for (let bIdx = 0; bIdx < cell.bands.length; bIdx++) {
+      const bs = cell.bands[bIdx]!;
+      const n = Math.min(bs.c.length, bs.v1.length, bs.v2.length);
+      for (let j = 0; j < n; j++) {
+        const tgt = buildTarget(bIdx, j);
+        if (!tgt) continue;
+        const d = bs.axis === "y" ? Math.abs(tgt.cy - wy) : Math.abs(tgt.cx - wx);
+        if (d < bestDist) {
+          bestDist = d;
+          best = tgt;
+        }
+      }
+    }
+    return best ? { id: best.id, target: best } : null;
+  };
+
+  const byId = (id: string) => {
+    const parts = id.split(":");
+    return buildTarget(Number(parts[0]), Number(parts[1]));
+  };
+
+  const active = resolveStickyHoverTarget(cell.id, pointerWorld, hitAt, byId);
+  if (!active) return;
+
+  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
+  ctx.save();
+  ctx.globalAlpha = hoverProgress;
+
+  ctx.beginPath();
+  ctx.arc(active.cx, active.cy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = active.color;
+  ctx.stroke();
+
+  const hdr = `${active.axis} = ${formatTickNumber(active.cVal)}`;
+  const span = `${active.label}: [${formatNumberValue(active.low, cell.precision)}${cell.unit}, ${formatNumberValue(active.high, cell.precision)}${cell.unit}]`;
+  ctx.font = `600 11.5px ${font}`;
+  const boxW = Math.max(ctx.measureText(hdr).width, ctx.measureText(`● ${span}`).width) + 24;
+  const boxH = 46;
+  let bx = active.cx + 14;
+  let by = active.cy - boxH * 0.5;
+  if (bx + boxW > area.x + area.width) bx = active.cx - boxW - 14;
+  if (bx < area.x + 4) bx = area.x + 4;
+  if (by < area.y + 4) by = area.y + 4;
+  if (by + boxH > area.y + area.height - 4) by = area.y + area.height - boxH - 4;
+
+  ctx.beginPath();
+  addRoundedRectSubpath(ctx, bx, by, boxW, boxH, 8);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.93)";
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rgbaString(active.color, 0.78);
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 11px ${font}`;
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillText(hdr, bx + 10, by + 14);
+  ctx.font = `600 11.5px ${font}`;
+  ctx.fillStyle = active.color;
+  ctx.fillText("●", bx + 10, by + 32);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText(span, bx + 10 + ctx.measureText("● ").width, by + 32);
+  ctx.restore();
+}
+
+function renderPlotHoverDispatch(
+  ctx: CanvasRenderingContext2D,
+  cell: PlotCellSpec,
+  layout: Axis2DLayout,
+  pointerWorld: { x: number; y: number },
+  cs: ResolvedCellStyle,
+  eased: number,
+): void {
+  if (cell.stack) {
+    renderStackedPlotHover(ctx, cell, layout, pointerWorld, cs, eased);
+  } else if (cell.series.length > 0) {
+    const snapped = resolveStickyPlotPoint(cell, layout.area, layout.bounds, pointerWorld);
+    if (snapped) renderHoverTooltip(ctx, layout.area, snapped, cs, eased);
+  } else if (cell.bands.length > 0) {
+    renderBandOnlyPlotHover(ctx, cell, layout, pointerWorld, cs, eased);
+  }
+}
+
 export function renderPlotChart(
   ctx: CanvasRenderingContext2D,
   cell: PlotCellSpec,
@@ -155,22 +896,20 @@ export function renderPlotChart(
   const eased = smoothstep(rawHoverProgress);
   const strokeScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
 
-  let bounds: AxisBounds = computeAxis2DBounds(
-    cell.series,
-    cell.xlim,
-    cell.ylim,
-    cell.xmin,
-    cell.xmax,
-    cell.ymin,
-    cell.ymax,
-    cell.thresholds,
-  );
+  let bounds: AxisBounds = computePlotBounds(cell);
   const plotLegendItems = [
     ...cell.series.map((s) => ({
       label: s.label,
       color: s.color,
       linestyle: s.linestyle,
     })),
+    ...cell.bands
+      .filter((bs) => bs.label.trim().length > 0)
+      .map((bs, bIdx) => ({
+        label: bs.label,
+        color: pickSeriesColor(bs.color, cell.series.length + bIdx, cs.accent),
+        linestyle: bs.linestyle,
+      })),
     ...cell.thresholds
       .filter((th) => th.in_legend && th.label.trim().length > 0)
       .map((th) => ({
@@ -183,7 +922,6 @@ export function renderPlotChart(
       })),
   ];
 
-  // Stabilize auto-scaled Y bounds on live oscillating waves so axes don't jitter or thrash scaffold cache
   if (
     cell.dynamic &&
     cacheEntry?.plotMeta &&
@@ -214,8 +952,7 @@ export function renderPlotChart(
     const bKey = `${bounds.xMin.toPrecision(6)},${bounds.xMax.toPrecision(6)},${bounds.yMin.toPrecision(6)},${bounds.yMax.toPrecision(6)}`;
 
     if (!cell.dynamic) {
-      // Static Plot: cache the ENTIRE card + axes + curves + markers! Hover tooltip draws on top in 0.04ms!
-      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.series.length}|${cell.thresholds.length}`;
+      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.stack ?? "off"}|${cell.series.length}|${cell.bands.length}|${cell.thresholds.length}`;
       if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
         cacheEntry.canvas.width = pw;
         cacheEntry.canvas.height = ph;
@@ -242,38 +979,11 @@ export function renderPlotChart(
             ymin: cell.ymin,
             legendItems: plotLegendItems,
           });
-          renderAxis2DHeaderAndLegend(
-            cctx,
-            localRect,
-            cs,
-            localLayout,
-            cell.label,
-            false,
-            playing,
-          );
-          renderAxis2DScaffold(
-            cctx,
-            localLayout,
-            cs,
-            cell.xlabel,
-            cell.ylabel,
-            cell.grid,
-          );
-          renderAxis2DThresholdFills(
-            cctx,
-            localLayout.area,
-            bounds,
-            cell.thresholds,
-          );
+          renderAxis2DHeaderAndLegend(cctx, localRect, cs, localLayout, cell.label, false, playing);
+          renderAxis2DScaffold(cctx, localLayout, cs, cell.xlabel, cell.ylabel, cell.grid);
+          renderAxis2DThresholdFills(cctx, localLayout.area, bounds, cell.thresholds);
           drawPlotCurvesIntoArea(cctx, cell, cs, localLayout, strokeScale);
-          renderAxis2DThresholdOverlays(
-            cctx,
-            localLayout.area,
-            bounds,
-            cell.thresholds,
-            cs,
-            strokeScale,
-          );
+          renderAxis2DThresholdOverlays(cctx, localLayout.area, bounds, cell.thresholds, cs, strokeScale);
 
           const worldArea = {
             x: rect.x + (localLayout.area.x - pad),
@@ -282,37 +992,21 @@ export function renderPlotChart(
             height: localLayout.area.height,
           };
           cacheEntry.plotMeta = {
-            layout: { ...localLayout, area: worldArea },
+            layout: { ...localLayout, area: worldArea, bounds },
           };
           cacheEntry.key = key;
         }
       }
-      ctx.drawImage(
-        cacheEntry.canvas,
-        rect.x - pad,
-        rect.y - pad,
-        pw / dpr,
-        ph / dpr,
-      );
+      ctx.drawImage(cacheEntry.canvas, rect.x - pad, rect.y - pad, pw / dpr, ph / dpr);
       if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
-        const worldArea = cacheEntry.plotMeta.layout.area;
-        const snapped = resolveStickyPlotPoint(
-          cell,
-          worldArea,
-          bounds,
-          pointerWorld,
-        );
-        if (snapped) {
-          renderHoverTooltip(ctx, worldArea, snapped, cs, eased);
-        }
+        renderPlotHoverDispatch(ctx, cell, cacheEntry.plotMeta.layout, pointerWorld, cs, eased);
       } else {
         clearStickyHoverTarget(cell.id);
       }
       return;
     }
 
-    // Dynamic Plot: cache Card + Crescent + Title + Legend + Grid + Ticks + Axis Titles; ONLY stroke curves per tick!
-    const key = `plotDyn|${pw}x${ph}|${dpr}|${hStep}|${playing}|${bKey}|${cell.series.length}|${cell.thresholds.length}`;
+    const key = `plotDyn|${pw}x${ph}|${dpr}|${hStep}|${playing}|${bKey}|${cell.stack ?? "off"}|${cell.series.length}|${cell.bands.length}|${cell.thresholds.length}`;
     if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
       cacheEntry.canvas.width = pw;
       cacheEntry.canvas.height = ph;
@@ -339,29 +1033,9 @@ export function renderPlotChart(
           ymin: cell.ymin,
           legendItems: plotLegendItems,
         });
-        renderAxis2DHeaderAndLegend(
-          cctx,
-          localRect,
-          cs,
-          localLayout,
-          cell.label,
-          true,
-          playing,
-        );
-        renderAxis2DScaffold(
-          cctx,
-          localLayout,
-          cs,
-          cell.xlabel,
-          cell.ylabel,
-          cell.grid,
-        );
-        renderAxis2DThresholdFills(
-          cctx,
-          localLayout.area,
-          bounds,
-          cell.thresholds,
-        );
+        renderAxis2DHeaderAndLegend(cctx, localRect, cs, localLayout, cell.label, true, playing);
+        renderAxis2DScaffold(cctx, localLayout, cs, cell.xlabel, cell.ylabel, cell.grid);
+        renderAxis2DThresholdFills(cctx, localLayout.area, bounds, cell.thresholds);
 
         const worldArea = {
           x: rect.x + (localLayout.area.x - pad),
@@ -378,13 +1052,7 @@ export function renderPlotChart(
       }
     }
 
-    ctx.drawImage(
-      cacheEntry.canvas,
-      rect.x - pad,
-      rect.y - pad,
-      pw / dpr,
-      ph / dpr,
-    );
+    ctx.drawImage(cacheEntry.canvas, rect.x - pad, rect.y - pad, pw / dpr, ph / dpr);
     if (cacheEntry.plotMeta) {
       const worldLayout = cacheEntry.plotMeta.layout;
       drawPlotCurvesIntoArea(ctx, cell, cs, worldLayout, strokeScale);
@@ -397,15 +1065,7 @@ export function renderPlotChart(
         strokeScale,
       );
       if (eased > 0.01 && pointerWorld) {
-        const snapped = resolveStickyPlotPoint(
-          cell,
-          worldLayout.area,
-          worldLayout.bounds,
-          pointerWorld,
-        );
-        if (snapped) {
-          renderHoverTooltip(ctx, worldLayout.area, snapped, cs, eased);
-        }
+        renderPlotHoverDispatch(ctx, cell, worldLayout, pointerWorld, cs, eased);
       } else {
         clearStickyHoverTarget(cell.id);
       }
@@ -413,7 +1073,6 @@ export function renderPlotChart(
     return;
   }
 
-  // Uncached path (e.g. during active viewport zoom != 100%)
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHoverProgress);
   const layout = computeAxis2DLayout(ctx, rect, cs, bounds, {
     title: cell.label,
@@ -427,32 +1086,14 @@ export function renderPlotChart(
     ymin: cell.ymin,
     legendItems: plotLegendItems,
   });
-  renderAxis2DHeaderAndLegend(
-    ctx,
-    rect,
-    cs,
-    layout,
-    cell.label,
-    cell.dynamic,
-    playing,
-  );
+  renderAxis2DHeaderAndLegend(ctx, rect, cs, layout, cell.label, cell.dynamic, playing);
   renderAxis2DScaffold(ctx, layout, cs, cell.xlabel, cell.ylabel, cell.grid);
   renderAxis2DThresholdFills(ctx, layout.area, bounds, cell.thresholds);
   drawPlotCurvesIntoArea(ctx, cell, cs, layout, strokeScale);
-  renderAxis2DThresholdOverlays(
-    ctx,
-    layout.area,
-    bounds,
-    cell.thresholds,
-    cs,
-    strokeScale,
-  );
+  renderAxis2DThresholdOverlays(ctx, layout.area, bounds, cell.thresholds, cs, strokeScale);
 
   if (eased > 0.01 && pointerWorld) {
-    const snapped = resolveStickyPlotPoint(cell, layout.area, bounds, pointerWorld);
-    if (snapped) {
-      renderHoverTooltip(ctx, layout.area, snapped, cs, eased);
-    }
+    renderPlotHoverDispatch(ctx, cell, layout, pointerWorld, cs, eased);
   } else {
     clearStickyHoverTarget(cell.id);
   }

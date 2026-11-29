@@ -55,7 +55,7 @@ nav:
   - Visualizations:
       - Gallery Overview: charts/index.md
       - 1. Basic 1D / 2D Charts:
-          - Plot: charts/plot.md
+          - Plot, stackplot & fill_between: charts/plot.md
           - Scatter: charts/scatter.md
           - Bar & barh: charts/bar.md
           - Stem: charts/stem.md

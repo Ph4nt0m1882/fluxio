@@ -179,12 +179,21 @@ class Number(Indicator):
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
 
 class Plot(Axis2D):
-    """2D Cartesian line chart (`Visual` -> `Axis2D` -> `Plot`) supporting multi-series superposition."""
-    def __init__(self, x_or_y: Any = None, y: Any = None, *, label: str = '', color: str | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float = 0.12, max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+    """2D Cartesian line & stacked-area chart (`Visual` -> `Axis2D` -> `Plot`) supporting multi-series superposition"""
+    def __init__(self, x_or_y: Any = None, y: Any = None, *, x: Sequence[float] | None = None, stack: bool | str | None = None, unit: str = '', precision: int | None = None, label: str = '', color: str | Sequence[str] | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float | None = None, max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
-    def plot(self, x_or_y: Any, y: Any = None, *, label: str = '', color: str | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float = 0.12, max_points: int = 120, xlabel: str | None = None, ylabel: str | None = None, card_title: str | None = None, xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, legend: bool | str | None = None) -> Plot:
+    def plot(self, x_or_y: Any, y: Any = None, *, stack: bool | str | None = None, unit: str | None = None, precision: int | None = None, label: str = '', color: str | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float | None = None, max_points: int = 120, xlabel: str | None = None, ylabel: str | None = None, card_title: str | None = None, xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, legend: bool | str | None = None) -> Plot:
         """Superpose an additional curve series onto this `Plot` (chainable)."""
+        ...
+    def stackplot(self, x_or_data: Any, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str | None = None, precision: int | None = None, xlabel: str | None = None, ylabel: str | None = None, card_title: str | None = None) -> Plot:
+        """Append one or more stacked area series to this `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
+        ...
+    def fill_between(self, x_or_source: Any, y1: Any = None, y2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', xlabel: str | None = None, ylabel: str | None = None, card_title: str | None = None) -> Plot:
+        """Shade a vertical region between `y1(x)` and `y2(x)` (default `0.0`) on this `Plot` (chainable)."""
+        ...
+    def fill_betweenx(self, y_or_source: Any, x1: Any = None, x2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', xlabel: str | None = None, ylabel: str | None = None, card_title: str | None = None) -> Plot:
+        """Shade a horizontal region between `x1(y)` and `x2(y)` (default `0.0`) on this `Plot` (chainable)."""
         ...
     @property
     def is_dynamic(self) -> bool: ...
@@ -320,7 +329,10 @@ class SubplotSlot:
         """Place a `Visual` instance at this `(row, col)` grid slot."""
         ...
     def number(self, value: NumberSource, *, label: str = '', unit: str = '', prefix: str = '', precision: int | None = None, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Number: ...
-    def plot(self, x_or_y: Any, y: Any = None, *, label: str = '', color: str | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float = 0.12, max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot: ...
+    def plot(self, x_or_y: Any, y: Any = None, *, x: Sequence[float] | None = None, stack: bool | str | None = None, unit: str = '', precision: int | None = None, label: str = '', color: str | Sequence[str] | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float | None = None, max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot: ...
+    def stackplot(self, x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot: ...
+    def fill_between(self, x_or_source: Any = None, y1: Any = None, y2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot: ...
+    def fill_betweenx(self, y_or_source: Any = None, x1: Any = None, x2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot: ...
     def scatter(self, x_or_y: Any = None, y: Any = None, *, s: Any = 8.0, sizes: Any = None, color: Any = None, cmap: str = 'viridis', marker: Any = 'circle', alpha: float = 0.9, merge_overlaps: bool = True, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Scatter: ...
     def threshold(self, threshold_or_where: Any = None, **kwargs: Any) -> Axis2D:
         """Attach a `Threshold` onto the existing `Axis2D` chart at `(row, col)`."""
@@ -350,8 +362,17 @@ class Figure:
     def number(self, value: NumberSource, *, label: str = '', unit: str = '', prefix: str = '', precision: int | None = None, color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Number:
         """Add a static or dynamic `Number` indicator widget to the Figure grid."""
         ...
-    def plot(self, x_or_y: Any, y: Any = None, *, label: str = '', color: str | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float = 0.12, max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
-        """Add or superpose a 2D line series (`Plot`) on the target grid cell."""
+    def plot(self, x_or_y: Any, y: Any = None, *, x: Sequence[float] | None = None, stack: bool | str | None = None, unit: str = '', precision: int | None = None, label: str = '', color: str | Sequence[str] | None = None, linewidth: float = 2.4, linestyle: str = 'solid', marker: str | None = None, fill: bool | None = None, fill_alpha: float | None = None, max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
+        """Add or superpose a 2D line / stacked-area series (`Plot`) on the target grid cell."""
+        ...
+    def stackplot(self, x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
+        """Add or superpose a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
+        ...
+    def fill_between(self, x_or_source: Any = None, y1: Any = None, y2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
+        """Add or superpose a vertical `fill_between` band on the target `Plot` grid cell."""
+        ...
+    def fill_betweenx(self, y_or_source: Any = None, x1: Any = None, x2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
+        """Add or superpose a horizontal `fill_betweenx` band on the target `Plot` grid cell."""
         ...
     def scatter(self, x_or_y: Any = None, y: Any = None, *, s: Any = 8.0, sizes: Any = None, color: Any = None, cmap: str = 'viridis', marker: Any = 'circle', alpha: float = 0.9, merge_overlaps: bool = True, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Scatter:
         """Add or superpose a 2D point cloud (`Scatter`) on the target grid cell."""
@@ -379,6 +400,18 @@ class Figure:
     def show(self, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str: ...
     def save(self, path: str | Path, *, duration: float = 3.0, fps: int | None = None, scale: float = 2.0) -> Path: ...
 
+def plot(x_or_y: Any = None, y: Any = None, **kwargs: Any) -> Plot:
+    """Top-level convenience constructor equivalent to `fx.Plot(...)`."""
+    ...
+def stackplot(x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Plot:
+    """Create a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
+    ...
+def fill_between(x_or_source: Any = None, y1: Any = None, y2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Plot:
+    """Create a standalone `Plot` shading a vertical band between `y1(x)` and `y2(x)` (`fill_between`)."""
+    ...
+def fill_betweenx(y_or_source: Any = None, x1: Any = None, x2: Any = 0.0, *, where: Any = None, interpolate: bool = True, label: str = '', color: str | None = None, alpha: float = 0.22, linewidth: float = 0.0, linestyle: str = 'solid', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Plot:
+    """Create a standalone `Plot` shading a horizontal band between `x1(y)` and `x2(y)` (`fill_betweenx`)."""
+    ...
 def barh(cats_or_vals: Any = None, values: Any = None, **kwargs: Any) -> Bar:
     """Top-level convenience constructor equivalent to `fx.Bar(..., orientation='h')`."""
     ...
@@ -1140,29 +1173,33 @@ fig.number(
 
 <!-- source: docs/charts/plot.md -->
 
-# `Plot` / `fig.plot()` — 2D Line & Time-Series Chart
+# `Plot` & `stackplot` — 2D Line, Time-Series & Grafana Stacked Area (`fx.Plot` / `fig.plot` / `fig.stackplot`)
 
-Draws one or more 1D/2D continuous or discrete curves on a modern `Axis2D` coordinate system.
+Draws one or more 1D/2D continuous, discrete, or **Grafana-style stacked area** curves (`stack=False | True | "normal" | "percent" | "sym"`) on a modern `Axis2D` coordinate system.
 
-Inherits from **`Axis2D` -> `Visual`** (3-level hierarchy): works both **standalone** (`fx.Plot(...).show()`) and **inside a multi-cell `Figure`** (`fig.plot(...)`, `fig[r, c].plot(...)`, or `fig[r, c] = fx.Plot(...)`). Calling `.plot(...)` multiple times on the same `Plot` or `(row, col)` cell **superposes multiple curves** with automatic palette cycling and legend.
+Inherits from **`Axis2D` -> `Visual`** (3-level hierarchy): works both **standalone** (`fx.Plot(...)`, `fx.plot(...)`, `fx.stackplot(...)`) and **inside a multi-cell `Figure`** (`fig.plot(...)`, `fig.stackplot(...)`, `fig[r, c].plot(...)`, `fig[r, c].stackplot(...)`).
 
 ---
 
 ## Signatures
 
 ```python
-# 1. Standalone or assignable object
+# 1. Standalone or assignable Plot object (supports dict multi-series & Grafana stack!)
 p = fx.Plot(
     x_or_y: Any = None,
     y: Any = None,
     *,
+    x: Sequence[float] | None = None,  # Shared X axis when passing a {label: y} dict or dict callable
+    stack: bool | str | None = None,   # None/False | True/"normal" | "percent" (100%) | "sym" (streamgraph)
+    unit: str = "",
+    precision: int | None = None,
     label: str = "",
-    color: str | None = None,
+    color: str | Sequence[str] | None = None,
     linewidth: float = 2.4,
-    linestyle: str = "solid",        # "solid" | "dashed" | "dotted"
-    marker: str | None = None,       # None | "circle" | "dot"
-    fill_alpha: float = 0.12,        # Subtle Grafana-style gradient under curve (0.0 to disable)
-    max_points: int = 120,           # Rolling window size for streaming scalar generators/callables
+    linestyle: str = "solid",          # "solid" | "dashed" | "dotted"
+    marker: str | None = None,         # None | "circle" | "dot"
+    fill_alpha: float | None = None,   # Defaults to 0.12 (unstacked) or 0.52 (stacked)
+    max_points: int = 120,             # Rolling window size for streaming scalar generators/callables
     card_title: str = "",
     xlabel: str = "",
     ylabel: str = "",
@@ -1176,15 +1213,24 @@ p = fx.Plot(
     size: tuple[int, int] = (840, 460),
 )
 
-# 2. Directly on a Figure or SubplotSlot (superposes if called multiple times on the same cell!)
-fig.plot(x_or_y, y=None, *, label="", color=None, linewidth=2.4, linestyle="solid", marker=None, fill_alpha=0.12, xlabel="", ylabel="", row=None, col=None) -> Plot
+# 2. Stacked-area & confidence-band convenience constructors
+fx.stackplot(x_or_data=None, *ys, x=None, labels=None, colors=None, baseline="zero", stack=None, ...) -> Plot
+fx.fill_between(x_or_source=None, y1=None, y2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", ...) -> Plot
+fx.fill_betweenx(y_or_source=None, x1=None, x2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", ...) -> Plot
+
+# 3. Directly on a Figure or SubplotSlot (superposes curves & bands on the same Plot cell!)
+fig.plot(x_or_y, y=None, *, stack=None, label="", color=None, linewidth=2.4, linestyle="solid", marker=None, fill_alpha=None, row=None, col=None) -> Plot
+fig.stackplot(x_or_data=None, *ys, x=None, labels=None, colors=None, baseline="zero", stack=None, row=None, col=None) -> Plot
+fig.fill_between(x_or_source=None, y1=None, y2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", row=None, col=None) -> Plot
+fig.fill_betweenx(y_or_source=None, x1=None, x2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", row=None, col=None) -> Plot
 ```
 
 ## Parameters & Specificities
 
 | Parameter | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `x_or_y`, `y` | `Sequence \| Callable \| Iterator` | — | Pass `(x, y)` sequences, a single `y` sequence (`x = 0..n-1`), a `fn(t)` callable, or a Python generator (`yield`). |
+| `x_or_y`, `y` | `Sequence \| Mapping \| Callable \| Iterator` | — | Pass `(x, y)` sequences, a single `y` sequence (`x = 0..n-1`), a `{label: y}` dict, a `fn(t)` callable, or a Python generator (`yield`). |
+| `stack` / `baseline` | `False \| True \| "normal" \| "percent" \| "sym"` | `None` | Grafana-style series stacking: `"normal"` (cumulative from `0`), `"percent"` (normalized `0–100%`), or `"sym"` (`"wiggle"` centered streamgraph). |
 | `label` | `str` | `""` | Series name displayed in the top-right legend and magnetic hover tooltip. |
 | `card_title` | `str` | `""` | Optional header title inside the top-left of the cell card (distinct from `label`, which names the curve). |
 | `color` | `str \| None` | `None` | Hex color for this curve (cycles automatically through Fluxio's high-contrast palette if omitted). |
@@ -1200,6 +1246,7 @@ fig.plot(x_or_y, y=None, *, label="", color=None, linewidth=2.4, linestyle="soli
 | `xstep`, `ystep` | `float \| None` | `None` | Exact gridline & tick spacing along X and Y (e.g. `xmin=0, xmax=10, xstep=2` draws grid columns at `0, 2, 4, 6, 8, 10`). |
 | `xlim`, `ylim` | `tuple \| None` | `None` | Shorthand `(min, max)` or 3-tuple `(min, max, step)` (e.g. `xlim=(0, 10, 2)`). |
 | `legend` | `bool \| str` | `True` | `"top"` / `True` (dedicated wrapped line right under the bold card title), `"bottom"` (below `xlabel`, Grafana-style), or `False` / `"none"`. |
+| `p.fill_between(...)` / `p.fill_betweenx(...)` | `Plot` methods | — | Shade vertical (`y1..y2` over `x`) or horizontal (`x1..x2` over `y`) confidence bands, with optional `where="y1 > y2"` / boolean masks and exact crossing `interpolate=True`. |
 | `p.threshold(...)` | `Axis2D` method | — | Add one or more `fx.Threshold` lines or shaded zones: `y=80`, `y="> 80"`, `y=(30, 60)`, `x=5`, `center=(cx,cy), radius=r`, `polygon=[...], smooth=True`, or declarative `where="y > 2*x + 5"`! |
 
 !!! info "Two Automatic Real-Time Modes"
@@ -1247,7 +1294,47 @@ fig.plot(x_or_y, y=None, *, label="", color=None, linewidth=2.4, linestyle="soli
     p.show()
     ```
 
-    === "3. Animated `.gif` (Wave & Rolling Stream)"
+    === "2b. Grafana Stacked Area & 100% / Streamgraph (`stack=...` / `fx.stackplot`)"
+
+    ```python
+    import fluxio as fx
+
+    steps = [0, 1, 2, 3, 4, 5]
+    vram = {
+        "Weights": [16, 16, 16, 16, 16, 16],
+        "KV Cache": [4, 10, 18, 28, 36, 44],
+        "Activations": [6, 8, 12, 11, 14, 13],
+    }
+
+    fig = fx.Figure(rows=1, cols=2, title="Grafana Stacked Area — Cumulative & 100% Share", size=(940, 400))
+    fig[0, 0].stackplot(vram, x=steps, unit=" GB", card_title="VRAM Breakdown (stack='normal')").threshold(
+        y=80, label="A100 80 GB", color="#ef4444"
+    )
+    fig[0, 1].plot(vram, x=steps, stack="percent", card_title="Relative Share (stack='percent')")
+    fig.show()
+    ```
+
+=== "2c. Confidence Bands & Crossing `where` Masks (`fill_between` & `fill_betweenx`)"
+
+    ```python
+    import math
+    import fluxio as fx
+
+    xs = [i * 0.3 for i in range(24)]
+    mean = [math.sin(x) for x in xs]
+    ref = [0.45 * math.cos(x) for x in xs]
+
+    fig = fx.Figure(rows=1, cols=2, title="Confidence Intervals & Crossing Regions", size=(940, 400))
+    fig[0, 0].plot(xs, mean, label="Model A", color="#22c55e").plot(xs, ref, label="Baseline", color="#ef4444")
+    fig[0, 0].fill_between(xs, mean, ref, where="y1 > y2", color="#22c55e", alpha=0.25, label="Gain")
+    fig[0, 0].fill_between(xs, mean, ref, where="y1 < y2", color="#ef4444", alpha=0.25, label="Loss")
+
+    ys = [i * 5.0 for i in range(15)]
+    fig[0, 1].fill_betweenx(ys, [-4 - 2 * math.sin(y * 0.1) for y in ys], [4 + 2 * math.cos(y * 0.1) for y in ys], color="#a855f7", label="Envelope")
+    fig.show()
+    ```
+
+=== "3. Animated `.gif` (Wave & Rolling Stream)"
 
     ```python
     import math

@@ -76,6 +76,43 @@ export interface ThresholdSpec {
   bound_hints: Array<[number | null, number | null]>;
 }
 
+export type PlotStackMode = "normal" | "percent" | "sym" | null;
+
+export function normalizePlotStack(raw: unknown): PlotStackMode {
+  if (raw === null || raw === undefined || raw === false) return null;
+  if (raw === true) return "normal";
+  const s = String(raw).trim().toLowerCase();
+  if (s === "" || s === "off" || s === "none" || s === "false") return null;
+  if (s === "normal" || s === "zero" || s === "stack" || s === "stacked" || s === "true") {
+    return "normal";
+  }
+  if (s === "percent" || s === "100%" || s === "100") return "percent";
+  if (s === "sym" || s === "stream" || s === "wiggle" || s === "symmetric") return "sym";
+  return null;
+}
+
+export interface PlotBandFrame {
+  c: number[];
+  v1: number[];
+  v2: number[];
+  where?: boolean[] | null;
+}
+
+export interface PlotBandSpec {
+  axis: "x" | "y";
+  label: string;
+  c: number[];
+  v1: number[];
+  v2: number[];
+  where: boolean[] | null;
+  interpolate: boolean;
+  color: string | null;
+  alpha: number;
+  linewidth: number;
+  linestyle: "solid" | "dashed" | "dotted";
+  frames: PlotBandFrame[] | null;
+}
+
 export interface PlotCellSpec {
   id: string;
   row: number;
@@ -83,6 +120,9 @@ export interface PlotCellSpec {
   row_span: number;
   col_span: number;
   kind: "plot";
+  stack: PlotStackMode;
+  unit: string;
+  precision: number | null;
   label: string;
   xlabel: string;
   ylabel: string;
@@ -103,6 +143,7 @@ export interface PlotCellSpec {
   description: string;
   dynamic: boolean;
   thresholds: ThresholdSpec[];
+  bands: PlotBandSpec[];
   series: PlotSeriesSpec[];
 }
 
@@ -419,6 +460,7 @@ export interface TickUpdate {
   value?: number;
   formatted?: string;
   categories?: string[];
+  bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
       Partial<ScatterSeriesFrame> &
@@ -624,6 +666,35 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         };
       });
 
+      const rawBands = Array.isArray(item.bands) ? item.bands : [];
+      const parseBandFrame = (frRaw: unknown): PlotBandFrame => {
+        const fObj = (frRaw && typeof frRaw === "object" ? frRaw : {}) as Record<string, unknown>;
+        return {
+          c: Array.isArray(fObj.c) ? fObj.c.map((n) => Number(n)) : [],
+          v1: Array.isArray(fObj.v1) ? fObj.v1.map((n) => Number(n)) : [],
+          v2: Array.isArray(fObj.v2) ? fObj.v2.map((n) => Number(n)) : [],
+          where: Array.isArray(fObj.where) ? fObj.where.map((b) => Boolean(b)) : null,
+        };
+      };
+      const bands: PlotBandSpec[] = rawBands.map((bRaw) => {
+        const b = (bRaw && typeof bRaw === "object" ? bRaw : {}) as Record<string, unknown>;
+        const ls = String(b.linestyle ?? "solid");
+        return {
+          axis: b.axis === "y" ? "y" : "x",
+          label: String(b.label ?? ""),
+          c: Array.isArray(b.c) ? b.c.map((n) => Number(n)) : [],
+          v1: Array.isArray(b.v1) ? b.v1.map((n) => Number(n)) : [],
+          v2: Array.isArray(b.v2) ? b.v2.map((n) => Number(n)) : [],
+          where: Array.isArray(b.where) ? b.where.map((w) => Boolean(w)) : null,
+          interpolate: Boolean(b.interpolate ?? true),
+          color: typeof b.color === "string" ? b.color : null,
+          alpha: Math.max(0, Math.min(1, Number(b.alpha ?? 0.22))),
+          linewidth: Math.max(0, Number(b.linewidth ?? 0)),
+          linestyle: ls === "dashed" || ls === "dotted" ? ls : "solid",
+          frames: Array.isArray(b.frames) ? b.frames.map(parseBandFrame) : null,
+        };
+      });
+
       return {
         id: String(item.id ?? `cell_${idx}`),
         row: Math.max(0, Number(item.row ?? 0)),
@@ -631,6 +702,9 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         row_span: Math.max(1, Number(item.row_span ?? 1)),
         col_span: Math.max(1, Number(item.col_span ?? 1)),
         kind: "plot",
+        stack: normalizePlotStack(item.stack),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
         label: String(item.label ?? ""),
         xlabel: String(item.xlabel ?? ""),
         ylabel: String(item.ylabel ?? ""),
@@ -651,6 +725,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         description: String(item.description ?? ""),
         dynamic: Boolean(item.dynamic ?? false),
         thresholds: parseThresholdsArray(item.thresholds),
+        bands,
         series,
       };
     }
@@ -1124,14 +1199,27 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       cell.formatted =
         upd.formatted ??
         formatNumberValue(upd.value, cell.precision, cell.prefix);
-    } else if (cell.kind === "plot" && Array.isArray(upd.series_data)) {
-      upd.series_data.forEach((sd, i) => {
-        const target = cell.series[i];
-        if (target && sd.x && sd.y) {
-          target.x = sd.x;
-          target.y = sd.y;
-        }
-      });
+    } else if (cell.kind === "plot") {
+      if (Array.isArray(upd.series_data)) {
+        upd.series_data.forEach((sd, i) => {
+          const target = cell.series[i];
+          if (target && sd.x && sd.y) {
+            target.x = sd.x;
+            target.y = sd.y;
+          }
+        });
+      }
+      if (Array.isArray(upd.bands_data)) {
+        upd.bands_data.forEach((bd, i) => {
+          const targetB = cell.bands[i];
+          if (targetB && bd.c && bd.v1 && bd.v2) {
+            targetB.c = bd.c;
+            targetB.v1 = bd.v1;
+            targetB.v2 = bd.v2;
+            if (bd.where !== undefined) targetB.where = bd.where;
+          }
+        });
+      }
     } else if (cell.kind === "scatter" && Array.isArray(upd.series_data)) {
       upd.series_data.forEach((sd, i) => {
         const target = cell.series[i];

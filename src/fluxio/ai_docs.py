@@ -57,26 +57,53 @@ def _build_number_thumb() -> Any:
 def _build_plot_thumb() -> Any:
     import fluxio as fx
 
-    xs = [round(i * 0.2, 2) for i in range(36)]
+    xs = [round(i * 0.25, 2) for i in range(29)]
     y1 = [75.0 * math.exp(-0.22 * x) + 20.0 for x in xs]
     y2 = [75.0 * math.exp(-0.22 * x) + 20.0 + 9.0 * math.sin(x * 2.4) for x in xs]
-    p = fx.Plot(
+
+    fig = fx.Figure(rows=1, cols=2, title="Plot & stackplot — Curves & Grafana Stacked Area", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").plot(
         xs,
         y1,
         label="Model",
+        color="#38bdf8",
+        card_title="Curves + fill_between (±σ)",
         xlabel="Time (s)",
-        ylabel="Temp (°C)",
-        title="Plot — Multi-Series & Area Glow",
-        size=(760, 428),
+    ).fill_between(
+        xs,
+        [v - 8.5 for v in y1],
+        [v + 8.5 for v in y1],
+        color="#38bdf8",
+        alpha=0.22,
+    ).plot(
+        xs,
+        y2,
+        label="Sensor",
+        color="#f97316",
+        linestyle="dashed",
+        marker="circle",
+        fill_alpha=0.0,
     )
-    p.style(
-        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
-        accent="#38bdf8",
-        accent_side="left",
-        radius=20,
-    )
-    p.plot(xs, y2, label="Sensor", color="#f97316", linestyle="dashed", marker="circle", fill_alpha=0.05)
-    return p
+
+    sx = [0, 1, 2, 3, 4, 5]
+    fig[0, 1].style(accent="#22c55e", accent_side="right").stackplot(
+        {
+            "Weights": [16, 16, 16, 16, 16, 16],
+            "KV": [4, 11, 20, 30, 38, 44],
+            "Act": [6, 9, 12, 11, 14, 12],
+        },
+        x=sx,
+        color=["#38bdf8", "#22c55e", "#a855f7"],
+        unit=" GB",
+        card_title="Stacked Area (VRAM)",
+        xlabel="Step (k)",
+        ylim=(0, 90, 25),
+    ).threshold(y=80, label="80G", color="#ef4444")
+    return fig
 
 
 def _build_scatter_thumb() -> Any:
@@ -248,11 +275,11 @@ def _build_step_thumb() -> Any:
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
-        title="Plot — fig.plot()",
+        title="Plot — Curves, stackplot & fill_between",
         family="Axis2D",
         category="1. Basic 1D / 2D Charts",
         accent_class="fx-cyan",
-        summary="Continuous & dashed multi-series curves, Grafana-style area glow, magnetic hover tooltip, and Braille TUI.",
+        summary="Multi-series curves, Grafana stacked areas (stackplot), confidence bands (fill_between / fill_betweenx), and Braille TUI.",
         builder=_build_plot_thumb,
     ),
     GalleryEntry(
@@ -845,7 +872,19 @@ def generate_stub_pyi() -> str:
         blocks.append("\n".join(_format_class_stub(cls)))
 
     fn_lines: list[str] = []
-    for fn_name in ("barh", "step", "stairs", "show", "save", "print", "llm_context"):
+    for fn_name in (
+        "plot",
+        "stackplot",
+        "fill_between",
+        "fill_betweenx",
+        "barh",
+        "step",
+        "stairs",
+        "show",
+        "save",
+        "print",
+        "llm_context",
+    ):
         fn_obj = getattr(fx, fn_name)
         fn_lines.extend(_format_func_stub(fn_name, fn_obj))
     blocks.append("\n".join(fn_lines))

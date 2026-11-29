@@ -28,6 +28,404 @@ from .families import (
 
 VALID_LINESTYLES = ("solid", "dashed", "dotted")
 VALID_MARKERS = (None, "circle", "dot")
+VALID_PLOT_STACKS = (None, "normal", "percent", "sym")
+
+
+def normalize_plot_stack(raw: bool | str | None) -> str | None:
+    """Normalize Grafana/Matplotlib stack / baseline flags into `None | 'normal' | 'percent' | 'sym'`."""
+    if raw is None or raw is False:
+        return None
+    if raw is True:
+        return "normal"
+    key = str(raw).strip().lower()
+    if key in ("", "off", "none", "false"):
+        return None
+    if key in ("normal", "zero", "stack", "stacked", "true"):
+        return "normal"
+    if key in ("percent", "100%", "100"):
+        return "percent"
+    if key in ("sym", "stream", "wiggle", "symmetric"):
+        return "sym"
+    raise ValueError(
+        f"Invalid plot stack={raw!r}. Expected False/None, True/'normal'/'zero', 'percent', or 'sym'."
+    )
+
+
+def _interp_linear_1d(xs: Sequence[float], ys: Sequence[float], grid_x: Sequence[float]) -> list[float]:
+    n = min(len(xs), len(ys))
+    if n == 0:
+        return [0.0 for _ in grid_x]
+    pairs = sorted(
+        (
+            (float(xs[i]), float(ys[i]))
+            for i in range(n)
+            if math.isfinite(float(xs[i])) and math.isfinite(float(ys[i]))
+        ),
+        key=lambda p: p[0],
+    )
+    if not pairs:
+        return [0.0 for _ in grid_x]
+    if len(pairs) == 1:
+        return [pairs[0][1] for _ in grid_x]
+
+    out: list[float] = []
+    idx = 0
+    m = len(pairs)
+    for gx in grid_x:
+        if gx <= pairs[0][0]:
+            out.append(pairs[0][1])
+            continue
+        if gx >= pairs[-1][0]:
+            out.append(pairs[-1][1])
+            continue
+        while idx + 1 < m and pairs[idx + 1][0] < gx:
+            idx += 1
+        x0, y0 = pairs[idx]
+        x1, y1 = pairs[min(m - 1, idx + 1)]
+        span = x1 - x0
+        if abs(span) < 1e-12:
+            out.append(y1)
+        else:
+            out.append(y0 + ((gx - x0) / span) * (y1 - y0))
+    return out
+
+
+def compute_stacked_bands(
+    series_specs: Sequence[Mapping[str, Any]],
+    stack_mode: str | None,
+) -> list[dict[str, list[float]]]:
+    """Compute cumulative `[lower, upper]` bands across series for `'normal'`, `'percent'`, or `'sym'`."""
+    if stack_mode is None or not series_specs:
+        return []
+
+    k_count = len(series_specs)
+    non_empty = [
+        (
+            [float(v) for v in sr.get("x", [])],
+            [float(v) for v in sr.get("y", [])],
+        )
+        for sr in series_specs
+    ]
+    if not any(xs and ys for xs, ys in non_empty):
+        return [{"x": [], "lower": [], "upper": [], "raw": [], "total": []} for _ in range(k_count)]
+
+    first_valid_x = next((xs for xs, ys in non_empty if xs and ys), [])
+    same_grid = all(len(xs) == len(first_valid_x) and xs == first_valid_x for xs, _ in non_empty)
+
+    if same_grid:
+        grid_x = [float(v) for v in first_valid_x if math.isfinite(float(v))]
+        m = len(grid_x)
+        interp_ys = [[float(ys[j]) for j in range(min(m, len(ys)))] + [0.0] * max(0, m - len(ys)) for _, ys in non_empty]
+    else:
+        uniq_x = sorted(
+            {
+                float(xv)
+                for xs, _ in non_empty
+                for xv in xs
+                if math.isfinite(float(xv))
+            }
+        )
+        grid_x = uniq_x
+        m = len(grid_x)
+        interp_ys = [_interp_linear_1d(xs, ys, grid_x) for xs, ys in non_empty]
+
+    lowers: list[list[float]] = [[0.0] * m for _ in range(k_count)]
+    uppers: list[list[float]] = [[0.0] * m for _ in range(k_count)]
+    totals: list[float] = [0.0] * m
+
+    for j in range(m):
+        raw_j = [interp_ys[k][j] for k in range(k_count)]
+        tot_j = sum(raw_j)
+        totals[j] = tot_j
+
+        if stack_mode == "percent":
+            denom = sum(max(0.0, v) for v in raw_j)
+            if denom <= 1e-12:
+                denom = sum(abs(v) for v in raw_j)
+            acc = 0.0
+            for k in range(k_count):
+                h = (100.0 * max(0.0, raw_j[k]) / denom) if denom > 1e-12 else 0.0
+                lowers[k][j] = acc
+                acc += h
+                uppers[k][j] = acc
+        elif stack_mode == "sym":
+            acc = -0.5 * tot_j
+            for k in range(k_count):
+                lowers[k][j] = acc
+                acc += raw_j[k]
+                uppers[k][j] = acc
+        else:
+            pos_acc = 0.0
+            neg_acc = 0.0
+            for k in range(k_count):
+                v = raw_j[k]
+                if v >= 0.0:
+                    lowers[k][j] = pos_acc
+                    pos_acc += v
+                    uppers[k][j] = pos_acc
+                else:
+                    lowers[k][j] = neg_acc
+                    neg_acc += v
+                    uppers[k][j] = neg_acc
+
+    return [
+        {
+            "x": list(grid_x),
+            "lower": lowers[k],
+            "upper": uppers[k],
+            "raw": interp_ys[k],
+            "total": list(totals),
+        }
+        for k in range(k_count)
+    ]
+
+
+class _SharedDictCallableMux:
+    """Evaluates a dict-returning `fn(t)` at most once per `t` across all stacked/multi-series channels."""
+
+    def __init__(self, fn: Callable[[float], Mapping[str, Any]], static_x: list[float] | None) -> None:
+        self._fn = fn
+        self._static_x = static_x
+        self._cached_t: float | None = None
+        self._cached_map: Mapping[str, Any] | None = None
+
+    def eval_key(self, key: str, t: float) -> Any:
+        if self._cached_t != t or self._cached_map is None:
+            res = self._fn(t)
+            if not isinstance(res, Mapping):
+                raise TypeError("Dynamic multi-series dict callable must return a Mapping on every frame.")
+            self._cached_t = t
+            self._cached_map = res
+        val = self._cached_map[key]
+        if self._static_x is not None and not isinstance(val, tuple) and not _is_scalar_number(val):
+            return (list(self._static_x), _to_float_list(val))
+        return val
+
+    def make_series_fn(self, key: str) -> Callable[[float], Any]:
+        return lambda t: self.eval_key(key, t)
+
+
+def _expand_band_bound(raw: Any, n: int) -> list[float]:
+    if _is_scalar_number(raw):
+        v = float(raw)
+        return [v] * n
+    vals = _to_float_list(raw)
+    if len(vals) != n:
+        raise ValueError(
+            f"fill_between boundary must be a scalar or have length {n} (got {len(vals)})."
+        )
+    return vals
+
+
+def _resolve_where_mask(
+    where_raw: Any,
+    cs: Sequence[float],
+    v1s: Sequence[float],
+    v2s: Sequence[float],
+) -> list[bool] | None:
+    if where_raw is None:
+        return None
+    n = len(cs)
+    if isinstance(where_raw, str):
+        expr = "".join(where_raw.split()).lower()
+        if expr in ("y1>y2", "x1>x2", ">"):
+            return [v1s[i] > v2s[i] for i in range(n)]
+        if expr in ("y1>=y2", "x1>=x2", ">="):
+            return [v1s[i] >= v2s[i] for i in range(n)]
+        if expr in ("y1<y2", "x1<x2", "<"):
+            return [v1s[i] < v2s[i] for i in range(n)]
+        if expr in ("y1<=y2", "x1<=x2", "<="):
+            return [v1s[i] <= v2s[i] for i in range(n)]
+        raise ValueError(
+            f"Invalid where={where_raw!r}. Expected None, bool sequence, callable, or 'y1 > y2' / 'y1 < y2' / 'x1 > x2' / 'x1 < x2'."
+        )
+    if callable(where_raw):
+        return [bool(where_raw(cs[i], v1s[i], v2s[i])) for i in range(n)]
+    if hasattr(where_raw, "tolist"):
+        where_raw = where_raw.tolist()
+    if isinstance(where_raw, Iterable):
+        mask = [bool(b) for b in where_raw]
+        if len(mask) != n:
+            raise ValueError(f"where mask length ({len(mask)}) must match coordinate length ({n}).")
+        return mask
+    raise ValueError(f"Invalid where={where_raw!r}.")
+
+
+def build_fill_between_polygons(
+    axis: str,
+    cs: Sequence[float],
+    v1s: Sequence[float],
+    v2s: Sequence[float],
+    where: Sequence[bool] | None = None,
+    interpolate: bool = True,
+) -> list[list[tuple[float, float]]]:
+    """Build closed `(x, y)` polygon loops for contiguous active runs of `fill_between` (`axis='x'`) or `fill_betweenx` (`axis='y'`)."""
+    n = min(len(cs), len(v1s), len(v2s))
+    if n < 2:
+        return []
+
+    def to_xy(c: float, v: float) -> tuple[float, float]:
+        return (v, c) if axis == "y" else (c, v)
+
+    clean: list[tuple[float, float, float, bool]] = []
+    for i in range(n):
+        c_i, a_i, b_i = float(cs[i]), float(v1s[i]), float(v2s[i])
+        if math.isfinite(c_i) and math.isfinite(a_i) and math.isfinite(b_i):
+            m_i = True if (where is None or i >= len(where)) else bool(where[i])
+            clean.append((c_i, a_i, b_i, m_i))
+
+    if len(clean) < 2:
+        return []
+
+    polys: list[list[tuple[float, float]]] = []
+    run_c: list[float] = []
+    run_a: list[float] = []
+    run_b: list[float] = []
+
+    def flush_run() -> None:
+        if len(run_c) >= 2:
+            loop = [to_xy(run_c[k], run_a[k]) for k in range(len(run_c))] + [
+                to_xy(run_c[k], run_b[k]) for k in range(len(run_c) - 1, -1, -1)
+            ]
+            polys.append(loop)
+        run_c.clear()
+        run_a.clear()
+        run_b.clear()
+
+    for i, (c_i, a_i, b_i, m_i) in enumerate(clean):
+        if i > 0:
+            c_p, a_p, b_p, m_p = clean[i - 1]
+            if m_p != m_i:
+                if interpolate:
+                    d0 = a_p - b_p
+                    d1 = a_i - b_i
+                    if d0 * d1 <= 0.0 and abs(d0 - d1) > 1e-12:
+                        t_frac = max(0.0, min(1.0, d0 / (d0 - d1)))
+                    else:
+                        t_frac = 0.5
+                    cx = c_p + t_frac * (c_i - c_p)
+                    ax = a_p + t_frac * (a_i - a_p)
+                    bx = b_p + t_frac * (b_i - b_p)
+                    if m_p and not m_i:
+                        run_c.append(cx)
+                        run_a.append(ax)
+                        run_b.append(bx)
+                        flush_run()
+                    elif (not m_p) and m_i:
+                        run_c.append(cx)
+                        run_a.append(ax)
+                        run_b.append(bx)
+                elif m_p and not m_i:
+                    flush_run()
+
+        if m_i:
+            run_c.append(c_i)
+            run_a.append(a_i)
+            run_b.append(b_i)
+
+    flush_run()
+    return polys
+
+
+@dataclass
+class _PlotBand:
+    """Internal representation of a `fill_between` (`axis='x'`) or `fill_betweenx` (`axis='y'`) region on a `Plot`."""
+
+    axis: str  # "x" | "y"
+    c_or_source: Any
+    v1_raw: Any = None
+    v2_raw: Any = 0.0
+    where_raw: Any = None
+    interpolate: bool = True
+    label: str = ""
+    color: str | None = None
+    alpha: float = 0.22
+    linewidth: float = 0.0
+    linestyle: str = "solid"
+
+    _static_c: list[float] = field(default_factory=list, init=False, repr=False)
+    _static_v1: list[float] = field(default_factory=list, init=False, repr=False)
+    _static_v2: list[float] = field(default_factory=list, init=False, repr=False)
+    _static_where: list[bool] | None = field(default=None, init=False, repr=False)
+    _is_callable: bool = field(default=False, init=False, repr=False)
+    _is_iterator: bool = field(default=False, init=False, repr=False)
+    _iter_items: list[Any] = field(default_factory=list, init=False, repr=False)
+    _iter_exhausted: bool = field(default=False, init=False, repr=False)
+    _step_cursor: int = field(default=0, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.axis not in ("x", "y"):
+            raise ValueError(f"Invalid band axis {self.axis!r}.")
+        if self.linestyle not in VALID_LINESTYLES:
+            raise ValueError(f"Invalid linestyle {self.linestyle!r}.")
+        self.alpha = max(0.0, min(1.0, float(self.alpha)))
+        self.linewidth = max(0.0, float(self.linewidth))
+
+        if callable(self.c_or_source) and self.v1_raw is None:
+            self._is_callable = True
+        elif isinstance(self.c_or_source, Iterator) and self.v1_raw is None:
+            self._is_iterator = True
+        else:
+            if self.v1_raw is None:
+                # Single sequence passed -> auto c = 0..N-1, v1 = sequence, v2 = v2_raw
+                v1s = _to_float_list(self.c_or_source)
+                cs = [float(i) for i in range(len(v1s))]
+            else:
+                cs = _to_float_list(self.c_or_source)
+                v1s = _expand_band_bound(self.v1_raw, len(cs))
+            v2s = _expand_band_bound(self.v2_raw, len(cs))
+            self._static_c = cs
+            self._static_v1 = v1s
+            self._static_v2 = v2s
+            self._static_where = _resolve_where_mask(self.where_raw, cs, v1s, v2s)
+
+    @property
+    def is_dynamic(self) -> bool:
+        return self._is_callable or self._is_iterator
+
+    def reset_cursor(self) -> None:
+        self._step_cursor = 0
+
+    def _unpack_dynamic(self, raw: Any) -> dict[str, Any]:
+        if isinstance(raw, tuple) and len(raw) == 3:
+            cs = _to_float_list(raw[0])
+            v1s = _expand_band_bound(raw[1], len(cs))
+            v2s = _expand_band_bound(raw[2], len(cs))
+        elif isinstance(raw, tuple) and len(raw) == 2:
+            cs = _to_float_list(raw[0])
+            v1s = _expand_band_bound(raw[1], len(cs))
+            v2s = _expand_band_bound(self.v2_raw, len(cs))
+        else:
+            v1s = _to_float_list(raw)
+            cs = [float(i) for i in range(len(v1s))]
+            v2s = _expand_band_bound(self.v2_raw, len(cs))
+        w = _resolve_where_mask(self.where_raw, cs, v1s, v2s)
+        return {"c": cs, "v1": v1s, "v2": v2s, "where": w}
+
+    def evaluate_band(self, t: float, step_index: int | None = None) -> dict[str, Any]:
+        if not self.is_dynamic:
+            return {
+                "c": list(self._static_c),
+                "v1": list(self._static_v1),
+                "v2": list(self._static_v2),
+                "where": list(self._static_where) if self._static_where is not None else None,
+            }
+        if self._is_callable:
+            return self._unpack_dynamic(self.c_or_source(t))
+
+        idx = self._step_cursor if step_index is None else max(0, int(step_index))
+        if step_index is None:
+            self._step_cursor += 1
+        while not self._iter_exhausted and len(self._iter_items) <= idx:
+            try:
+                self._iter_items.append(next(self.c_or_source))
+            except StopIteration:
+                self._iter_exhausted = True
+                break
+        if not self._iter_items:
+            return {"c": [], "v1": [], "v2": [], "where": None}
+        eff = min(idx, len(self._iter_items) - 1)
+        return self._unpack_dynamic(self._iter_items[eff])
 
 
 def _is_scalar_number(obj: Any) -> bool:
@@ -192,7 +590,8 @@ class _PlotSeries:
 
 
 class Plot(Axis2D):
-    """2D Cartesian line chart (`Visual` -> `Axis2D` -> `Plot`) supporting multi-series superposition."""
+    """2D Cartesian line & stacked-area chart (`Visual` -> `Axis2D` -> `Plot`) supporting multi-series superposition
+    and Grafana-style `stack` modes (`False`, `True`/`'normal'`, `'percent'`, `'sym'`)."""
 
     kind = "plot"
 
@@ -201,13 +600,17 @@ class Plot(Axis2D):
         x_or_y: Any = None,
         y: Any = None,
         *,
+        x: Sequence[float] | None = None,
+        stack: bool | str | None = None,
+        unit: str = "",
+        precision: int | None = None,
         label: str = "",
-        color: str | None = None,
+        color: str | Sequence[str] | None = None,
         linewidth: float = 2.4,
         linestyle: str = "solid",
         marker: str | None = None,
         fill: bool | None = None,
-        fill_alpha: float = 0.12,
+        fill_alpha: float | None = None,
         max_points: int = 120,
         card_title: str = "",
         xlabel: str = "",
@@ -267,11 +670,17 @@ class Plot(Axis2D):
             row_span=row_span,
             col_span=col_span,
         )
+        self.stack = normalize_plot_stack(stack)
+        self.unit = str(unit)
+        self.precision = precision
         self._series: list[_PlotSeries] = []
+        self._bands: list[_PlotBand] = []
+
         if x_or_y is not None:
-            self.plot(
+            self._ingest_initial_or_dict(
                 x_or_y,
                 y,
+                explicit_x=x,
                 label=label,
                 color=color,
                 linewidth=linewidth,
@@ -282,18 +691,123 @@ class Plot(Axis2D):
                 max_points=max_points,
             )
 
+    def _ingest_initial_or_dict(
+        self,
+        x_or_y: Any,
+        y: Any,
+        *,
+        explicit_x: Sequence[float] | None,
+        label: str,
+        color: str | Sequence[str] | None,
+        linewidth: float,
+        linestyle: str,
+        marker: str | None,
+        fill: bool | None,
+        fill_alpha: float | None,
+        max_points: int,
+    ) -> None:
+        static_x = _to_float_list(explicit_x) if explicit_x is not None else None
+        palette = (
+            list(color)
+            if isinstance(color, Sequence) and not isinstance(color, str)
+            else None
+        )
+        def_alpha = (
+            float(fill_alpha)
+            if fill_alpha is not None
+            else (0.52 if self.stack is not None else 0.12)
+        )
+
+        if isinstance(x_or_y, Mapping) and y is None:
+            for idx_m, (k_lbl, v_src) in enumerate(x_or_y.items()):
+                c_i = palette[idx_m % len(palette)] if palette else None
+                if isinstance(v_src, tuple) and len(v_src) == 2 and not callable(v_src):
+                    self.plot(
+                        v_src[0],
+                        v_src[1],
+                        label=str(k_lbl),
+                        color=c_i,
+                        linewidth=linewidth,
+                        linestyle=linestyle,
+                        marker=marker,
+                        fill=fill,
+                        fill_alpha=def_alpha,
+                        max_points=max_points,
+                    )
+                elif static_x is not None and not callable(v_src) and not isinstance(v_src, Iterator):
+                    self.plot(
+                        static_x,
+                        v_src,
+                        label=str(k_lbl),
+                        color=c_i,
+                        linewidth=linewidth,
+                        linestyle=linestyle,
+                        marker=marker,
+                        fill=fill,
+                        fill_alpha=def_alpha,
+                        max_points=max_points,
+                    )
+                else:
+                    self.plot(
+                        v_src,
+                        label=str(k_lbl),
+                        color=c_i,
+                        linewidth=linewidth,
+                        linestyle=linestyle,
+                        marker=marker,
+                        fill=fill,
+                        fill_alpha=def_alpha,
+                        max_points=max_points,
+                    )
+            return
+
+        if callable(x_or_y) and y is None:
+            sample0 = x_or_y(0.0)
+            if isinstance(sample0, Mapping):
+                mux = _SharedDictCallableMux(x_or_y, static_x)
+                for idx_m, k_lbl in enumerate(sample0.keys()):
+                    c_i = palette[idx_m % len(palette)] if palette else None
+                    self.plot(
+                        mux.make_series_fn(str(k_lbl)),
+                        label=str(k_lbl),
+                        color=c_i,
+                        linewidth=linewidth,
+                        linestyle=linestyle,
+                        marker=marker,
+                        fill=fill,
+                        fill_alpha=def_alpha,
+                        max_points=max_points,
+                    )
+                return
+
+        self.plot(
+            static_x if (static_x is not None and y is None) else x_or_y,
+            x_or_y if (static_x is not None and y is None) else y,
+            label=label,
+            color=color if isinstance(color, str) else None,
+            linewidth=linewidth,
+            linestyle=linestyle,
+            marker=marker,
+            fill=fill,
+            fill_alpha=def_alpha,
+            max_points=max_points,
+        )
+
     def plot(
         self,
         x_or_y: Any,
         y: Any = None,
         *,
+        stack: bool | str | None = None,
+        unit: str | None = None,
+        precision: int | None = None,
         label: str = "",
         color: str | None = None,
         linewidth: float = 2.4,
         linestyle: str = "solid",
         marker: str | None = None,
         fill: bool | None = None,
-        fill_alpha: float = 0.12,
+        fill_alpha: float | None = None,
         max_points: int = 120,
         xlabel: str | None = None,
         ylabel: str | None = None,
@@ -309,6 +823,12 @@ class Plot(Axis2D):
         legend: bool | str | None = None,
     ) -> Plot:
         """Superpose an additional curve series onto this `Plot` (chainable)."""
+        if stack is not None:
+            self.stack = normalize_plot_stack(stack)
+        if unit is not None:
+            self.unit = str(unit)
+        if precision is not None:
+            self.precision = precision
         if xlabel is not None:
             self.xlabel = xlabel
         if ylabel is not None:
@@ -334,13 +854,18 @@ class Plot(Axis2D):
         if legend is not None:
             self.legend = normalize_legend_pos(legend)
 
+        raw_alpha = (
+            float(fill_alpha)
+            if fill_alpha is not None
+            else (0.52 if self.stack is not None else 0.12)
+        )
         eff_fill = (
             0.0
             if fill is False
             else (
-                max(0.16, float(fill_alpha))
+                max(0.16, raw_alpha)
                 if fill is True
-                else float(fill_alpha)
+                else raw_alpha
             )
         )
         self._series.append(
@@ -358,13 +883,234 @@ class Plot(Axis2D):
         )
         return self
 
+    def stackplot(
+        self,
+        x_or_data: Any,
+        *ys: Any,
+        x: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        colors: Sequence[str] | None = None,
+        color: str | Sequence[str] | None = None,
+        baseline: str = "zero",
+        stack: bool | str | None = None,
+        linewidth: float = 2.0,
+        linestyle: str = "solid",
+        fill_alpha: float = 0.52,
+        max_points: int = 120,
+        unit: str | None = None,
+        precision: int | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        card_title: str | None = None,
+    ) -> Plot:
+        """Append one or more stacked area series to this `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
+        eff_stack = normalize_plot_stack(stack if stack is not None else baseline)
+        self.stack = eff_stack or "normal"
+        if unit is not None:
+            self.unit = str(unit)
+        if precision is not None:
+            self.precision = precision
+        if xlabel is not None:
+            self.xlabel = xlabel
+        if ylabel is not None:
+            self.ylabel = ylabel
+        if card_title is not None:
+            self.label = card_title
+
+        pal = (
+            list(colors)
+            if colors is not None
+            else (
+                list(color)
+                if isinstance(color, Sequence) and not isinstance(color, str)
+                else None
+            )
+        )
+        single_col = color if isinstance(color, str) else None
+
+        if isinstance(x_or_data, Mapping) and not ys:
+            self._ingest_initial_or_dict(
+                x_or_data,
+                None,
+                explicit_x=x,
+                label="",
+                color=pal if pal is not None else single_col,
+                linewidth=linewidth,
+                linestyle=linestyle,
+                marker=None,
+                fill=True,
+                fill_alpha=fill_alpha,
+                max_points=max_points,
+            )
+            return self
+
+        if callable(x_or_data) and not ys:
+            self._ingest_initial_or_dict(
+                x_or_data,
+                None,
+                explicit_x=x,
+                label=labels[0] if labels else "",
+                color=pal if pal is not None else single_col,
+                linewidth=linewidth,
+                linestyle=linestyle,
+                marker=None,
+                fill=True,
+                fill_alpha=fill_alpha,
+                max_points=max_points,
+            )
+            return self
+
+        def _is_2d_seq(obj: Any) -> bool:
+            if isinstance(obj, (str, bytes, Mapping)) or callable(obj) or isinstance(obj, Iterator):
+                return False
+            if hasattr(obj, "tolist"):
+                obj = obj.tolist()
+            if not isinstance(obj, Sequence) or len(obj) == 0:
+                return False
+            first = obj[0]
+            return isinstance(first, Iterable) and not isinstance(first, (str, bytes)) and not _is_scalar_number(first)
+
+        if not ys:
+            if _is_2d_seq(x_or_data):
+                raw_mat = x_or_data.tolist() if hasattr(x_or_data, "tolist") else list(x_or_data)
+                xs_shared = _to_float_list(x) if x is not None else None
+                ys_list = list(raw_mat)
+            else:
+                xs_shared = _to_float_list(x) if x is not None else None
+                ys_list = [x_or_data]
+        elif len(ys) == 1 and _is_2d_seq(ys[0]):
+            xs_shared = _to_float_list(x_or_data)
+            raw_mat = ys[0].tolist() if hasattr(ys[0], "tolist") else list(ys[0])
+            ys_list = list(raw_mat)
+        else:
+            xs_shared = _to_float_list(x_or_data)
+            ys_list = list(ys)
+
+        for idx_s, y_seq in enumerate(ys_list):
+            lbl_i = labels[idx_s] if (labels is not None and idx_s < len(labels)) else ""
+            col_i = pal[idx_s % len(pal)] if pal is not None else single_col
+            if xs_shared is not None:
+                self.plot(
+                    xs_shared,
+                    y_seq,
+                    label=lbl_i,
+                    color=col_i,
+                    linewidth=linewidth,
+                    linestyle=linestyle,
+                    fill=True,
+                    fill_alpha=fill_alpha,
+                    max_points=max_points,
+                )
+            else:
+                self.plot(
+                    y_seq,
+                    label=lbl_i,
+                    color=col_i,
+                    linewidth=linewidth,
+                    linestyle=linestyle,
+                    fill=True,
+                    fill_alpha=fill_alpha,
+                    max_points=max_points,
+                )
+        return self
+
+    def fill_between(
+        self,
+        x_or_source: Any,
+        y1: Any = None,
+        y2: Any = 0.0,
+        *,
+        where: Any = None,
+        interpolate: bool = True,
+        label: str = "",
+        color: str | None = None,
+        alpha: float = 0.22,
+        linewidth: float = 0.0,
+        linestyle: str = "solid",
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        card_title: str | None = None,
+    ) -> Plot:
+        """Shade a vertical region between `y1(x)` and `y2(x)` (default `0.0`) on this `Plot` (chainable)."""
+        if xlabel is not None:
+            self.xlabel = xlabel
+        if ylabel is not None:
+            self.ylabel = ylabel
+        if card_title is not None:
+            self.label = card_title
+        eff_col = color
+        if eff_col is None and self._series and self._series[-1].color:
+            eff_col = self._series[-1].color
+        self._bands.append(
+            _PlotBand(
+                axis="x",
+                c_or_source=x_or_source,
+                v1_raw=y1,
+                v2_raw=y2,
+                where_raw=where,
+                interpolate=bool(interpolate),
+                label=label,
+                color=eff_col,
+                alpha=alpha,
+                linewidth=linewidth,
+                linestyle=linestyle,
+            )
+        )
+        return self
+
+    def fill_betweenx(
+        self,
+        y_or_source: Any,
+        x1: Any = None,
+        x2: Any = 0.0,
+        *,
+        where: Any = None,
+        interpolate: bool = True,
+        label: str = "",
+        color: str | None = None,
+        alpha: float = 0.22,
+        linewidth: float = 0.0,
+        linestyle: str = "solid",
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        card_title: str | None = None,
+    ) -> Plot:
+        """Shade a horizontal region between `x1(y)` and `x2(y)` (default `0.0`) on this `Plot` (chainable)."""
+        if xlabel is not None:
+            self.xlabel = xlabel
+        if ylabel is not None:
+            self.ylabel = ylabel
+        if card_title is not None:
+            self.label = card_title
+        eff_col = color
+        if eff_col is None and self._series and self._series[-1].color:
+            eff_col = self._series[-1].color
+        self._bands.append(
+            _PlotBand(
+                axis="y",
+                c_or_source=y_or_source,
+                v1_raw=x1,
+                v2_raw=x2,
+                where_raw=where,
+                interpolate=bool(interpolate),
+                label=label,
+                color=eff_col,
+                alpha=alpha,
+                linewidth=linewidth,
+                linestyle=linestyle,
+            )
+        )
+        return self
+
     @property
     def is_dynamic(self) -> bool:
-        return any(s.is_dynamic for s in self._series)
+        return any(s.is_dynamic for s in self._series) or any(b.is_dynamic for b in self._bands)
 
     def reset_cursor(self) -> None:
         for s in self._series:
             s.reset_cursor()
+        for b in self._bands:
+            b.reset_cursor()
 
     def evaluate_tick_update(
         self,
@@ -375,7 +1121,10 @@ class Plot(Axis2D):
         for s in self._series:
             xs, ys = s.evaluate_xy(t, step_index=step_index)
             series_data.append({"x": xs, "y": ys})
-        return {"id": self.id, "series_data": series_data}
+        out: dict[str, Any] = {"id": self.id, "series_data": series_data}
+        if self._bands:
+            out["bands_data"] = [b.evaluate_band(t, step_index=step_index) for b in self._bands]
+        return out
 
     def to_dict(
         self,
@@ -388,6 +1137,7 @@ class Plot(Axis2D):
     ) -> dict[str, Any]:
         resolved = resolve_cell_style(theme_dict, self._style_overrides, self.color)
         series_specs: list[dict[str, Any]] = []
+        band_specs: list[dict[str, Any]] = []
 
         for s in self._series:
             frames: list[dict[str, list[float]]] | None = None
@@ -416,7 +1166,53 @@ class Plot(Axis2D):
                 }
             )
 
-        compiled_th = self.compile_thresholds_for_series(series_specs)
+        for b in self._bands:
+            b_frames: list[dict[str, Any]] | None = None
+            if bake_duration is not None and b.is_dynamic:
+                b.reset_cursor()
+                n_frames = max(1, int(round(bake_duration * fps)))
+                b_frames = [b.evaluate_band(i / fps, step_index=i) for i in range(n_frames)]
+                cur_b = b_frames[0]
+            else:
+                cur_b = b.evaluate_band(t, step_index=step_index)
+
+            band_specs.append(
+                {
+                    "axis": b.axis,
+                    "label": b.label,
+                    "c": cur_b["c"],
+                    "v1": cur_b["v1"],
+                    "v2": cur_b["v2"],
+                    "where": cur_b["where"],
+                    "interpolate": b.interpolate,
+                    "color": b.color,
+                    "alpha": b.alpha,
+                    "linewidth": b.linewidth,
+                    "linestyle": b.linestyle,
+                    "frames": b_frames,
+                }
+            )
+
+        band_equiv = []
+        for bs in band_specs:
+            if bs["c"]:
+                if bs["axis"] == "y":
+                    band_equiv.append({"x": bs["v1"], "y": bs["c"]})
+                    band_equiv.append({"x": bs["v2"], "y": bs["c"]})
+                else:
+                    band_equiv.append({"x": bs["c"], "y": bs["v1"]})
+                    band_equiv.append({"x": bs["c"], "y": bs["v2"]})
+
+        if self.stack is not None:
+            bands_st = compute_stacked_bands(series_specs, self.stack)
+            equiv_for_th = (
+                [{"x": b["x"], "y": b["lower"]} for b in bands_st]
+                + [{"x": b["x"], "y": b["upper"]} for b in bands_st]
+                + band_equiv
+            )
+            compiled_th = self.compile_thresholds_for_series(equiv_for_th or series_specs)
+        else:
+            compiled_th = self.compile_thresholds_for_series(list(series_specs) + band_equiv)
 
         return {
             "id": self.id,
@@ -425,6 +1221,9 @@ class Plot(Axis2D):
             "row_span": self.row_span,
             "col_span": self.col_span,
             "kind": self.kind,
+            "stack": self.stack,
+            "unit": self.unit,
+            "precision": self.precision,
             "label": self.label,
             "xlabel": self.xlabel,
             "ylabel": self.ylabel,
@@ -446,8 +1245,336 @@ class Plot(Axis2D):
             "description": self.description,
             "dynamic": self.is_dynamic,
             "thresholds": compiled_th,
+            "bands": band_specs,
             "series": series_specs,
         }
+
+
+def plot(
+    x_or_y: Any = None,
+    y: Any = None,
+    **kwargs: Any,
+) -> Plot:
+    """Top-level convenience constructor equivalent to `fx.Plot(...)`."""
+    return Plot(x_or_y, y, **kwargs)
+
+
+def stackplot(
+    x_or_data: Any = None,
+    *ys: Any,
+    x: Sequence[float] | None = None,
+    labels: Sequence[str] | None = None,
+    colors: Sequence[str] | None = None,
+    color: str | Sequence[str] | None = None,
+    baseline: str = "zero",
+    stack: bool | str | None = None,
+    linewidth: float = 2.0,
+    linestyle: str = "solid",
+    fill_alpha: float = 0.52,
+    max_points: int = 120,
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xscale: str = "linear",
+    yscale: str = "linear",
+    xlim: Sequence[float | None] | None = None,
+    ylim: Sequence[float | None] | None = None,
+    xmin: float | None = None,
+    xmax: float | None = None,
+    xstep: float | None = None,
+    ymin: float | None = None,
+    ymax: float | None = None,
+    ystep: float | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    description: str = "",
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    style: Mapping[str, Any] | None = None,
+    size: tuple[int, int] = (840, 460),
+    fps: int = 60,
+    toolbar: bool | dict[str, bool] = True,
+) -> Plot:
+    """Create a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
+    eff_stack = normalize_plot_stack(stack if stack is not None else baseline) or "normal"
+    p = Plot(
+        stack=eff_stack,
+        unit=unit,
+        precision=precision,
+        card_title=card_title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        xscale=xscale,
+        yscale=yscale,
+        xlim=xlim,
+        ylim=ylim,
+        xmin=xmin,
+        xmax=xmax,
+        xstep=xstep,
+        ymin=ymin,
+        ymax=ymax,
+        ystep=ystep,
+        grid=grid,
+        legend=legend,
+        description=description,
+        title=title,
+        subtitle=subtitle,
+        theme=theme,
+        style=style,
+        size=size,
+        fps=fps,
+        toolbar=toolbar,
+    )
+    if x_or_data is not None or ys:
+        p.stackplot(
+            x_or_data,
+            *ys,
+            x=x,
+            labels=labels,
+            colors=colors,
+            color=color,
+            baseline=baseline,
+            stack=eff_stack,
+            linewidth=linewidth,
+            linestyle=linestyle,
+            fill_alpha=fill_alpha,
+            max_points=max_points,
+        )
+    return p
+
+
+def fill_between(
+    x_or_source: Any = None,
+    y1: Any = None,
+    y2: Any = 0.0,
+    *,
+    where: Any = None,
+    interpolate: bool = True,
+    label: str = "",
+    color: str | None = None,
+    alpha: float = 0.22,
+    linewidth: float = 0.0,
+    linestyle: str = "solid",
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xscale: str = "linear",
+    yscale: str = "linear",
+    xlim: Sequence[float | None] | None = None,
+    ylim: Sequence[float | None] | None = None,
+    xmin: float | None = None,
+    xmax: float | None = None,
+    xstep: float | None = None,
+    ymin: float | None = None,
+    ymax: float | None = None,
+    ystep: float | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    description: str = "",
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    style: Mapping[str, Any] | None = None,
+    size: tuple[int, int] = (840, 460),
+    fps: int = 60,
+    toolbar: bool | dict[str, bool] = True,
+) -> Plot:
+    """Create a standalone `Plot` shading a vertical band between `y1(x)` and `y2(x)` (`fill_between`)."""
+    p = Plot(
+        unit=unit,
+        precision=precision,
+        card_title=card_title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        xscale=xscale,
+        yscale=yscale,
+        xlim=xlim,
+        ylim=ylim,
+        xmin=xmin,
+        xmax=xmax,
+        xstep=xstep,
+        ymin=ymin,
+        ymax=ymax,
+        ystep=ystep,
+        grid=grid,
+        legend=legend,
+        description=description,
+        title=title,
+        subtitle=subtitle,
+        theme=theme,
+        style=style,
+        size=size,
+        fps=fps,
+        toolbar=toolbar,
+    )
+    if x_or_source is not None:
+        p.fill_between(
+            x_or_source,
+            y1,
+            y2,
+            where=where,
+            interpolate=interpolate,
+            label=label,
+            color=color,
+            alpha=alpha,
+            linewidth=linewidth,
+            linestyle=linestyle,
+        )
+    return p
+
+
+def fill_betweenx(
+    y_or_source: Any = None,
+    x1: Any = None,
+    x2: Any = 0.0,
+    *,
+    where: Any = None,
+    interpolate: bool = True,
+    label: str = "",
+    color: str | None = None,
+    alpha: float = 0.22,
+    linewidth: float = 0.0,
+    linestyle: str = "solid",
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xscale: str = "linear",
+    yscale: str = "linear",
+    xlim: Sequence[float | None] | None = None,
+    ylim: Sequence[float | None] | None = None,
+    xmin: float | None = None,
+    xmax: float | None = None,
+    xstep: float | None = None,
+    ymin: float | None = None,
+    ymax: float | None = None,
+    ystep: float | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    description: str = "",
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    style: Mapping[str, Any] | None = None,
+    size: tuple[int, int] = (840, 460),
+    fps: int = 60,
+    toolbar: bool | dict[str, bool] = True,
+) -> Plot:
+    """Create a standalone `Plot` shading a horizontal band between `x1(y)` and `x2(y)` (`fill_betweenx`)."""
+    p = Plot(
+        unit=unit,
+        precision=precision,
+        card_title=card_title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        xscale=xscale,
+        yscale=yscale,
+        xlim=xlim,
+        ylim=ylim,
+        xmin=xmin,
+        xmax=xmax,
+        xstep=xstep,
+        ymin=ymin,
+        ymax=ymax,
+        ystep=ystep,
+        grid=grid,
+        legend=legend,
+        description=description,
+        title=title,
+        subtitle=subtitle,
+        theme=theme,
+        style=style,
+        size=size,
+        fps=fps,
+        toolbar=toolbar,
+    )
+    if y_or_source is not None:
+        p.fill_betweenx(
+            y_or_source,
+            x1,
+            x2,
+            where=where,
+            interpolate=interpolate,
+            label=label,
+            color=color,
+            alpha=alpha,
+            linewidth=linewidth,
+            linestyle=linestyle,
+        )
+    return p
+
+
+def _compute_plot_bounds(cell: Mapping[str, Any]) -> tuple[float, float, float, float]:
+    series_list = list(cell.get("series") or [])
+    bands_list = cell.get("bands") or ()
+    thresholds = cell.get("thresholds") or ()
+    stack_mode = normalize_plot_stack(cell.get("stack"))
+
+    band_equiv: list[dict[str, Any]] = []
+    has_horiz_band = False
+    for bs in bands_list:
+        cs_b = bs.get("c") or []
+        v1_b = bs.get("v1") or []
+        v2_b = bs.get("v2") or []
+        if cs_b and v1_b and v2_b:
+            if bs.get("axis") == "y":
+                has_horiz_band = True
+                band_equiv.append({"x": v1_b, "y": cs_b})
+                band_equiv.append({"x": v2_b, "y": cs_b})
+            else:
+                band_equiv.append({"x": cs_b, "y": v1_b})
+                band_equiv.append({"x": cs_b, "y": v2_b})
+
+    if stack_mode is None:
+        bx0, bx1, by0, by1 = compute_axis2d_bounds(
+            series_list + band_equiv,
+            cell.get("xlim"),
+            cell.get("ylim"),
+            xmin=cell.get("xmin"),
+            xmax=cell.get("xmax"),
+            ymin=cell.get("ymin"),
+            ymax=cell.get("ymax"),
+            thresholds=thresholds,
+        )
+        if has_horiz_band and cell.get("xlim") is None:
+            span_x = max(1e-9, bx1 - bx0)
+            if cell.get("xmin") is None:
+                bx0 -= span_x * 0.05
+            if cell.get("xmax") is None:
+                bx1 += span_x * 0.05
+        return (bx0, bx1, by0, by1)
+
+    bands = compute_stacked_bands(series_list, stack_mode)
+    equiv = (
+        [{"x": b["x"], "y": b["lower"]} for b in bands if b["x"]]
+        + [{"x": b["x"], "y": b["upper"]} for b in bands if b["x"]]
+        + band_equiv
+    )
+    bx0, bx1, by0, by1 = compute_axis2d_bounds(
+        equiv or series_list,
+        cell.get("xlim"),
+        cell.get("ylim"),
+        xmin=cell.get("xmin"),
+        xmax=cell.get("xmax"),
+        ymin=cell.get("ymin"),
+        ymax=cell.get("ymax"),
+        thresholds=thresholds,
+    )
+    if (
+        stack_mode == "percent"
+        and cell.get("ylim") is None
+        and cell.get("ymin") is None
+        and cell.get("ymax") is None
+        and not thresholds
+    ):
+        return (bx0, bx1, 0.0, 100.0)
+    return (bx0, bx1, by0, by1)
 
 
 # --- Modular Renderers for `kind == "plot"` ---
@@ -576,13 +1703,26 @@ def _render_plot_pillow(
     fscale = fscale * card_ui
 
     series_list = cell.get("series", [])
+    bands_list = cell.get("bands") or []
     leg_mode = normalize_legend_pos(cell.get("legend", True))
     thresholds = cell.get("thresholds") or []
-    leg_items_all = list(series_list) + [
-        {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
-        for th in thresholds
-        if th.get("in_legend") and str(th.get("label", "")).strip()
-    ]
+    leg_items_all = (
+        list(series_list)
+        + [
+            {
+                "label": bs.get("label", ""),
+                "color": bs.get("color"),
+                "linestyle": bs.get("linestyle", "solid"),
+            }
+            for bs in bands_list
+            if str(bs.get("label", "")).strip()
+        ]
+        + [
+            {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
+            for th in thresholds
+            if th.get("in_legend") and str(th.get("label", "")).strip()
+        ]
+    )
     has_any_lbl = any(str(sr.get("label", "")).strip() for sr in leg_items_all)
     eff_leg = leg_mode if has_any_lbl else "none"
 
@@ -651,16 +1791,7 @@ def _render_plot_pillow(
         bot_pad = (46.0 if xlabel else 30.0) * fscale * s
 
     # 3. Dynamic collision-free left & right margins based on actual tick widths
-    x_min, x_max, y_min, y_max = compute_axis2d_bounds(
-        series_list,
-        cell.get("xlim"),
-        cell.get("ylim"),
-        xmin=cell.get("xmin"),
-        xmax=cell.get("xmax"),
-        ymin=cell.get("ymin"),
-        ymax=cell.get("ymax"),
-        thresholds=thresholds,
-    )
+    x_min, x_max, y_min, y_max = _compute_plot_bounds(cell)
     est_ax_h = max(32.0 * s, ch_i - top_pad - bot_pad)
     y_ticks = compute_axis_ticks(
         y_min,
@@ -797,80 +1928,150 @@ def _render_plot_pillow(
 
     base_data_y = max(y_min, min(y_max, 0.0))
     base_local_y = ph_i - ((base_data_y - y_min) / (y_max - y_min or 1.0)) * ph_i
+    stack_mode = normalize_plot_stack(cell.get("stack"))
 
-    for idx, sr in enumerate(series_list):
-        xs = sr.get("x", [])
-        ys = sr.get("y", [])
-        n = min(len(xs), len(ys))
-        if n == 0:
-            continue
-
-        s_col = (
-            cs["reverse_ink"]
-            if (is_rev and idx == 0 and not sr.get("color"))
-            else pick_series_color(sr.get("color"), idx, cs["accent"])
+    # Render fill_between & fill_betweenx bands underneath curves
+    for b_idx, bs in enumerate(bands_list):
+        b_col = pick_series_color(bs.get("color"), len(series_list) + b_idx, cs["accent"])
+        b_alpha = float(bs.get("alpha", 0.22))
+        polys_b = build_fill_between_polygons(
+            str(bs.get("axis", "x")),
+            bs.get("c") or (),
+            bs.get("v1") or (),
+            bs.get("v2") or (),
+            bs.get("where"),
+            bool(bs.get("interpolate", True)),
         )
-        local_pts = [
-            (
-                ((float(xs[i]) - x_min) / (x_max - x_min or 1.0)) * pw_i,
-                ph_i - ((float(ys[i]) - y_min) / (y_max - y_min or 1.0)) * ph_i,
+        if polys_b and b_alpha > 0:
+            band_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
+            bdraw = ImageDraw.Draw(band_layer)
+            for poly_xy in polys_b:
+                pts_px = [(to_local_x(px), to_local_y(py)) for px, py in poly_xy]
+                if len(pts_px) >= 3:
+                    bdraw.polygon(pts_px, fill=rgba(b_col, b_alpha))
+            plot_layer = Image.alpha_composite(plot_layer, band_layer)
+        b_lw = float(bs.get("linewidth", 0.0))
+        if b_lw > 0.0:
+            pdraw_b = ImageDraw.Draw(plot_layer)
+            lw_b_px = max(1, int(round(b_lw * s)))
+            ls_b = str(bs.get("linestyle", "solid"))
+            axis_b = str(bs.get("axis", "x"))
+            cs_b = bs.get("c") or ()
+            for bound_v in (bs.get("v1") or (), bs.get("v2") or ()):
+                pts_edge = [
+                    (to_local_x(float(bound_v[i])), to_local_y(float(cs_b[i])))
+                    if axis_b == "y"
+                    else (to_local_x(float(cs_b[i])), to_local_y(float(bound_v[i])))
+                    for i in range(min(len(cs_b), len(bound_v)))
+                ]
+                if len(pts_edge) >= 2:
+                    _draw_dashed_polyline_pillow(pdraw_b, pts_edge, rgba(b_col, 0.9), lw_b_px, ls_b, s)
+
+    if stack_mode is not None:
+        bands = compute_stacked_bands(series_list, stack_mode)
+        for idx, (sr, band) in enumerate(zip(series_list, bands)):
+            bx_arr = band["x"]
+            bl_arr = band["lower"]
+            bu_arr = band["upper"]
+            if len(bx_arr) == 0:
+                continue
+            s_col = (
+                cs["reverse_ink"]
+                if (is_rev and idx == 0 and not sr.get("color"))
+                else pick_series_color(sr.get("color"), idx, cs["accent"])
             )
-            for i in range(n)
-            if math.isfinite(float(xs[i])) and math.isfinite(float(ys[i]))
-        ]
-        if not local_pts:
-            continue
+            upper_pts = [(to_local_x(bx_arr[i]), to_local_y(bu_arr[i])) for i in range(len(bx_arr))]
+            lower_pts = [(to_local_x(bx_arr[i]), to_local_y(bl_arr[i])) for i in range(len(bx_arr))]
+            f_alpha = float(sr.get("fill_alpha", 0.52))
+            if f_alpha > 0 and len(upper_pts) >= 2:
+                area_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
+                poly_pts = [*upper_pts, *reversed(lower_pts)]
+                ImageDraw.Draw(area_layer).polygon(poly_pts, fill=rgba(s_col, f_alpha))
+                plot_layer = Image.alpha_composite(plot_layer, area_layer)
+            pdraw = ImageDraw.Draw(plot_layer)
+            lw_px = max(1, int(round(float(sr.get("linewidth", 2.0)) * s)))
+            _draw_dashed_polyline_pillow(
+                pdraw,
+                upper_pts,
+                rgba(s_col, 1.0),
+                lw_px,
+                str(sr.get("linestyle", "solid")),
+                s,
+            )
+    else:
+        for idx, sr in enumerate(series_list):
+            xs = sr.get("x", [])
+            ys = sr.get("y", [])
+            n = min(len(xs), len(ys))
+            if n == 0:
+                continue
 
-        fill_alpha = float(sr.get("fill_alpha", 0.12))
-        if fill_alpha > 0 and len(local_pts) >= 2:
-            min_py = min(p[1] for p in local_pts)
-            poly_mask = Image.new("L", (pw_i, ph_i), 0)
-            poly_pts = [
-                (local_pts[0][0], base_local_y),
-                *local_pts,
-                (local_pts[-1][0], base_local_y),
+            s_col = (
+                cs["reverse_ink"]
+                if (is_rev and idx == 0 and not sr.get("color"))
+                else pick_series_color(sr.get("color"), idx, cs["accent"])
+            )
+            local_pts = [
+                (
+                    ((float(xs[i]) - x_min) / (x_max - x_min or 1.0)) * pw_i,
+                    ph_i - ((float(ys[i]) - y_min) / (y_max - y_min or 1.0)) * ph_i,
+                )
+                for i in range(n)
+                if math.isfinite(float(xs[i])) and math.isfinite(float(ys[i]))
             ]
-            ImageDraw.Draw(poly_mask).polygon(poly_pts, fill=255)
+            if not local_pts:
+                continue
 
-            # Build vertical gradient strip of height ph_i and resize
-            grad_1d = Image.new("RGBA", (1, max(2, ph_i)), (0, 0, 0, 0))
-            span_h = max(1.0, base_local_y - min_py)
-            for gy in range(ph_i):
-                t_fade = 1.0 - max(0.0, min(1.0, (gy - min_py) / span_h))
-                grad_1d.putpixel((0, gy), rgba(s_col, fill_alpha * t_fade))
-            grad_full = grad_1d.resize((pw_i, ph_i), resample=Image.Resampling.BILINEAR)
+            fill_alpha = float(sr.get("fill_alpha", 0.12))
+            if fill_alpha > 0 and len(local_pts) >= 2:
+                min_py = min(p[1] for p in local_pts)
+                poly_mask = Image.new("L", (pw_i, ph_i), 0)
+                poly_pts = [
+                    (local_pts[0][0], base_local_y),
+                    *local_pts,
+                    (local_pts[-1][0], base_local_y),
+                ]
+                ImageDraw.Draw(poly_mask).polygon(poly_pts, fill=255)
 
-            area_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
-            area_layer.paste(grad_full, (0, 0), mask=poly_mask)
-            plot_layer = Image.alpha_composite(plot_layer, area_layer)
+                # Build vertical gradient strip of height ph_i and resize
+                grad_1d = Image.new("RGBA", (1, max(2, ph_i)), (0, 0, 0, 0))
+                span_h = max(1.0, base_local_y - min_py)
+                for gy in range(ph_i):
+                    t_fade = 1.0 - max(0.0, min(1.0, (gy - min_py) / span_h))
+                    grad_1d.putpixel((0, gy), rgba(s_col, fill_alpha * t_fade))
+                grad_full = grad_1d.resize((pw_i, ph_i), resample=Image.Resampling.BILINEAR)
 
-        pdraw = ImageDraw.Draw(plot_layer)
-        lw_px = max(1, int(round(float(sr.get("linewidth", 2.4)) * s)))
-        _draw_dashed_polyline_pillow(
-            pdraw,
-            local_pts,
-            rgba(s_col, 1.0),
-            lw_px,
-            str(sr.get("linestyle", "solid")),
-            s,
-        )
+                area_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
+                area_layer.paste(grad_full, (0, 0), mask=poly_mask)
+                plot_layer = Image.alpha_composite(plot_layer, area_layer)
 
-        marker = sr.get("marker")
-        if marker in ("circle", "dot"):
-            mr = (3.5 if marker == "circle" else 2.8) * s
-            center_fill = rgba(cs["accent"] if is_rev else "#0f172a", 1.0)
-            for px, py in local_pts:
-                if marker == "circle":
-                    pdraw.ellipse(
-                        [px - mr, py - mr, px + mr, py + mr],
-                        fill=center_fill,
-                        outline=rgba(s_col, 1.0),
-                        width=max(1, int(round(1.8 * s))),
-                    )
-                else:
-                    pdraw.ellipse(
-                        [px - mr, py - mr, px + mr, py + mr], fill=rgba(s_col, 1.0)
-                    )
+            pdraw = ImageDraw.Draw(plot_layer)
+            lw_px = max(1, int(round(float(sr.get("linewidth", 2.4)) * s)))
+            _draw_dashed_polyline_pillow(
+                pdraw,
+                local_pts,
+                rgba(s_col, 1.0),
+                lw_px,
+                str(sr.get("linestyle", "solid")),
+                s,
+            )
+
+            marker = sr.get("marker")
+            if marker in ("circle", "dot"):
+                mr = (3.5 if marker == "circle" else 2.8) * s
+                center_fill = rgba(cs["accent"] if is_rev else "#0f172a", 1.0)
+                for px, py in local_pts:
+                    if marker == "circle":
+                        pdraw.ellipse(
+                            [px - mr, py - mr, px + mr, py + mr],
+                            fill=center_fill,
+                            outline=rgba(s_col, 1.0),
+                            width=max(1, int(round(1.8 * s))),
+                        )
+                    else:
+                        pdraw.ellipse(
+                            [px - mr, py - mr, px + mr, py + mr], fill=rgba(s_col, 1.0)
+                        )
 
     if thresholds:
         render_thresholds_pillow_overlays(
@@ -937,13 +2138,26 @@ def _render_plot_svg(
     fscale = float(cs["font_scale"]) * card_ui
 
     series_list = cell.get("series", [])
+    bands_list = cell.get("bands") or []
     leg_mode = normalize_legend_pos(cell.get("legend", True))
     thresholds = cell.get("thresholds") or []
-    leg_items_all = list(series_list) + [
-        {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
-        for th in thresholds
-        if th.get("in_legend") and str(th.get("label", "")).strip()
-    ]
+    leg_items_all = (
+        list(series_list)
+        + [
+            {
+                "label": bs.get("label", ""),
+                "color": bs.get("color"),
+                "linestyle": bs.get("linestyle", "solid"),
+            }
+            for bs in bands_list
+            if str(bs.get("label", "")).strip()
+        ]
+        + [
+            {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
+            for th in thresholds
+            if th.get("in_legend") and str(th.get("label", "")).strip()
+        ]
+    )
     has_any_lbl = any(str(sr.get("label", "")).strip() for sr in leg_items_all)
     eff_leg = leg_mode if has_any_lbl else "none"
 
@@ -986,16 +2200,7 @@ def _render_plot_svg(
     else:
         bot_pad = (46.0 if xlabel else 30.0) * fscale
 
-    x_min, x_max, y_min, y_max = compute_axis2d_bounds(
-        series_list,
-        cell.get("xlim"),
-        cell.get("ylim"),
-        xmin=cell.get("xmin"),
-        xmax=cell.get("xmax"),
-        ymin=cell.get("ymin"),
-        ymax=cell.get("ymax"),
-        thresholds=thresholds,
-    )
+    x_min, x_max, y_min, y_max = _compute_plot_bounds(cell)
     est_ax_h = max(32.0, rh - top_pad - bot_pad)
     y_ticks = compute_axis_ticks(
         y_min,
@@ -1121,69 +2326,150 @@ def _render_plot_svg(
 
     base_data_y = max(y_min, min(y_max, 0.0))
     base_svg_y = to_svg_y(base_data_y)
+    stack_mode = normalize_plot_stack(cell.get("stack"))
 
-    for idx, sr in enumerate(series_list):
-        xs = sr.get("x", [])
-        ys = sr.get("y", [])
-        n = min(len(xs), len(ys))
-        if n == 0:
-            continue
-        s_col = html.escape(
-            cs["reverse_ink"]
-            if (is_rev and idx == 0 and not sr.get("color"))
-            else pick_series_color(sr.get("color"), idx, cs["accent"])
+    for b_idx, bs in enumerate(bands_list):
+        b_col = html.escape(pick_series_color(bs.get("color"), len(series_list) + b_idx, cs["accent"]))
+        b_alpha = float(bs.get("alpha", 0.22))
+        polys_b = build_fill_between_polygons(
+            str(bs.get("axis", "x")),
+            bs.get("c") or (),
+            bs.get("v1") or (),
+            bs.get("v2") or (),
+            bs.get("where"),
+            bool(bs.get("interpolate", True)),
         )
-        pts = [
-            (to_svg_x(float(xs[i])), to_svg_y(float(ys[i])))
-            for i in range(n)
-            if math.isfinite(float(xs[i])) and math.isfinite(float(ys[i]))
-        ]
-        if not pts:
-            continue
-
-        fill_alpha = float(sr.get("fill_alpha", 0.12))
-        if fill_alpha > 0 and len(pts) >= 2:
-            grad_id = f"fx_sgrad_{html.escape(str(cell['id']))}_{idx}"
-            parts.append(
-                f'    <defs><linearGradient id="{grad_id}" x1="0%" y1="0%" x2="0%" y2="100%">'
-                f'<stop offset="0%" stop-color="{s_col}" stop-opacity="{fill_alpha:.3f}" />'
-                f'<stop offset="100%" stop-color="{s_col}" stop-opacity="0" />'
-                f"</linearGradient></defs>"
+        for poly_xy in polys_b:
+            if len(poly_xy) >= 3 and b_alpha > 0:
+                pts_s = " ".join(f"{to_svg_x(px):.2f},{to_svg_y(py):.2f}" for px, py in poly_xy)
+                parts.append(
+                    f'    <polygon points="{pts_s}" fill="{b_col}" fill-opacity="{b_alpha:.3f}" />'
+                )
+        b_lw = float(bs.get("linewidth", 0.0))
+        if b_lw > 0.0:
+            ls_b = str(bs.get("linestyle", "solid"))
+            dash_b = (
+                ' stroke-dasharray="7 5"'
+                if ls_b == "dashed"
+                else (' stroke-dasharray="2.2 4"' if ls_b == "dotted" else "")
             )
-            area_cmds = [f"M {pts[0][0]:.2f} {base_svg_y:.2f}"]
-            area_cmds.extend(f"L {px:.2f} {py:.2f}" for px, py in pts)
-            area_cmds.append(f"L {pts[-1][0]:.2f} {base_svg_y:.2f} Z")
+            axis_b = str(bs.get("axis", "x"))
+            cs_b = bs.get("c") or ()
+            for bound_v in (bs.get("v1") or (), bs.get("v2") or ()):
+                pts_e = [
+                    (to_svg_x(float(bound_v[i])), to_svg_y(float(cs_b[i])))
+                    if axis_b == "y"
+                    else (to_svg_x(float(cs_b[i])), to_svg_y(float(bound_v[i])))
+                    for i in range(min(len(cs_b), len(bound_v)))
+                ]
+                if len(pts_e) >= 2:
+                    cmds_e = [f"M {pts_e[0][0]:.2f} {pts_e[0][1]:.2f}"]
+                    cmds_e.extend(f"L {px:.2f} {py:.2f}" for px, py in pts_e[1:])
+                    parts.append(
+                        f'    <path d="{" ".join(cmds_e)}" fill="none" stroke="{b_col}" '
+                        f'stroke-opacity="0.9" stroke-width="{b_lw:.2f}" stroke-linecap="round"{dash_b} />'
+                    )
+
+    if stack_mode is not None:
+        bands = compute_stacked_bands(series_list, stack_mode)
+        for idx, (sr, band) in enumerate(zip(series_list, bands)):
+            bx_arr = band["x"]
+            bl_arr = band["lower"]
+            bu_arr = band["upper"]
+            if len(bx_arr) == 0:
+                continue
+            s_col = html.escape(
+                cs["reverse_ink"]
+                if (is_rev and idx == 0 and not sr.get("color"))
+                else pick_series_color(sr.get("color"), idx, cs["accent"])
+            )
+            upper_pts = [(to_svg_x(bx_arr[i]), to_svg_y(bu_arr[i])) for i in range(len(bx_arr))]
+            lower_pts = [(to_svg_x(bx_arr[i]), to_svg_y(bl_arr[i])) for i in range(len(bx_arr))]
+            f_alpha = float(sr.get("fill_alpha", 0.52))
+            if f_alpha > 0 and len(upper_pts) >= 2:
+                poly_s = " ".join(
+                    f"{px:.2f},{py:.2f}" for px, py in [*upper_pts, *reversed(lower_pts)]
+                )
+                parts.append(
+                    f'    <polygon points="{poly_s}" fill="{s_col}" fill-opacity="{f_alpha:.3f}" />'
+                )
+            if len(upper_pts) >= 2:
+                line_cmds = [f"M {upper_pts[0][0]:.2f} {upper_pts[0][1]:.2f}"]
+                line_cmds.extend(f"L {px:.2f} {py:.2f}" for px, py in upper_pts[1:])
+                ls = sr.get("linestyle", "solid")
+                dash_attr = (
+                    ' stroke-dasharray="7 5"'
+                    if ls == "dashed"
+                    else (' stroke-dasharray="2.2 4"' if ls == "dotted" else "")
+                )
+                parts.append(
+                    f'    <path d="{" ".join(line_cmds)}" fill="none" stroke="{s_col}" '
+                    f'stroke-width="{float(sr.get("linewidth", 2.0)):.2f}" stroke-linecap="round" '
+                    f'stroke-linejoin="round"{dash_attr} />'
+                )
+    else:
+        for idx, sr in enumerate(series_list):
+            xs = sr.get("x", [])
+            ys = sr.get("y", [])
+            n = min(len(xs), len(ys))
+            if n == 0:
+                continue
+            s_col = html.escape(
+                cs["reverse_ink"]
+                if (is_rev and idx == 0 and not sr.get("color"))
+                else pick_series_color(sr.get("color"), idx, cs["accent"])
+            )
+            pts = [
+                (to_svg_x(float(xs[i])), to_svg_y(float(ys[i])))
+                for i in range(n)
+                if math.isfinite(float(xs[i])) and math.isfinite(float(ys[i]))
+            ]
+            if not pts:
+                continue
+
+            fill_alpha = float(sr.get("fill_alpha", 0.12))
+            if fill_alpha > 0 and len(pts) >= 2:
+                grad_id = f"fx_sgrad_{html.escape(str(cell['id']))}_{idx}"
+                parts.append(
+                    f'    <defs><linearGradient id="{grad_id}" x1="0%" y1="0%" x2="0%" y2="100%">'
+                    f'<stop offset="0%" stop-color="{s_col}" stop-opacity="{fill_alpha:.3f}" />'
+                    f'<stop offset="100%" stop-color="{s_col}" stop-opacity="0" />'
+                    f"</linearGradient></defs>"
+                )
+                area_cmds = [f"M {pts[0][0]:.2f} {base_svg_y:.2f}"]
+                area_cmds.extend(f"L {px:.2f} {py:.2f}" for px, py in pts)
+                area_cmds.append(f"L {pts[-1][0]:.2f} {base_svg_y:.2f} Z")
+                parts.append(
+                    f'    <path d="{" ".join(area_cmds)}" fill="url(#{grad_id})" />'
+                )
+
+            line_cmds = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
+            line_cmds.extend(f"L {px:.2f} {py:.2f}" for px, py in pts[1:])
+            ls = sr.get("linestyle", "solid")
+            dash_attr = (
+                ' stroke-dasharray="7 5"'
+                if ls == "dashed"
+                else (' stroke-dasharray="2.2 4"' if ls == "dotted" else "")
+            )
             parts.append(
-                f'    <path d="{" ".join(area_cmds)}" fill="url(#{grad_id})" />'
+                f'    <path d="{" ".join(line_cmds)}" fill="none" stroke="{s_col}" '
+                f'stroke-width="{float(sr.get("linewidth", 2.4)):.2f}" stroke-linecap="round" '
+                f'stroke-linejoin="round"{dash_attr} />'
             )
 
-        line_cmds = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
-        line_cmds.extend(f"L {px:.2f} {py:.2f}" for px, py in pts[1:])
-        ls = sr.get("linestyle", "solid")
-        dash_attr = (
-            ' stroke-dasharray="7 5"'
-            if ls == "dashed"
-            else (' stroke-dasharray="2.2 4"' if ls == "dotted" else "")
-        )
-        parts.append(
-            f'    <path d="{" ".join(line_cmds)}" fill="none" stroke="{s_col}" '
-            f'stroke-width="{float(sr.get("linewidth", 2.4)):.2f}" stroke-linecap="round" '
-            f'stroke-linejoin="round"{dash_attr} />'
-        )
-
-        mk = sr.get("marker")
-        if mk in ("circle", "dot"):
-            r_mk = 3.5 if mk == "circle" else 2.8
-            for px, py in pts:
-                if mk == "circle":
-                    parts.append(
-                        f'    <circle cx="{px:.2f}" cy="{py:.2f}" r="{r_mk}" '
-                        f'fill="#0f172a" stroke="{s_col}" stroke-width="1.8" />'
-                    )
-                else:
-                    parts.append(
-                        f'    <circle cx="{px:.2f}" cy="{py:.2f}" r="{r_mk}" fill="{s_col}" />'
-                    )
+            mk = sr.get("marker")
+            if mk in ("circle", "dot"):
+                r_mk = 3.5 if mk == "circle" else 2.8
+                for px, py in pts:
+                    if mk == "circle":
+                        parts.append(
+                            f'    <circle cx="{px:.2f}" cy="{py:.2f}" r="{r_mk}" '
+                            f'fill="#0f172a" stroke="{s_col}" stroke-width="1.8" />'
+                        )
+                    else:
+                        parts.append(
+                            f'    <circle cx="{px:.2f}" cy="{py:.2f}" r="{r_mk}" fill="{s_col}" />'
+                        )
 
     if thresholds:
         parts.extend(
@@ -1240,16 +2526,8 @@ def _render_plot_tui(
 
     series_list = cell.get("series", [])
     thresholds_tui = cell.get("thresholds") or []
-    x_min, x_max, y_min, y_max = compute_axis2d_bounds(
-        series_list,
-        cell.get("xlim"),
-        cell.get("ylim"),
-        xmin=cell.get("xmin"),
-        xmax=cell.get("xmax"),
-        ymin=cell.get("ymin"),
-        ymax=cell.get("ymax"),
-        thresholds=thresholds_tui,
-    )
+    x_min, x_max, y_min, y_max = _compute_plot_bounds(cell)
+    stack_mode = normalize_plot_stack(cell.get("stack"))
 
     leg_mode = normalize_legend_pos(cell.get("legend", True))
     has_legend = (leg_mode != "none") and any(
@@ -1286,7 +2564,42 @@ def _render_plot_tui(
                 py1 = max(0, min(braille.px_h - 1, int(round((braille.px_h - 1) - ((float(c_line[k_i + 1][1]) - y_min) / (y_max - y_min or 1.0)) * (braille.px_h - 1)))))
                 braille.draw_line(px0, py0, px1, py1, th_col, linestyle=th_ls)
 
-    for idx, sr in enumerate(series_list):
+    tui_draw_series = list(series_list)
+    for b_idx, bs in enumerate(cell.get("bands") or ()):
+        cs_b = bs.get("c") or []
+        v1_b = bs.get("v1") or []
+        v2_b = bs.get("v2") or []
+        if cs_b and v1_b and v2_b:
+            b_col = pick_series_color(bs.get("color"), len(series_list) + b_idx, primary_accent)
+            if bs.get("axis") == "y":
+                tui_draw_series.append({"x": v1_b, "y": cs_b, "color": b_col, "linestyle": "dotted"})
+                tui_draw_series.append({"x": v2_b, "y": cs_b, "color": b_col, "linestyle": "dotted"})
+            else:
+                tui_draw_series.append({"x": cs_b, "y": v1_b, "color": b_col, "linestyle": "dotted"})
+                tui_draw_series.append({"x": cs_b, "y": v2_b, "color": b_col, "linestyle": "dotted"})
+    if stack_mode is not None:
+        bands = compute_stacked_bands(series_list, stack_mode)
+        tui_draw_series = [
+            {
+                "x": b["x"],
+                "y": b["upper"],
+                "color": sr.get("color"),
+                "linestyle": sr.get("linestyle", "solid"),
+            }
+            for sr, b in zip(series_list, bands)
+        ]
+        if stack_mode == "sym" and bands and bands[0]["x"]:
+            tui_draw_series.insert(
+                0,
+                {
+                    "x": bands[0]["x"],
+                    "y": bands[0]["lower"],
+                    "color": series_list[0].get("color"),
+                    "linestyle": series_list[0].get("linestyle", "solid"),
+                },
+            )
+
+    for idx, sr in enumerate(tui_draw_series):
         xs = sr.get("x", [])
         ys = sr.get("y", [])
         n = min(len(xs), len(ys))

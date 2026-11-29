@@ -41,6 +41,7 @@ import {
 } from "../src/charts/bar";
 import { computeStemBounds } from "../src/charts/stem";
 import { buildStepGeometry, computeStepBounds } from "../src/charts/step";
+import { buildFillBetweenPolygons, computeStackedBands } from "../src/charts/plot";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -949,6 +950,154 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         ],
       });
       expect(cStairs.series[0]!.y).toEqual([20, 45, 9]);
+    }
+  });
+
+  it("parses Plot stack modes (normal, percent, sym) and computes cumulative stacked bands", () => {
+    const stackFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_stack",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "c_norm",
+          row: 0,
+          col: 0,
+          kind: "plot",
+          stack: "normal",
+          unit: " GB",
+          series: [
+            { label: "Weights", x: [0, 1, 2], y: [10, 10, 10] },
+            { label: "KV Cache", x: [0, 1, 2], y: [5, 15, 30] },
+          ],
+        },
+        {
+          id: "c_pct",
+          row: 0,
+          col: 1,
+          kind: "plot",
+          stack: "percent",
+          series: [
+            { label: "A", x: [0, 2], y: [10, 30] },
+            { label: "B", x: [0, 1, 2], y: [30, 20, 10] },
+          ],
+        },
+      ],
+    });
+
+    const cNorm = stackFig.cells[0]!;
+    const cPct = stackFig.cells[1]!;
+    expect(cNorm.kind).toBe("plot");
+    expect(cPct.kind).toBe("plot");
+
+    if (cNorm.kind === "plot" && cPct.kind === "plot") {
+      expect(cNorm.stack).toBe("normal");
+      expect(cNorm.unit).toBe(" GB");
+      const bandsNorm = computeStackedBands(cNorm.series, "normal");
+      expect(bandsNorm).toHaveLength(2);
+      expect(bandsNorm[0]!.lower).toEqual([0, 0, 0]);
+      expect(bandsNorm[0]!.upper).toEqual([10, 10, 10]);
+      expect(bandsNorm[1]!.lower).toEqual([10, 10, 10]);
+      expect(bandsNorm[1]!.upper).toEqual([15, 25, 40]);
+
+      // Async x [0, 2] + [0, 1, 2] interpolated onto [0, 1, 2] and normalized to 100%
+      const bandsPct = computeStackedBands(cPct.series, "percent");
+      expect(bandsPct[0]!.x).toEqual([0, 1, 2]);
+      expect(bandsPct[0]!.upper).toEqual([25, 50, 75]);
+      expect(bandsPct[1]!.upper).toEqual([100, 100, 100]);
+
+      const bandsSym = computeStackedBands(cNorm.series, "sym");
+      expect(bandsSym[0]!.lower).toEqual([-7.5, -12.5, -20]);
+      expect(bandsSym[1]!.upper).toEqual([7.5, 12.5, 20]);
+    }
+  });
+
+  it("parses fill_between and fill_betweenx bands on Plot with exact crossing interpolation", () => {
+    const fbFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_fb",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "c_fb",
+          row: 0,
+          col: 0,
+          kind: "plot",
+          series: [{ label: "Mean", x: [0, 2], y: [1, 3], color: "#38bdf8" }],
+          bands: [
+            {
+              axis: "x",
+              label: "Surplus",
+              c: [0, 2],
+              v1: [0, 4],
+              v2: [4, 0],
+              where: [false, true],
+              interpolate: true,
+              color: "#22c55e",
+              alpha: 0.25,
+              linewidth: 0,
+              linestyle: "solid",
+            },
+          ],
+        },
+        {
+          id: "c_fbx",
+          row: 0,
+          col: 1,
+          kind: "plot",
+          series: [],
+          bands: [
+            {
+              axis: "y",
+              label: "Envelope",
+              c: [0, 10, 20],
+              v1: [-3, -5, -2],
+              v2: [2, 4, 3],
+              where: null,
+              interpolate: true,
+              color: "#a855f7",
+              alpha: 0.3,
+              linewidth: 1.8,
+              linestyle: "dashed",
+            },
+          ],
+        },
+      ],
+    });
+
+    const cFb = fbFig.cells[0]!;
+    const cFbx = fbFig.cells[1]!;
+    expect(cFb.kind).toBe("plot");
+    expect(cFbx.kind).toBe("plot");
+
+    if (cFb.kind === "plot" && cFbx.kind === "plot") {
+      expect(cFb.bands).toHaveLength(1);
+      const b0 = cFb.bands[0]!;
+      const polys = buildFillBetweenPolygons(b0.axis, b0.c, b0.v1, b0.v2, b0.where, b0.interpolate);
+      expect(polys).toHaveLength(1);
+      // Crosses exactly at (x=1, y=2)
+      expect(polys[0]![0]!.x).toBeCloseTo(1.0, 6);
+      expect(polys[0]![0]!.y).toBeCloseTo(2.0, 6);
+
+      const bx0 = cFbx.bands[0]!;
+      const polysX = buildFillBetweenPolygons(bx0.axis, bx0.c, bx0.v1, bx0.v2, bx0.where, bx0.interpolate);
+      expect(polysX).toHaveLength(1);
+      expect(Math.min(...polysX[0]!.map((p) => p.x))).toBe(-5);
+      expect(Math.max(...polysX[0]!.map((p) => p.y))).toBe(20);
+
+      applyTickMessage(fbFig, {
+        type: "tick",
+        t: 0.4,
+        updates: [
+          {
+            id: "c_fbx",
+            bands_data: [{ c: [0, 10, 20], v1: [-1, -2, -1], v2: [1, 2, 1] }],
+          },
+        ],
+      });
+      expect(cFbx.bands[0]!.v2).toEqual([1, 2, 1]);
     }
   });
 });

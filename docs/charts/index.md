@@ -6,11 +6,11 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
 
 <div class="fx-gallery">
   <a class="fx-gallery-card fx-cyan" href="plot/">
-    <img class="fx-gallery-thumb" src="../assets/charts/plot.png" alt="Plot — fig.plot()" />
+    <img class="fx-gallery-thumb" src="../assets/charts/plot.png" alt="Plot — Curves, stackplot & fill_between" />
     <div class="fx-gallery-body">
       <span class="fx-gallery-badge">Axis2D</span>
-      <h3 class="fx-gallery-title">Plot — fig.plot()</h3>
-      <p class="fx-gallery-desc">Continuous & dashed multi-series curves, Grafana-style area glow, magnetic hover tooltip, and Braille TUI.</p>
+      <h3 class="fx-gallery-title">Plot — Curves, stackplot & fill_between</h3>
+      <p class="fx-gallery-desc">Multi-series curves, Grafana stacked areas (stackplot), confidence bands (fill_between / fill_betweenx), and Braille TUI.</p>
     </div>
   </a>
   <a class="fx-gallery-card fx-purple" href="scatter/">

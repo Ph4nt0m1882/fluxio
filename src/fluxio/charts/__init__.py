@@ -12,7 +12,7 @@ from .families import (
     format_number_value,
 )
 from .number import Number, NumberSource
-from .plot import Plot
+from .plot import Plot, fill_between, fill_betweenx, plot, stackplot
 from .scatter import Scatter
 from .stem import Stem
 from .step import Step, stairs, step
@@ -33,7 +33,11 @@ __all__ = [
     "Step",
     "Visual",
     "barh",
+    "fill_between",
+    "fill_betweenx",
     "format_number_value",
+    "plot",
+    "stackplot",
     "stairs",
     "step",
 ]

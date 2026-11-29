@@ -16,6 +16,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CHART_METHOD_ALIASES = {
     "barh": "bar",
     "stairs": "step",
+    "stackplot": "plot",
+    "fill_between": "plot",
+    "fill_betweenx": "plot",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",
@@ -65,6 +68,10 @@ def test_generated_pyi_stub_is_valid_python_and_covers_public_api():
         "Bar",
         "Stem",
         "Step",
+        "plot",
+        "stackplot",
+        "fill_between",
+        "fill_betweenx",
         "barh",
         "step",
         "stairs",

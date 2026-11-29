@@ -496,7 +496,7 @@ class Step(Axis2D):
             grid=grid,
             legend=legend,
             label=card_title,
-            color=color if isinstance(color, str) else None,
+            color=None,
             description=description,
             title=title,
             subtitle=subtitle,
