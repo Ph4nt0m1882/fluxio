@@ -13,6 +13,7 @@ from .charts import (
     Scatter,
     Scene,
     Space3D,
+    Stem,
     Visual,
     barh,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "Scatter",
     "Scene",
     "Space3D",
+    "Stem",
     "SubplotSlot",
     "Threshold",
     "ToolbarConfig",

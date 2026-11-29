@@ -58,6 +58,7 @@ nav:
           - Plot: charts/plot.md
           - Scatter: charts/scatter.md
           - Bar & barh: charts/bar.md
+          - Stem: charts/stem.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

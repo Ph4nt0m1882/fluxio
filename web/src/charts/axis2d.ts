@@ -27,12 +27,79 @@ export interface AxisBounds {
 
 export interface SnappedPoint {
   seriesIndex: number;
+  pointIndex: number;
   seriesLabel: string;
   color: string;
   dataX: number;
   dataY: number;
   canvasX: number;
   canvasY: number;
+}
+
+interface StickyHoverState<TId> {
+  targetId: TId | null;
+  pointerX: number;
+  pointerY: number;
+}
+
+const stickyHoverMap = new Map<string, StickyHoverState<unknown>>();
+const STICKY_MOVE_DEADZONE_PX = 1.5;
+
+export function clearStickyHoverTarget(cellId: string): void {
+  stickyHoverMap.delete(cellId);
+}
+
+/**
+ * Keeps a hovered tooltip locked onto its data target across real-time animation frames
+ * as long as the user's cursor stays stationary (`<= 1.5px`), and immediately re-evaluates
+ * (or dismisses in empty space) the instant the user moves the cursor.
+ */
+export function resolveStickyHoverTarget<TId, TTarget>(
+  cellId: string,
+  pointerWorld: { x: number; y: number } | null,
+  hitTestAtCursor: (
+    worldX: number,
+    worldY: number,
+  ) => { id: TId; target: TTarget } | null,
+  findTargetById: (id: TId) => TTarget | null,
+): TTarget | null {
+  if (!pointerWorld) {
+    stickyHoverMap.delete(cellId);
+    return null;
+  }
+
+  const prev = stickyHoverMap.get(cellId) as StickyHoverState<TId> | undefined;
+  const moved =
+    !prev ||
+    Math.hypot(pointerWorld.x - prev.pointerX, pointerWorld.y - prev.pointerY) >
+      STICKY_MOVE_DEADZONE_PX;
+
+  if (moved) {
+    const hit = hitTestAtCursor(pointerWorld.x, pointerWorld.y);
+    stickyHoverMap.set(cellId, {
+      targetId: hit ? hit.id : null,
+      pointerX: pointerWorld.x,
+      pointerY: pointerWorld.y,
+    });
+    return hit ? hit.target : null;
+  }
+
+  if (prev.targetId !== null) {
+    const tracked = findTargetById(prev.targetId);
+    if (tracked !== null) {
+      return tracked;
+    }
+    prev.targetId = null;
+    return null;
+  }
+
+  // Stationary cursor in empty space: catch a moving point if one passes right under the cursor!
+  const catchHit = hitTestAtCursor(pointerWorld.x, pointerWorld.y);
+  if (catchHit) {
+    prev.targetId = catchHit.id;
+    return catchHit.target;
+  }
+  return null;
 }
 
 export const SERIES_PALETTE = [
@@ -856,6 +923,7 @@ export function findNearestPlotPoint(
         bestScore = dist;
         best = {
           seriesIndex: sIdx,
+          pointIndex: i,
           seriesLabel: s.label,
           color: col,
           dataX: dxData,
@@ -868,6 +936,65 @@ export function findNearestPlotPoint(
   });
 
   return best;
+}
+
+export function resolveStickyPlotPoint(
+  cell: PlotCellSpec,
+  area: PlotArea,
+  bounds: AxisBounds,
+  pointerWorld: { x: number; y: number } | null,
+): SnappedPoint | null {
+  return resolveStickyHoverTarget<
+    { s: number; p: number; x: number },
+    SnappedPoint
+  >(
+    cell.id,
+    pointerWorld,
+    (wx, wy) => {
+      const hit = findNearestPlotPoint(cell, area, bounds, wx, wy);
+      return hit
+        ? {
+            id: { s: hit.seriesIndex, p: hit.pointIndex, x: hit.dataX },
+            target: hit,
+          }
+        : null;
+    },
+    (id) => {
+      const sr = cell.series[id.s];
+      if (!sr || sr.x.length === 0 || sr.y.length === 0) return null;
+      const n = Math.min(sr.x.length, sr.y.length);
+      let idx = -1;
+      for (let i = 0; i < n; i++) {
+        if (Math.abs(sr.x[i]! - id.x) < 1e-9) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx < 0) {
+        idx = Math.min(id.p, n - 1);
+      }
+      const dx = sr.x[idx]!;
+      const dy = sr.y[idx]!;
+      if (
+        !Number.isFinite(dx) ||
+        !Number.isFinite(dy) ||
+        dx < bounds.xMin - 1e-9 ||
+        dx > bounds.xMax + 1e-9
+      ) {
+        return null;
+      }
+      return {
+        seriesIndex: id.s,
+        pointIndex: idx,
+        seriesLabel: sr.label,
+        color: pickSeriesColor(sr.color, id.s, cell.color ?? "#38bdf8"),
+        dataX: dx,
+        dataY: dy,
+        canvasX: dataToCanvasX(dx, area, bounds),
+        canvasY: dataToCanvasY(dy, area, bounds),
+      };
+    },
+  );
 }
 
 export function renderHoverTooltip(

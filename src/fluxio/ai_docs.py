@@ -165,6 +165,41 @@ def _build_bar_thumb() -> Any:
     return fig
 
 
+def _build_stem_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(rows=1, cols=2, title="Stem — Impulse Signals & Signed SHAP Lollipops", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    ns = list(range(11))
+    imp = [math.exp(-0.18 * n) * math.cos(0.95 * n) for n in ns]
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").stem(
+        ns,
+        imp,
+        color=("#38bdf8", "#f97316"),
+        marker="circle",
+        s=6.5,
+        card_title="Impulse Response h[n]",
+        xlabel="n",
+        ylim=(-1.0, 1.25, 0.5),
+    )
+    fig[0, 1].style(accent="#22c55e", accent_side="right").stem(
+        {"ctx_len": 0.46, "top_p": 0.28, "dropout": -0.19, "temp": -0.37},
+        orientation="h",
+        color="signed",
+        sort="desc",
+        marker="diamond",
+        s=7.5,
+        show_values=True,
+        precision=2,
+        card_title="SHAP Attribution (h)",
+        xlim=(-0.75, 0.75, 0.25),
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -190,8 +225,17 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         family="Axis2D",
         category="1. Basic 1D / 2D Charts",
         accent_class="fx-orange",
-        summary="Unified vertical & horizontal bars (grouped, stacked, 100% percent) with custom SVG logos at bar tips and thresholds.",
+        summary="Unified vertical & horizontal bars (grouped, stacked, 100%, waterfall), Bar Chart Race, and brand logos.",
         builder=_build_bar_thumb,
+    ),
+    GalleryEntry(
+        slug="stem",
+        title="Stem — fig.stem()",
+        family="Axis2D",
+        category="1. Basic 1D / 2D Charts",
+        accent_class="fx-cyan",
+        summary="Discrete impulse & lollipop charts (vertical/horizontal, signed +/- colors, SHAP attributions, and custom icons).",
+        builder=_build_stem_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -489,6 +533,43 @@ def _build_visual_assets() -> list[Path]:
     )
     written.append(p_bar_term)
 
+    # Stem animated GIF & terminal SVG
+    stem_anim = fx.Stem(
+        lambda t: (
+            list(range(12)),
+            [math.sin(k * 0.65 - 2.0 * math.pi * t / 2.0) * math.exp(-0.06 * k) for k in range(12)],
+        ),
+        color="signed",
+        s=7,
+        ylim=(-1.2, 1.2, 0.5),
+        title="Live Modulated Impulse Train",
+        size=(720, 320),
+        fps=14,
+    )
+    stem_anim.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        accent="#38bdf8",
+        radius=18,
+    )
+    p_stem_gif = charts_assets_dir / "stem_anim.gif"
+    stem_anim.save(p_stem_gif, duration=2.0, fps=14, scale=0.85)
+    written.append(p_stem_gif)
+
+    stem_term = fx.Stem(
+        {"ctx_len": 0.46, "top_p": 0.28, "dropout": -0.19, "temp": -0.37},
+        orientation="h",
+        color="signed",
+        sort="desc",
+        precision=2,
+        card_title="SHAP Feature Attribution",
+    )
+    p_stem_term = charts_assets_dir / "stem_terminal.svg"
+    p_stem_term.write_text(
+        render_ansi_to_svg(stem_term.to_text(ansi=True, width=74), title="python3 — print(st)"),
+        encoding="utf-8",
+    )
+    written.append(p_stem_term)
+
     if gh_assets.exists():
         readme_tui = fx.Figure(
             rows=1,
@@ -530,6 +611,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.plot.Plot": "Plot",
         "fluxio.charts.scatter.Scatter": "Scatter",
         "fluxio.charts.bar.Bar": "Bar",
+        "fluxio.charts.stem.Stem": "Stem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
         "fluxio.theme.BackgroundImage": "BackgroundImage",
@@ -653,6 +735,7 @@ def generate_stub_pyi() -> str:
         fx.Plot,
         fx.Scatter,
         fx.Bar,
+        fx.Stem,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,

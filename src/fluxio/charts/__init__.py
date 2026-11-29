@@ -14,6 +14,7 @@ from .families import (
 from .number import Number, NumberSource
 from .plot import Plot
 from .scatter import Scatter
+from .stem import Stem
 
 __all__ = [
     "Axis2D",
@@ -27,6 +28,7 @@ __all__ = [
     "Scatter",
     "Scene",
     "Space3D",
+    "Stem",
     "Visual",
     "barh",
     "format_number_value",

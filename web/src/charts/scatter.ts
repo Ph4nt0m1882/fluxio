@@ -4,6 +4,7 @@ import type { IconSpec, ScatterCellSpec, ScatterMarkerShape } from "../protocol"
 import type { CellLayerCacheEntry } from "../renderer";
 import { MONOSPACE_STACK, rgbaString, smoothstep, type ResolvedCellStyle } from "../themes";
 import {
+  clearStickyHoverTarget,
   computeAxis2DBounds,
   computeAxis2DLayout,
   dataToCanvasX,
@@ -14,6 +15,7 @@ import {
   renderAxis2DScaffold,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
+  resolveStickyHoverTarget,
   type Axis2DLayout,
   type AxisBounds,
 } from "./axis2d";
@@ -412,6 +414,51 @@ export function findNearestScatterCluster(
   return best;
 }
 
+function resolveStickyScatterCluster(
+  cellId: string,
+  clusters: ResolvedScatterPoint[][],
+  area: { x: number; y: number; width: number; height: number },
+  pointerWorld: { x: number; y: number } | null,
+): ResolvedScatterPoint[] | null {
+  return resolveStickyHoverTarget<
+    { s: number; p: number },
+    ResolvedScatterPoint[]
+  >(
+    cellId,
+    pointerWorld,
+    (wx, wy) => {
+      const hit = findNearestScatterCluster(clusters, area, wx, wy);
+      if (!hit || hit.length === 0) return null;
+      let picked = hit[0]!;
+      if (hit.length > 1) {
+        // Pick the angular sector under the cursor so if a fused cluster splits, we follow that slice!
+        const cx = hit[0]!.canvasX;
+        const cy = hit[0]!.canvasY;
+        const slices = hit.slice(0, 8);
+        const k = slices.length;
+        const theta0 = sectorStartAngle(k);
+        let rel = Math.atan2(wy - cy, wx - cx) - theta0;
+        while (rel < 0) rel += Math.PI * 2;
+        while (rel >= Math.PI * 2) rel -= Math.PI * 2;
+        const sIdx = Math.min(k - 1, Math.floor((rel / (Math.PI * 2)) * k));
+        picked = slices[sIdx] ?? hit[0]!;
+      }
+      return {
+        id: { s: picked.seriesIndex, p: picked.pointIndex },
+        target: hit,
+      };
+    },
+    (id) => {
+      for (const grp of clusters) {
+        if (grp.some((pt) => pt.seriesIndex === id.s && pt.pointIndex === id.p)) {
+          return grp;
+        }
+      }
+      return null;
+    },
+  );
+}
+
 function renderScatterHoverTooltip(
   ctx: CanvasRenderingContext2D,
   area: { x: number; y: number; width: number; height: number },
@@ -665,15 +712,17 @@ export function renderScatterChart(
           1.6,
           icLookup,
         );
-        const hit = findNearestScatterCluster(
+        const hit = resolveStickyScatterCluster(
+          cell.id,
           worldClusters,
           wArea,
-          pointerWorld.x,
-          pointerWorld.y,
+          pointerWorld,
         );
         if (hit) {
           renderScatterHoverTooltip(ctx, wArea, hit, cs, eased);
         }
+      } else {
+        clearStickyHoverTarget(cell.id);
       }
       return;
     }
@@ -769,15 +818,17 @@ export function renderScatterChart(
         rScale,
       );
       if (eased > 0.01 && pointerWorld) {
-        const hit = findNearestScatterCluster(
+        const hit = resolveStickyScatterCluster(
+          cell.id,
           clusters,
           wLayout.area,
-          pointerWorld.x,
-          pointerWorld.y,
+          pointerWorld,
         );
         if (hit) {
           renderScatterHoverTooltip(ctx, wLayout.area, hit, cs, eased);
         }
+      } else {
+        clearStickyHoverTarget(cell.id);
       }
     }
     return;
@@ -813,14 +864,11 @@ export function renderScatterChart(
   renderAxis2DThresholdOverlays(ctx, layout.area, bounds, cell.thresholds, cs, rScale);
 
   if (eased > 0.01 && pointerWorld) {
-    const hit = findNearestScatterCluster(
-      clusters,
-      layout.area,
-      pointerWorld.x,
-      pointerWorld.y,
-    );
+    const hit = resolveStickyScatterCluster(cell.id, clusters, layout.area, pointerWorld);
     if (hit) {
       renderScatterHoverTooltip(ctx, layout.area, hit, cs, eased);
     }
+  } else {
+    clearStickyHoverTarget(cell.id);
   }
 }

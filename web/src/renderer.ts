@@ -6,6 +6,7 @@ import { buildTaperedAccentSvgPath } from "./charts/base";
 import { renderNumberChart } from "./charts/number";
 import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
 import { renderScatterChart } from "./charts/scatter";
+import { renderStemChart } from "./charts/stem";
 
 export { buildTaperedAccentSvgPath };
 
@@ -111,6 +112,20 @@ function renderSingleCell(
       break;
     case "bar":
       renderBarChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "stem":
+      renderStemChart(
         ctx,
         cell,
         rect,

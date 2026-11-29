@@ -28,15 +28,18 @@ import {
 } from "../src/charts/scatter";
 import { renderBlockDigits } from "../src/text_digits";
 import {
+  clearStickyHoverTarget,
   computeAxis2DBounds,
   computeAxisTicks,
   computeNiceTicks,
   findNearestPlotPoint,
+  resolveStickyHoverTarget,
 } from "../src/charts/axis2d";
 import {
   computePlacedCanvasBars,
   stepBarRaceSlots,
 } from "../src/charts/bar";
+import { computeStemBounds } from "../src/charts/stem";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -718,5 +721,134 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(s1.slots.get("Beta")!).toBeGreaterThan(0.1);
       expect(s1.slots.get("Beta")!).toBeLessThan(0.95);
     }
+  });
+
+  it("parses Stem specs (numeric & categorical lollipop, baseline, orientation, and bounds)", () => {
+    const stemFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_stem",
+      rows: 1,
+      cols: 2,
+      size: [920, 420],
+      fps: 60,
+      dynamic: false,
+      theme: { name: "dark" },
+      cells: [
+        {
+          id: "st_num",
+          row: 0,
+          col: 0,
+          row_span: 1,
+          col_span: 1,
+          kind: "stem",
+          orientation: "v",
+          baseline: 0.5,
+          sort: null,
+          categories: null,
+          show_values: false,
+          series: [
+            {
+              label: "Impulse",
+              x: [0, 1, 2],
+              y: [1.5, -0.5, 2.0],
+              sizes: [7, 7, 8],
+              colors: ["#22c55e", "#ef4444", "#22c55e"],
+              markers: ["o", "d", "^"],
+              marker: "o",
+              linestyle: "dashed",
+              linewidth: 2,
+            },
+          ],
+        },
+        {
+          id: "st_cat",
+          row: 0,
+          col: 1,
+          row_span: 1,
+          col_span: 1,
+          kind: "stem",
+          orientation: "h",
+          baseline: 0,
+          sort: "desc",
+          categories: ["lr", "dropout"],
+          show_values: true,
+          series: [
+            {
+              label: "SHAP",
+              x: [0, 1],
+              y: [0.42, -0.28],
+              sizes: [7, 7],
+              colors: ["#22c55e", "#ef4444"],
+              markers: ["circle", "circle"],
+              marker: "circle",
+              linestyle: "solid",
+              linewidth: 2,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cNum = stemFig.cells[0]!;
+    const cCat = stemFig.cells[1]!;
+    expect(cNum.kind).toBe("stem");
+    expect(cCat.kind).toBe("stem");
+    if (cNum.kind === "stem" && cCat.kind === "stem") {
+      expect(cNum.baseline).toBe(0.5);
+      expect(cNum.categories).toBeNull();
+      expect(cNum.series[0]!.markers).toEqual(["circle", "diamond", "triangle"]);
+      expect(cNum.series[0]!.linestyle).toBe("dashed");
+      const bNum = computeStemBounds(cNum);
+      expect(bNum.yMin).toBeLessThan(-0.5);
+      expect(bNum.yMax).toBeGreaterThan(2.0);
+
+      expect(cCat.orientation).toBe("h");
+      expect(cCat.categories).toEqual(["lr", "dropout"]);
+      expect(cCat.sort).toBe("desc");
+    }
+  });
+
+  it("keeps animated tooltips locked onto a moving point until the cursor moves", () => {
+    clearStickyHoverTarget("cell_anim");
+    let framePoints = [
+      { id: "A", x: 100, y: 100, val: 1.2 },
+      { id: "B", x: 240, y: 180, val: -0.5 },
+    ];
+    const hitAt = (wx: number, wy: number) => {
+      for (const p of framePoints) {
+        if (Math.hypot(p.x - wx, p.y - wy) < 30) {
+          return { id: p.id, target: p };
+        }
+      }
+      return null;
+    };
+    const byId = (id: string) => framePoints.find((p) => p.id === id) ?? null;
+
+    // 1. Cursor lands on point A at (105, 102)
+    const t0 = resolveStickyHoverTarget("cell_anim", { x: 105, y: 102 }, hitAt, byId);
+    expect(t0?.id).toBe("A");
+
+    // 2. Point A animates 220px away while point B passes right under the stationary cursor!
+    // Even with a 0.8px optical-mouse micro-jitter, tooltip stays glued to point A!
+    framePoints = [
+      { id: "A", x: 325, y: 260, val: 4.8 },
+      { id: "B", x: 105, y: 102, val: -0.9 },
+    ];
+    const t1 = resolveStickyHoverTarget("cell_anim", { x: 105.6, y: 102.4 }, hitAt, byId);
+    expect(t1?.id).toBe("A");
+    expect(t1?.x).toBe(325);
+    expect(t1?.val).toBe(4.8);
+
+    // 3. User moves cursor (> 1.5px) into empty space at (160, 160) -> tooltip immediately disappears!
+    const t2 = resolveStickyHoverTarget("cell_anim", { x: 160, y: 160 }, hitAt, byId);
+    expect(t2).toBeNull();
+
+    // 4. Point B flies right under the stationary cursor at (160, 160) -> catches B and tracks it!
+    framePoints = [
+      { id: "A", x: 340, y: 270, val: 5.1 },
+      { id: "B", x: 162, y: 158, val: -1.1 },
+    ];
+    const t3 = resolveStickyHoverTarget("cell_anim", { x: 160, y: 160 }, hitAt, byId);
+    expect(t3?.id).toBe("B");
   });
 });

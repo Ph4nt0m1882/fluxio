@@ -62,6 +62,7 @@ def test_generated_pyi_stub_is_valid_python_and_covers_public_api():
         "Threshold",
         "Scatter",
         "Bar",
+        "Stem",
         "barh",
         "show",
         "save",

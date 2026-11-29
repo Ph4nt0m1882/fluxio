@@ -3,17 +3,18 @@ import type { PlotCellSpec } from "../protocol";
 import type { CellLayerCacheEntry } from "../renderer";
 import { rgbaString, smoothstep, type ResolvedCellStyle } from "../themes";
 import {
+  clearStickyHoverTarget,
   computeAxis2DBounds,
   computeAxis2DLayout,
   dataToCanvasX,
   dataToCanvasY,
-  findNearestPlotPoint,
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
   renderAxis2DScaffold,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
   renderHoverTooltip,
+  resolveStickyPlotPoint,
   type Axis2DLayout,
   type AxisBounds,
 } from "./axis2d";
@@ -295,16 +296,17 @@ export function renderPlotChart(
       );
       if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
         const worldArea = cacheEntry.plotMeta.layout.area;
-        const snapped = findNearestPlotPoint(
+        const snapped = resolveStickyPlotPoint(
           cell,
           worldArea,
           bounds,
-          pointerWorld.x,
-          pointerWorld.y,
+          pointerWorld,
         );
         if (snapped) {
           renderHoverTooltip(ctx, worldArea, snapped, cs, eased);
         }
+      } else {
+        clearStickyHoverTarget(cell.id);
       }
       return;
     }
@@ -395,16 +397,17 @@ export function renderPlotChart(
         strokeScale,
       );
       if (eased > 0.01 && pointerWorld) {
-        const snapped = findNearestPlotPoint(
+        const snapped = resolveStickyPlotPoint(
           cell,
           worldLayout.area,
           worldLayout.bounds,
-          pointerWorld.x,
-          pointerWorld.y,
+          pointerWorld,
         );
         if (snapped) {
           renderHoverTooltip(ctx, worldLayout.area, snapped, cs, eased);
         }
+      } else {
+        clearStickyHoverTarget(cell.id);
       }
     }
     return;
@@ -446,15 +449,11 @@ export function renderPlotChart(
   );
 
   if (eased > 0.01 && pointerWorld) {
-    const snapped = findNearestPlotPoint(
-      cell,
-      layout.area,
-      bounds,
-      pointerWorld.x,
-      pointerWorld.y,
-    );
+    const snapped = resolveStickyPlotPoint(cell, layout.area, bounds, pointerWorld);
     if (snapped) {
       renderHoverTooltip(ctx, layout.area, snapped, cs, eased);
     }
+  } else {
+    clearStickyHoverTarget(cell.id);
   }
 }

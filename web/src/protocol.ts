@@ -266,11 +266,74 @@ export interface BarCellSpec {
   series: BarSeriesSpec[];
 }
 
+export interface StemSeriesFrame {
+  categories?: string[] | null;
+  x: number[];
+  y: number[];
+  sizes?: number[];
+  colors?: Array<string | null>;
+  markers?: ScatterMarkerId[];
+}
+
+export interface StemSeriesSpec {
+  label: string;
+  x: number[];
+  y: number[];
+  sizes: number[];
+  colors: Array<string | null>;
+  markers: ScatterMarkerId[];
+  color: string | null;
+  marker: ScatterMarkerId;
+  linestyle: "solid" | "dashed" | "dotted";
+  linewidth: number;
+  alpha: number;
+  frames: StemSeriesFrame[] | null;
+}
+
+export interface StemCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "stem";
+  orientation: BarOrientation;
+  baseline: number;
+  sort: BarSortOrder;
+  categories: string[] | null;
+  show_values: boolean;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  series: StemSeriesSpec[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
   | ScatterCellSpec
-  | BarCellSpec;
+  | BarCellSpec
+  | StemCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -735,6 +798,109 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "stem") {
+      const orientRaw = String(item.orientation ?? "v").trim().toLowerCase();
+      const orientation: BarOrientation =
+        orientRaw === "h" || orientRaw === "horiz" || orientRaw === "horizontal"
+          ? "h"
+          : "v";
+      const sortRaw = item.sort;
+      const sort: BarSortOrder =
+        sortRaw === true || sortRaw === "desc" || sortRaw === "descending"
+          ? "desc"
+          : sortRaw === "asc" || sortRaw === "ascending"
+            ? "asc"
+            : null;
+      const categories = Array.isArray(item.categories)
+        ? item.categories.map((c) => String(c))
+        : null;
+      const rawSeries = Array.isArray(item.series) ? item.series : [];
+      const parseStemFrame = (fr: unknown): StemSeriesFrame => {
+        const fObj = fr as Record<string, unknown>;
+        return {
+          categories: Array.isArray(fObj.categories)
+            ? fObj.categories.map((c) => String(c))
+            : null,
+          x: Array.isArray(fObj.x) ? fObj.x.map((n) => Number(n)) : [],
+          y: Array.isArray(fObj.y) ? fObj.y.map((n) => Number(n)) : [],
+          sizes: Array.isArray(fObj.sizes)
+            ? fObj.sizes.map((n) => Number(n))
+            : undefined,
+          colors: Array.isArray(fObj.colors)
+            ? fObj.colors.map((c) => (typeof c === "string" ? c : null))
+            : undefined,
+          markers: Array.isArray(fObj.markers)
+            ? fObj.markers.map((m) => normalizeScatterMarker(m))
+            : undefined,
+        };
+      };
+      const series: StemSeriesSpec[] = rawSeries.map((sRaw) => {
+        const s = sRaw as Record<string, unknown>;
+        const xs = Array.isArray(s.x) ? s.x.map((n) => Number(n)) : [];
+        const ys = Array.isArray(s.y) ? s.y.map((n) => Number(n)) : [];
+        const defMk = normalizeScatterMarker(s.marker);
+        const ls = String(s.linestyle ?? "solid");
+        return {
+          label: String(s.label ?? ""),
+          x: xs,
+          y: ys,
+          sizes: Array.isArray(s.sizes)
+            ? s.sizes.map((n) => Number(n))
+            : ys.map(() => 7),
+          colors: Array.isArray(s.colors)
+            ? s.colors.map((c) => (typeof c === "string" ? c : null))
+            : ys.map(() => null),
+          markers: Array.isArray(s.markers)
+            ? s.markers.map((m) => normalizeScatterMarker(m))
+            : ys.map(() => defMk),
+          color: typeof s.color === "string" ? s.color : null,
+          marker: defMk,
+          linestyle: ls === "dashed" || ls === "dotted" ? ls : "solid",
+          linewidth: Math.max(0.5, Number(s.linewidth ?? 2)),
+          alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.92))),
+          frames: Array.isArray(s.frames) ? s.frames.map(parseStemFrame) : null,
+        };
+      });
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "stem",
+        orientation,
+        baseline: Number(item.baseline ?? 0),
+        sort,
+        categories,
+        show_values: Boolean(item.show_values ?? false),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
+        series,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -767,7 +933,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
 
   const icons = parseIconsRecord(obj.icons);
   for (const c of cells) {
-    if ((c.kind === "scatter" || c.kind === "bar") && c.icons) {
+    if ((c.kind === "scatter" || c.kind === "bar" || c.kind === "stem") && c.icons) {
       Object.assign(icons, c.icons);
     }
   }
@@ -830,6 +996,22 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           if (sd.totals) target.totals = sd.totals;
           if (sd.colors) target.colors = sd.colors;
           if (sd.icons) target.icons = sd.icons;
+        }
+      });
+    } else if (cell.kind === "stem" && Array.isArray(upd.series_data)) {
+      if (Array.isArray(upd.categories)) {
+        cell.categories = upd.categories;
+      }
+      upd.series_data.forEach((sd, i) => {
+        const target = cell.series[i];
+        if (target && sd.x && sd.y) {
+          target.x = sd.x;
+          target.y = sd.y;
+          if (sd.sizes) target.sizes = sd.sizes;
+          if (sd.colors) target.colors = sd.colors;
+          if (sd.markers) {
+            target.markers = sd.markers.map((m) => normalizeScatterMarker(m));
+          }
         }
       });
     }

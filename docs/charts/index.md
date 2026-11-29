@@ -26,7 +26,15 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
     <div class="fx-gallery-body">
       <span class="fx-gallery-badge">Axis2D</span>
       <h3 class="fx-gallery-title">Bar & barh — fig.bar()</h3>
-      <p class="fx-gallery-desc">Unified vertical & horizontal bars (grouped, stacked, 100% percent) with custom SVG logos at bar tips and thresholds.</p>
+      <p class="fx-gallery-desc">Unified vertical & horizontal bars (grouped, stacked, 100%, waterfall), Bar Chart Race, and brand logos.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-cyan" href="stem/">
+    <img class="fx-gallery-thumb" src="../assets/charts/stem.png" alt="Stem — fig.stem()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Stem — fig.stem()</h3>
+      <p class="fx-gallery-desc">Discrete impulse & lollipop charts (vertical/horizontal, signed +/- colors, SHAP attributions, and custom icons).</p>
     </div>
   </a>
 </div>

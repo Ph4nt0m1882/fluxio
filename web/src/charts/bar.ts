@@ -15,6 +15,7 @@ import {
   type ResolvedCellStyle,
 } from "../themes";
 import {
+  clearStickyHoverTarget,
   computeAxisTicks,
   dataToCanvasX,
   dataToCanvasY,
@@ -24,6 +25,7 @@ import {
   renderAxis2DHeaderAndLegend,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
+  resolveStickyHoverTarget,
   truncateCanvasText,
   type Axis2DLayout,
   type AxisBounds,
@@ -1057,62 +1059,89 @@ function renderBarHoverTooltip(
   cell: BarCellSpec,
   placed: PlacedCanvasBar[],
   layout: Axis2DLayout,
-  worldX: number,
-  worldY: number,
+  pointerWorld: { x: number; y: number } | null,
   cs: ResolvedCellStyle,
   alpha: number,
 ): void {
   const { area, bounds } = layout;
-  if (
-    alpha <= 0.01 ||
-    placed.length === 0 ||
-    worldX < area.x ||
-    worldX > area.x + area.width ||
-    worldY < area.y ||
-    worldY > area.y + area.height
-  ) {
+  if (alpha <= 0.01 || placed.length === 0 || !pointerWorld) {
+    clearStickyHoverTarget(cell.id);
     return;
   }
 
-  const nCats = cell.categories.length;
-  if (nCats === 0) return;
-  let hoveredCat = 0;
-  let bestDist = Infinity;
-  for (let c = 0; c < nCats; c++) {
-    const pos =
-      cell.orientation === "v"
-        ? dataToCanvasX(c, area, bounds)
-        : dataToCanvasY(nCats - 1 - c, area, bounds);
-    const d = Math.abs(pos - (cell.orientation === "v" ? worldX : worldY));
-    if (d < bestDist) {
-      bestDist = d;
-      hoveredCat = c;
-    }
-  }
+  const nCats = Math.max(1, cell.categories.length);
+  const slotPxSpan =
+    (cell.orientation === "v" ? area.width : area.height) / nCats;
 
-  const catBars = placed.filter((b) => b.catIndex === hoveredCat);
-  if (catBars.length === 0) return;
+  const catBars = resolveStickyHoverTarget<string, PlacedCanvasBar[]>(
+    cell.id,
+    pointerWorld,
+    (wx, wy) => {
+      if (
+        wx < area.x ||
+        wx > area.x + area.width ||
+        wy < area.y ||
+        wy > area.y + area.height
+      ) {
+        return null;
+      }
+      let bestCat: string | null = null;
+      let bestDist = Math.max(28, slotPxSpan * 0.65);
+      for (const b of placed) {
+        const midSlot = 0.5 * (b.catC0 + b.catC1);
+        const pos =
+          cell.orientation === "v"
+            ? dataToCanvasX(midSlot, area, bounds)
+            : dataToCanvasY(midSlot, area, bounds);
+        const d = Math.abs(pos - (cell.orientation === "v" ? wx : wy));
+        if (d < bestDist) {
+          bestDist = d;
+          bestCat = b.category;
+        }
+      }
+      if (!bestCat) return null;
+      return {
+        id: bestCat,
+        target: placed.filter((b) => b.category === bestCat),
+      };
+    },
+    (catName) => {
+      const m = placed.filter((b) => b.category === catName);
+      return m.length > 0 ? m : null;
+    },
+  );
+  if (!catBars || catBars.length === 0) return;
 
   const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Subtle highlight band over hovered category slot
+  const minC = Math.min(...catBars.map((b) => b.catC0)) - 0.08;
+  const maxC = Math.max(...catBars.map((b) => b.catC1)) + 0.08;
+  const tipBar = catBars[catBars.length - 1]!;
+  let anchorX: number;
+  let anchorY: number;
+
+  // Subtle highlight band following the tracked category slot (even during Bar Chart Race!)
   if (cell.orientation === "v") {
-    const sx0 = dataToCanvasX(hoveredCat - 0.46, area, bounds);
-    const sx1 = dataToCanvasX(hoveredCat + 0.46, area, bounds);
+    const sx0 = dataToCanvasX(minC, area, bounds);
+    const sx1 = dataToCanvasX(maxC, area, bounds);
     ctx.fillStyle = "rgba(248, 250, 252, 0.05)";
     ctx.fillRect(Math.min(sx0, sx1), area.y, Math.abs(sx1 - sx0), area.height);
+    anchorX = 0.5 * (sx0 + sx1);
+    anchorY = dataToCanvasY(tipBar.valV1, area, bounds);
   } else {
-    const sy0 = dataToCanvasY(nCats - 1 - hoveredCat - 0.46, area, bounds);
-    const sy1 = dataToCanvasY(nCats - 1 - hoveredCat + 0.46, area, bounds);
+    const sy0 = dataToCanvasY(minC, area, bounds);
+    const sy1 = dataToCanvasY(maxC, area, bounds);
     ctx.fillStyle = "rgba(248, 250, 252, 0.05)";
     ctx.fillRect(area.x, Math.min(sy0, sy1), area.width, Math.abs(sy1 - sy0));
+    anchorX = dataToCanvasX(tipBar.valV1, area, bounds);
+    anchorY = 0.5 * (sy0 + sy1);
   }
 
-  const header = cell.categories[hoveredCat] ?? "";
+  const header = tipBar.category;
   const lines = catBars.map((b) => {
-    const disp = `${formatNumberValue(b.displayValue, cell.precision)}${cell.unit}`;
+    const disp = formatCanvasBarTipValue(b, cell.precision, cell.unit);
     const rawSuffix =
       cell.mode === "percent"
         ? ` (${formatNumberValue(b.rawValue, cell.precision)})`
@@ -1131,9 +1160,10 @@ function renderBarHoverTooltip(
   const rowH = 18;
   const boxW = maxW + 24;
   const boxH = (lines.length + 1) * rowH + 10;
-  let bx = worldX + 14;
-  let by = worldY - boxH * 0.5;
-  if (bx + boxW > area.x + area.width) bx = worldX - boxW - 14;
+  let bx = anchorX + 14;
+  let by = anchorY - boxH * 0.5;
+  if (bx + boxW > area.x + area.width) bx = anchorX - boxW - 14;
+  if (bx < area.x + 4) bx = area.x + 4;
   if (by < area.y + 4) by = area.y + 4;
   if (by + boxH > area.y + area.height - 4) by = area.y + area.height - boxH - 4;
 
@@ -1278,11 +1308,12 @@ export function renderBarChart(
           cell,
           placedWorld,
           wLayout,
-          pointerWorld.x,
-          pointerWorld.y,
+          pointerWorld,
           cs,
           eased,
         );
+      } else {
+        clearStickyHoverTarget(cell.id);
       }
       return;
     }
@@ -1380,11 +1411,12 @@ export function renderBarChart(
           cell,
           placedDyn,
           wLayout,
-          pointerWorld.x,
-          pointerWorld.y,
+          pointerWorld,
           cs,
           eased,
         );
+      } else {
+        clearStickyHoverTarget(cell.id);
       }
     }
     return;
@@ -1415,15 +1447,8 @@ export function renderBarChart(
   );
 
   if (eased > 0.01 && pointerWorld) {
-    renderBarHoverTooltip(
-      ctx,
-      cell,
-      placed,
-      layout,
-      pointerWorld.x,
-      pointerWorld.y,
-      cs,
-      eased,
-    );
+    renderBarHoverTooltip(ctx, cell, placed, layout, pointerWorld, cs, eased);
+  } else {
+    clearStickyHoverTarget(cell.id);
   }
 }

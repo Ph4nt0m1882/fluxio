@@ -593,6 +593,20 @@ export class FluxioViewer {
             if (fr.icons) s.icons = fr.icons;
           }
         }
+      } else if (cell.kind === "stem") {
+        for (const s of cell.series) {
+          if (s.frames && s.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
+            const fr = s.frames[idx]!;
+            if (fr.categories) cell.categories = fr.categories;
+            s.x = fr.x;
+            s.y = fr.y;
+            if (fr.sizes) s.sizes = fr.sizes;
+            if (fr.colors) s.colors = fr.colors;
+            if (fr.markers) s.markers = fr.markers;
+          }
+        }
       }
     }
   }
