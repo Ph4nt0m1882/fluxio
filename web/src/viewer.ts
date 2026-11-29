@@ -607,6 +607,16 @@ export class FluxioViewer {
             if (fr.markers) s.markers = fr.markers;
           }
         }
+      } else if (cell.kind === "step") {
+        for (const s of cell.series) {
+          if (s.frames && s.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
+            const fr = s.frames[idx]!;
+            s.x = fr.x;
+            s.y = fr.y;
+          }
+        }
       }
     }
   }

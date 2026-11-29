@@ -7,6 +7,7 @@ import { renderNumberChart } from "./charts/number";
 import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
 import { renderScatterChart } from "./charts/scatter";
 import { renderStemChart } from "./charts/stem";
+import { renderStepChart } from "./charts/step";
 
 export { buildTaperedAccentSvgPath };
 
@@ -126,6 +127,20 @@ function renderSingleCell(
       break;
     case "stem":
       renderStemChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "step":
+      renderStepChart(
         ctx,
         cell,
         rect,

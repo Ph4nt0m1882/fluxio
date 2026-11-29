@@ -14,8 +14,11 @@ from .charts import (
     Scene,
     Space3D,
     Stem,
+    Step,
     Visual,
     barh,
+    stairs,
+    step,
 )
 from .figure import Figure, FigureStyle, SubplotSlot
 from .icon import Icon
@@ -56,6 +59,7 @@ __all__ = [
     "Scene",
     "Space3D",
     "Stem",
+    "Step",
     "SubplotSlot",
     "Threshold",
     "ToolbarConfig",
@@ -68,6 +72,8 @@ __all__ = [
     "resolve_theme",
     "save",
     "show",
+    "stairs",
+    "step",
 ]
 
 

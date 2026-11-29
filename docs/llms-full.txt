@@ -272,6 +272,31 @@ class Stem(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Step(Axis2D):
+    """Unified 2D staircase & interval histogram step chart (`Visual` -> `Axis2D` -> `Step`)."""
+    def __init__(self, x_or_source: Any = None, y: Any = None, *, mode: str = 'step', where: str = 'post', orientation: str = 'v', linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, fill: bool = False, fill_alpha: float = 0.18, baseline: float | None = None, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def step(self, x_or_source: Any, y: Any = None, *, where: str = 'post', label: str = '', color: str | None = None, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, fill: bool = False, fill_alpha: float = 0.18, baseline: float | None = None, alpha: float = 0.95, max_points: int = 120) -> Step:
+        """Append a discrete step series (`where='post' | 'pre' | 'mid'`) to this `Step` visual."""
+        ...
+    def stairs(self, values: Any, edges: Any = None, *, baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, label: str = '', color: str | None = None, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, max_points: int = 120) -> Step:
+        """Append a binned interval stairs series (`N` `values` over `N + 1` `edges`) to this `Step` visual."""
+        ...
+    def set_data(self, x_or_y: Sequence[float], y: Sequence[float] | None = None, *, series: int = 0) -> Step:
+        """Replace `(x, y)` (or `(edges, values)` for `stairs`) of an existing series in-place."""
+        ...
+    def add_points(self, x_or_y: float | Sequence[float], y: float | Sequence[float] | None = None, *, series: int = 0) -> Step:
+        """Append one or more step points to an existing `mode='step'` series."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -305,6 +330,8 @@ class SubplotSlot:
         """Convenience alias calling `self.bar(..., orientation='h')`."""
         ...
     def stem(self, x_or_y: Any = None, y: Any = None, *, orientation: str = 'v', baseline: float = 0.0, linestyle: str = 'solid', linewidth: float = 2.0, s: Any = 7.0, sizes: Any = None, color: Any = None, neg_color: str | None = None, cmap: str = 'viridis', marker: Any = 'circle', sort: str | bool | None = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Stem: ...
+    def step(self, x_or_source: Any = None, y: Any = None, *, where: str = 'post', orientation: str = 'v', linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, fill: bool = False, fill_alpha: float = 0.18, baseline: float | None = None, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Step: ...
+    def stairs(self, values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Step: ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -338,6 +365,12 @@ class Figure:
     def stem(self, x_or_y: Any = None, y: Any = None, *, orientation: str = 'v', baseline: float = 0.0, linestyle: str = 'solid', linewidth: float = 2.0, s: Any = 7.0, sizes: Any = None, color: Any = None, neg_color: str | None = None, cmap: str = 'viridis', marker: Any = 'circle', sort: str | bool | None = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Stem:
         """Add or superpose a discrete `Stem` / lollipop series on the target grid cell."""
         ...
+    def step(self, x_or_source: Any = None, y: Any = None, *, where: str = 'post', orientation: str = 'v', linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, fill: bool = False, fill_alpha: float = 0.18, baseline: float | None = None, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Step:
+        """Add or superpose a staircase `Step` series on the target grid cell."""
+        ...
+    def stairs(self, values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Step:
+        """Add or superpose a binned interval `stairs` series on the target grid cell."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -348,6 +381,12 @@ class Figure:
 
 def barh(cats_or_vals: Any = None, values: Any = None, **kwargs: Any) -> Bar:
     """Top-level convenience constructor equivalent to `fx.Bar(..., orientation='h')`."""
+    ...
+def step(x_or_source: Any = None, y: Any = None, *, where: str = 'post', orientation: str = 'v', linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, fill: bool = False, fill_alpha: float = 0.18, baseline: float | None = None, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Step:
+    """Create a standalone 2D staircase `Step` visual (`where='post' | 'pre' | 'mid'`)."""
+    ...
+def stairs(values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Step:
+    """Create a binned interval `Step` visual (`N` `values` over `N + 1` `edges`, `mode='stairs'`)."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
@@ -1538,6 +1577,151 @@ fig.stem(x_or_y=None, y=None, *, orientation="v", baseline=0.0, color=None, mark
         title="Live Modulated Impulse Train",
     )
     st.save("stem_anim.gif", duration=2.0, fps=14)
+    print(st)
+    ```
+
+---
+
+<!-- source: docs/charts/step.md -->
+
+# `Step` & `stairs` — Staircase Curves & Binned Interval Steps (`fx.Step` / `fx.step` / `fx.stairs`)
+
+**OOP Hierarchy**: `Visual` → `Axis2D` → **`Step`**
+
+Unified 2D staircase and interval step renderer covering both:
+
+- **`fx.step(x, y, where="post" | "pre" | "mid")`** (`fig.step(...)`) — connects $N$ discrete knots $(x_i, y_i)$ with horizontal plateaus and vertical risers (ideal for **ML learning-rate schedules** like `MultiStepLR`, digital clock/PWM logic traces, GPU worker counts, and empirical CDFs), including **piecewise-constant open/closed jump rings** (`riser_style="none", marker="circle"` → `●───○`).
+- **`fx.stairs(values, edges=None, baseline=0.0, fill=False)`** (`fig.stairs(...)`) — renders $N$ constant bin values across $N + 1$ interval boundaries `edges` (ideal for **uncluttered histogram contours**, latency quantile buckets, tariff brackets, and horizontal marginal distributions via `orientation="h"`).
+
+## Signatures
+
+```python
+# 1. Discrete knot staircase (N points)
+fx.Step(
+    x_or_source: Any = None,
+    y: Any = None,
+    *,
+    mode: str = "step",                        # "step" | "stairs"
+    where: str = "post",                       # "post" (default) | "pre" | "mid"
+    orientation: str = "v",                    # "v" | "h"
+    linestyle: str = "solid",                  # "solid" | "dashed" | "dotted"
+    riser_style: str | bool | None = None,     # None (match linestyle) | "solid" | "dashed" | "dotted" | "none" (or False)
+    linewidth: float = 2.4,
+    marker: str | fx.Icon | None = None,       # None | "circle" | "dot" | "square" | "diamond" | "triangle" | "plus" | "cross" | fx.Icon
+    s: float = 7.0,                            # Marker radius in pixels
+    fill: bool = False,                        # Shade polygon toward baseline (or 0.0)
+    fill_alpha: float = 0.18,
+    baseline: float | None = None,             # Reference baseline (defaults to None on step, 0.0 on stairs)
+    alpha: float = 0.95,
+    color: str | Sequence[str] | None = None,
+    label: str = "",
+    max_points: int = 120,
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 460),
+)
+
+# Convenience constructors (both return a unified Step visual):
+fx.step(x_or_source=None, y=None, *, where="post", riser_style=None, fill=False, ...) -> Step
+fx.stairs(values=None, edges=None, *, baseline=0.0, fill=False, orientation="v", ...) -> Step
+
+# 2. Directly on a Figure or SubplotSlot (superposes series when called multiple times!)
+fig.step(x_or_source=None, y=None, *, where="post", riser_style=None, fill=False, row=None, col=None) -> Step
+fig.stairs(values=None, edges=None, *, baseline=0.0, fill=False, orientation="v", row=None, col=None) -> Step
+```
+
+## Parameters & Post-Creation Mutation
+
+| Parameter / Method | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `x_or_source`, `y` | `Sequence \| Mapping \| Callable \| Iterator` | `None` | Pass `(x, y)` knots, a single `y` sequence, a `{label: y}` multi-series dict, `fn(t)`, or a generator (`yield`). |
+| `values`, `edges` (`stairs`) | `Sequence \| Callable`, `Sequence \| None` | `None`, `None` | $N$ interval heights over $N + 1$ `edges` (if `edges` is `None`, defaults to `[0, 1, ..., N]`). |
+| `where` | `"post" \| "pre" \| "mid"` | `"post"` | `"post"` holds $y_i$ on $[x_i, x_{i+1}[$ then jumps at $x_{i+1}$; `"pre"` jumps immediately at $x_i$; `"mid"` jumps at $\frac{x_i + x_{i+1}}{2}$. |
+| `riser_style` | `None \| "solid" \| "dashed" \| "dotted" \| "none"` | `None` | Style vertical jumps independently of plateaus. Use `"none"` (with `marker="circle"`) to render mathematical closed/open jump rings (`●───○`). |
+| `fill`, `fill_alpha`, `baseline` | `bool`, `float`, `float \| None` | `False`, `0.18`, `None`/`0.0` | Shade area between plateaus and `baseline`. On `stairs`, `baseline=0.0` closes outer vertical ends; `baseline=None` leaves outer ends open. |
+| `orientation` | `"v" \| "h"` | `"v"` | `"v"` for horizontal plateaus along X; `"h"` for vertical intervals extending horizontally along X (marginal histograms). |
+| `st.add_points(...)` / `st.set_data(...)` | methods | — | Append rolling step transitions or replace `(x, y)` / `(edges, values)` in-place. |
+| `st.threshold(...)` | `Axis2D` method | — | Attach `fx.Threshold` reference lines, bands, or zones. |
+
+## Examples
+
+=== "1. Minimal Learning-Rate Schedule (`fx.step`)"
+
+    ```python
+    import fluxio as fx
+
+    fx.step([0, 10, 25, 40, 50], [1e-3, 3e-4, 1e-4, 3e-5, 1e-5], where="post", fill=True, ylabel="LR").show()
+    ```
+
+=== "2. Step Schedules & Binned `stairs` Histogram (`fig.step` + `fig.stairs`)"
+
+    ```python
+    import fluxio as fx
+
+    fig = fx.Figure(rows=1, cols=2, title="Step & stairs — Schedules & Binned Distributions", size=(920, 420))
+    fig[0, 0].step(
+        [0, 10, 20, 30, 40],
+        [1.0, 0.5, 0.25, 0.1, 0.05],
+        where="post",
+        fill=True,
+        riser_style="dashed",
+        marker="circle",
+        label="MultiStepLR",
+        card_title="Step Schedule (where='post')",
+        xlabel="Epoch",
+    )
+    fig[0, 1].stairs(
+        [14, 38, 52, 29, 11],
+        [0, 10, 25, 50, 80, 120],
+        fill=True,
+        color="#f97316",
+        label="p99 Latency",
+        card_title="Unequal-Width Stairs (edges)",
+        xlabel="Latency (ms)",
+    )
+    fig.show()
+    ```
+
+    === "3. Piecewise-Constant Discontinuities (`riser_style='none'` → `●───○`)"
+
+    ```python
+    import fluxio as fx
+
+    fx.step(
+        [0, 1, 2, 3, 4],
+        [0.2, 0.8, 0.5, 1.0, 0.4],
+        where="post",
+        riser_style="none",
+        marker="circle",
+        s=9,
+        title="Piecewise-Constant Right-Continuous Function (●───○)",
+    ).show()
+    ```
+
+=== "4. Live Animated `.gif` & Terminal (`print`)"
+
+    ```python
+    import math
+    import fluxio as fx
+
+    st = fx.stairs(
+        lambda t: [22 + 16 * math.sin(2 * math.pi * t / 2.0 + k * 0.8) for k in range(6)],
+        edges=[0, 10, 25, 45, 70, 100, 140],
+        fill=True,
+        ylim=(0, 45),
+        title="Live Streaming Latency Histogram (stairs)",
+    )
+    st.save("step_anim.gif", duration=2.0, fps=14)
     print(st)
     ```
 

@@ -37,6 +37,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Discrete impulse & lollipop charts (vertical/horizontal, signed +/- colors, SHAP attributions, and custom icons).</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="step/">
+    <img class="fx-gallery-thumb" src="../assets/charts/step.png" alt="Step & stairs — fig.step()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Step & stairs — fig.step()</h3>
+      <p class="fx-gallery-desc">Unified staircase curves (where='post'|'pre'|'mid', ●─○ jump rings) and N+1 interval stairs histograms.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

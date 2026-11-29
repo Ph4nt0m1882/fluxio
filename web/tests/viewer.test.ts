@@ -40,6 +40,7 @@ import {
   stepBarRaceSlots,
 } from "../src/charts/bar";
 import { computeStemBounds } from "../src/charts/stem";
+import { buildStepGeometry, computeStepBounds } from "../src/charts/step";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -850,5 +851,104 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     ];
     const t3 = resolveStickyHoverTarget("cell_anim", { x: 160, y: 160 }, hitAt, byId);
     expect(t3?.id).toBe("B");
+  });
+
+  it("parses unified Step and stairs specs and computes exact plateaus, risers and bounds", () => {
+    const stepFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_step",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "c_step",
+          row: 0,
+          col: 0,
+          kind: "step",
+          orientation: "v",
+          series: [
+            {
+              mode: "step",
+              where: "post",
+              label: "StepLR",
+              x: [0, 10, 20],
+              y: [0.1, 0.03, 0.01],
+              riser_style: "dashed",
+              fill: true,
+              baseline: 0,
+            },
+          ],
+        },
+        {
+          id: "c_stairs",
+          row: 0,
+          col: 1,
+          kind: "step",
+          orientation: "h",
+          series: [
+            {
+              mode: "stairs",
+              where: "post",
+              label: "Bins",
+              x: [0, 25, 60, 100],
+              y: [12, 38, 19],
+              fill: true,
+              baseline: 0,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cStep = stepFig.cells[0]!;
+    const cStairs = stepFig.cells[1]!;
+    expect(cStep.kind).toBe("step");
+    expect(cStairs.kind).toBe("step");
+
+    if (cStep.kind === "step" && cStairs.kind === "step") {
+      expect(cStep.series[0]!.where).toBe("post");
+      expect(cStep.series[0]!.riser_style).toBe("dashed");
+      const geomStep = buildStepGeometry(
+        cStep.series[0]!.mode,
+        cStep.series[0]!.where,
+        cStep.series[0]!.x,
+        cStep.series[0]!.y,
+        null,
+      );
+      expect(geomStep.plateaus).toHaveLength(2);
+      expect(geomStep.plateaus[0]).toMatchObject({ c0: 0, c1: 10, val: 0.1 });
+      expect(geomStep.risers).toEqual([
+        { c: 10, v0: 0.1, v1: 0.03 },
+        { c: 20, v0: 0.03, v1: 0.01 },
+      ]);
+
+      const geomStairs = buildStepGeometry(
+        cStairs.series[0]!.mode,
+        cStairs.series[0]!.where,
+        cStairs.series[0]!.x,
+        cStairs.series[0]!.y,
+        0,
+      );
+      expect(geomStairs.plateaus).toHaveLength(3);
+      expect(geomStairs.risers).toHaveLength(4); // outer drops at 0 and 100 + 2 inner jumps
+
+      const bHoriz = computeStepBounds(cStairs);
+      expect(bHoriz.xMin).toBeLessThanOrEqual(0);
+      expect(bHoriz.xMax).toBeGreaterThan(38);
+      expect(bHoriz.yMin).toBeLessThanOrEqual(0);
+      expect(bHoriz.yMax).toBeGreaterThanOrEqual(100);
+
+      applyTickMessage(stepFig, {
+        type: "tick",
+        t: 0.5,
+        updates: [
+          {
+            id: "c_stairs",
+            series_data: [{ x: [0, 25, 60, 100], y: [20, 45, 9] }],
+          },
+        ],
+      });
+      expect(cStairs.series[0]!.y).toEqual([20, 45, 9]);
+    }
   });
 });

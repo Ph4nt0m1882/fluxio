@@ -15,6 +15,7 @@ from .number import Number, NumberSource
 from .plot import Plot
 from .scatter import Scatter
 from .stem import Stem
+from .step import Step, stairs, step
 
 __all__ = [
     "Axis2D",
@@ -29,7 +30,10 @@ __all__ = [
     "Scene",
     "Space3D",
     "Stem",
+    "Step",
     "Visual",
     "barh",
     "format_number_value",
+    "stairs",
+    "step",
 ]

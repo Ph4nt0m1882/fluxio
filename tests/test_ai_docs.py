@@ -15,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Documented convenience aliases mapping to their canonical unified chart slug
 CHART_METHOD_ALIASES = {
     "barh": "bar",
+    "stairs": "step",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",
@@ -63,7 +64,10 @@ def test_generated_pyi_stub_is_valid_python_and_covers_public_api():
         "Scatter",
         "Bar",
         "Stem",
+        "Step",
         "barh",
+        "step",
+        "stairs",
         "show",
         "save",
         "print",

@@ -200,6 +200,51 @@ def _build_stem_thumb() -> Any:
     return fig
 
 
+def _build_step_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(rows=1, cols=2, title="Step & stairs — Schedules & Binned Steps", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").step(
+        [0, 10, 20, 30, 40],
+        [0.98, 0.54, 0.28, 0.14, 0.06],
+        where="post",
+        fill=True,
+        riser_style="dashed",
+        marker="circle",
+        s=6.5,
+        label="StepLR",
+        card_title="Step Schedule (post)",
+        xlabel="Epoch",
+        xlim=(-2, 42, 10),
+        ylim=(0, 1.18, 0.25),
+    ).step(
+        [2, 14, 26, 38],
+        [0.84, 0.62, 0.42, 0.22],
+        where="post",
+        riser_style="none",
+        marker="circle",
+        s=7.0,
+        color="#a855f7",
+        label="Piecewise Jumps",
+    )
+    fig[0, 1].style(accent="#f97316", accent_side="right").stairs(
+        [14.0, 38.0, 52.0, 29.0, 11.0],
+        [0.0, 15.0, 35.0, 65.0, 95.0, 130.0],
+        fill=True,
+        fill_alpha=0.25,
+        color="#f97316",
+        label="p99 Bins",
+        card_title="Interval Stairs (edges)",
+        xlabel="Latency (ms)",
+        ylim=(0, 62, 15),
+    ).threshold(y=45.0, label="SLO", color="#ef4444")
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -236,6 +281,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Discrete impulse & lollipop charts (vertical/horizontal, signed +/- colors, SHAP attributions, and custom icons).",
         builder=_build_stem_thumb,
+    ),
+    GalleryEntry(
+        slug="step",
+        title="Step & stairs — fig.step()",
+        family="Axis2D",
+        category="1. Basic 1D / 2D Charts",
+        accent_class="fx-purple",
+        summary="Unified staircase curves (where='post'|'pre'|'mid', ●─○ jump rings) and N+1 interval stairs histograms.",
+        builder=_build_step_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -570,6 +624,51 @@ def _build_visual_assets() -> list[Path]:
     )
     written.append(p_stem_term)
 
+    # Step & stairs animated GIF & terminal SVG
+    step_anim = fx.stairs(
+        lambda t: [22.0 + 16.0 * math.sin(2.0 * math.pi * t / 2.0 + k * 0.85) for k in range(6)],
+        edges=[0.0, 10.0, 25.0, 45.0, 70.0, 100.0, 140.0],
+        fill=True,
+        fill_alpha=0.26,
+        color="#38bdf8",
+        label="Active Requests",
+        xlabel="Latency (ms)",
+        ylim=(0, 44, 10),
+        title="Live Streaming Latency Histogram (stairs)",
+        size=(720, 320),
+        fps=14,
+    ).stairs(
+        lambda t: [14.0 + 10.0 * math.cos(2.0 * math.pi * t / 2.0 + k * 0.7) for k in range(6)],
+        edges=[0.0, 10.0, 25.0, 45.0, 70.0, 100.0, 140.0],
+        fill=False,
+        linestyle="dashed",
+        color="#f97316",
+        label="Baseline Canary",
+    )
+    step_anim.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        accent="#38bdf8",
+        radius=18,
+    )
+    p_step_gif = charts_assets_dir / "step_anim.gif"
+    step_anim.save(p_step_gif, duration=2.0, fps=14, scale=0.85)
+    written.append(p_step_gif)
+
+    step_term = fx.step(
+        [0, 10, 20, 30, 40, 50],
+        [1.0, 0.5, 0.25, 0.12, 0.06, 0.03],
+        where="post",
+        label="StepLR",
+        xlabel="Epoch",
+        card_title="Learning-Rate Step Schedule",
+    )
+    p_step_term = charts_assets_dir / "step_terminal.svg"
+    p_step_term.write_text(
+        render_ansi_to_svg(step_term.to_text(ansi=True, width=74), title="python3 — print(step)"),
+        encoding="utf-8",
+    )
+    written.append(p_step_term)
+
     if gh_assets.exists():
         readme_tui = fx.Figure(
             rows=1,
@@ -612,6 +711,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.scatter.Scatter": "Scatter",
         "fluxio.charts.bar.Bar": "Bar",
         "fluxio.charts.stem.Stem": "Stem",
+        "fluxio.charts.step.Step": "Step",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
         "fluxio.theme.BackgroundImage": "BackgroundImage",
@@ -736,6 +836,7 @@ def generate_stub_pyi() -> str:
         fx.Scatter,
         fx.Bar,
         fx.Stem,
+        fx.Step,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -744,7 +845,7 @@ def generate_stub_pyi() -> str:
         blocks.append("\n".join(_format_class_stub(cls)))
 
     fn_lines: list[str] = []
-    for fn_name in ("barh", "show", "save", "print", "llm_context"):
+    for fn_name in ("barh", "step", "stairs", "show", "save", "print", "llm_context"):
         fn_obj = getattr(fx, fn_name)
         fn_lines.extend(_format_func_stub(fn_name, fn_obj))
     blocks.append("\n".join(fn_lines))
