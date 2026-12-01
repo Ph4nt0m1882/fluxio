@@ -412,6 +412,46 @@ def _build_hexbin_thumb() -> Any:
     return fig
 
 
+def _build_boxplot_thumb() -> Any:
+    import random
+    import fluxio as fx
+
+    rng = random.Random(42)
+    d_gem = [rng.gauss(17.5, 3.2) for _ in range(95)]
+    d_bim = [rng.gauss(24.0, 2.6) for _ in range(48)] + [rng.gauss(39.0, 2.8) for _ in range(48)]
+    d_sml = [rng.gauss(29.0, 6.5) for _ in range(18)]
+
+    fig = fx.Figure(rows=1, cols=2, title="Boxplot — Raincloud-Lite Jitter & Notched Quantiles", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").boxplot(
+        {"Flash": d_gem, "Bimodal": d_bim, "Small N": d_sml},
+        points=True,
+        varwidth=True,
+        showmeans=True,
+        color=["#38bdf8", "#f97316", "#a855f7"],
+        unit=" ms",
+        card_title="points=True + varwidth",
+    ).threshold(y=42.0, label="SLO", color="#ef4444")
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").boxplot(
+        [
+            {"label": "EU Edge", "q1": 9.0, "med": 13.0, "q3": 18.5, "whislo": 5.0, "whishi": 27.0, "mean": 14.1, "n": 600},
+            {"label": "US East", "q1": 15.0, "med": 22.0, "q3": 31.0, "whislo": 8.5, "whishi": 46.0, "fliers": [55.0, 61.0], "n": 400},
+            {"label": "AP South", "q1": 24.0, "med": 33.0, "q3": 44.0, "whislo": 14.0, "whishi": 58.0, "mean": 34.5, "n": 250},
+        ],
+        orientation="h",
+        notch=True,
+        showmeans=True,
+        color=["#22c55e", "#38bdf8", "#f97316"],
+        unit=" ms",
+        card_title="Notched Horizontal (bxp)",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -484,6 +524,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="2D pointy-top honeycomb histogram with flush borders, C reductions, hover-magnifying fx.Icon badges, and 3D basalt columns.",
         builder=_build_hexbin_thumb,
+    ),
+    GalleryEntry(
+        slug="boxplot",
+        title="Boxplot — fig.boxplot()",
+        family="Axis2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-orange",
+        summary="Box-and-whisker & raincloud-lite jittered strip (points=True), sqrt(N) varwidth, 95% notches, precomputed SQL quantiles, and .switch() morphing.",
+        builder=_build_boxplot_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -909,6 +958,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.hist.Hist": "Hist",
         "fluxio.charts.hist2d.Hist2D": "Hist2D",
         "fluxio.charts.hexbin.Hexbin": "Hexbin",
+        "fluxio.charts.boxplot.Boxplot": "Boxplot",
         "fluxio.morph.MorphItem": "MorphItem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -1039,6 +1089,7 @@ def generate_stub_pyi() -> str:
         fx.Hist,
         fx.Hist2D,
         fx.Hexbin,
+        fx.Boxplot,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -1059,6 +1110,7 @@ def generate_stub_pyi() -> str:
         "hist",
         "hist2d",
         "hexbin",
+        "boxplot",
         "show",
         "save",
         "print",

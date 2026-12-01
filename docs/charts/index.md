@@ -74,6 +74,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">2D pointy-top honeycomb histogram with flush borders, C reductions, hover-magnifying fx.Icon badges, and 3D basalt columns.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-orange" href="boxplot/">
+    <img class="fx-gallery-thumb" src="../assets/charts/boxplot.png" alt="Boxplot — fig.boxplot()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Boxplot — fig.boxplot()</h3>
+      <p class="fx-gallery-desc">Box-and-whisker & raincloud-lite jittered strip (points=True), sqrt(N) varwidth, 95% notches, precomputed SQL quantiles, and .switch() morphing.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

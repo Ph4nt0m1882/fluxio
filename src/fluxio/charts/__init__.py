@@ -2,6 +2,7 @@
 
 from .bar import Bar, barh
 from .base import Visual
+from .boxplot import Boxplot, boxplot
 from .families import (
     Axis2D,
     Field2D,
@@ -23,6 +24,7 @@ from .step import Step, stairs, step
 __all__ = [
     "Axis2D",
     "Bar",
+    "Boxplot",
     "Field2D",
     "Hexbin",
     "Hist",
@@ -39,6 +41,7 @@ __all__ = [
     "Step",
     "Visual",
     "barh",
+    "boxplot",
     "fill",
     "fill_between",
     "fill_betweenx",

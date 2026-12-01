@@ -737,6 +737,12 @@ export class FluxioViewer {
         cell.hex_ry = fr.hex_ry;
         cell.hex_bins = fr.hex_bins;
         cell.total_samples = fr.total_samples;
+      } else if (cell.kind === "boxplot" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        const fr = cell.frames[idx]!;
+        cell.categories = fr.categories;
+        cell.boxes = fr.boxes;
       }
     }
   }

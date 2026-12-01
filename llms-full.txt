@@ -405,6 +405,30 @@ class Hexbin(Field2D):
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Boxplot(Axis2D):
+    """Statistical Box-and-Whisker & Raincloud-Lite chart (`Visual` -> `Axis2D` -> `Boxplot`)."""
+    def __init__(self, data: Any = None, *, labels: Sequence[str] | None = None, whis: float | tuple[float, float] | str = 1.5, notch: bool = False, showmeans: bool = False, showfliers: bool = True, points: bool = False, jitter: bool | None = None, varwidth: bool = False, gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.52, box_radius: float = 5.0, linewidth: float = 1.8, alpha: float = 0.86, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def boxplot(self, data: Any, *, labels: Sequence[str] | None = None, whis: float | tuple[float, float] | str | None = None, notch: bool | None = None, showmeans: bool | None = None, showfliers: bool | None = None, points: bool | None = None, jitter: bool | None = None, varwidth: bool | None = None, gradient: bool | None = None, orientation: str | None = None, sort: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', card_title: str | None = None, xlabel: str | None = None, ylabel: str | None = None) -> Boxplot:
+        """Append one or more statistical groups to this `Boxplot` chart."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    @property
+    def morph_duration(self) -> float: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def get_data(self) -> list[MorphItem]:
+        """Extract one self-sufficient, median-sortable `MorphItem` per box distribution."""
+        ...
+    def switch(self, swaps_or_items: Any, second_idx: int | None = None, *, step_duration: float | None = None) -> Boxplot:
+        """Swap or reorder box distributions smoothly across category slots (`(i, j)` or `sorted(bp.get_data())`)."""
+        ...
+    def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -447,6 +471,7 @@ class SubplotSlot:
     def hist2d(self, x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Hist2D: ...
     def hist(self, data: Any = None, *, bins: Any = 'auto', range: tuple[float, float] | Sequence[float] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cumulative: bool | int = False, histtype: str = 'bar', kde: bool = False, orientation: str = 'v', gap: float = 0.06, bar_radius: float = 3.0, linewidth: float = 2.0, alpha: float | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Hist: ...
     def hexbin(self, x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Any = None, icon_pos: Any = 'peak', icons: Any = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Hexbin: ...
+    def boxplot(self, data: Any = None, *, labels: Sequence[str] | None = None, whis: float | tuple[float, float] | str = 1.5, notch: bool = False, showmeans: bool = False, showfliers: bool = True, points: bool = False, jitter: bool | None = None, varwidth: bool = False, gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.52, box_radius: float = 5.0, linewidth: float = 1.8, alpha: float = 0.86, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Boxplot: ...
     def get_data(self, *args: Any, **kwargs: Any) -> list[Any]:
         """Extract sortable `MorphItem` elements from the visualization at `(row, col)`."""
         ...
@@ -521,6 +546,9 @@ class Figure:
     def hexbin(self, x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Any = None, icon_pos: Any = 'peak', icons: Any = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Hexbin:
         """Create a 2D hexagonal density / spatial aggregation `Hexbin` cell (with flush borders, `fx.Icon` hover zoom, and 3D basalt columns)."""
         ...
+    def boxplot(self, data: Any = None, *, labels: Sequence[str] | None = None, whis: float | tuple[float, float] | str = 1.5, notch: bool = False, showmeans: bool = False, showfliers: bool = True, points: bool = False, jitter: bool | None = None, varwidth: bool = False, gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.52, box_radius: float = 5.0, linewidth: float = 1.8, alpha: float = 0.86, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Boxplot:
+        """Create or superpose a statistical `Boxplot` cell at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -561,6 +589,9 @@ def hist2d(x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequ
     ...
 def hexbin(x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Icon | str | None = None, icon_pos: Any = 'peak', icons: Mapping[tuple[float, float], Icon | str] | Sequence[tuple[Sequence[float], Icon | str]] | None = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Hexbin:
     """Functional alias creating a standalone `Hexbin` chart."""
+    ...
+def boxplot(data: Any = None, *, labels: Sequence[str] | None = None, whis: float | tuple[float, float] | str = 1.5, notch: bool = False, showmeans: bool = False, showfliers: bool = True, points: bool = False, jitter: bool | None = None, varwidth: bool = False, gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.52, box_radius: float = 5.0, linewidth: float = 1.8, alpha: float = 0.86, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Boxplot:
+    """Functional alias creating a standalone `Boxplot` chart."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
@@ -1215,6 +1246,121 @@ fig.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
     items[1].value = 1.80      # Update live token price
     b.switch(sorted(items))    # Smoothly glides bars, colors & brand icons to sorted slots!
     b.show()
+    ```
+
+---
+
+<!-- source: docs/charts/boxplot.md -->
+
+# `Boxplot` — Box-and-Whisker & Raincloud-Lite (`fx.Boxplot` / `fx.boxplot` / `fig.boxplot()`)
+
+**OOP Hierarchy**: `Visual` → `Axis2D` → **`Boxplot`**
+
+Modern statistical box-and-whisker chart designed to fix Matplotlib's classic `boxplot` pitfalls out of the box:
+
+- **Luminous Gradient Boxes & Crisp Median Bar** — rounded `[Q1, Q3]` boxes with a glowing median line, optional white-rimmed mean diamond (`showmeans=True`), and softened ring outliers that never collapse into a black blob on large datasets.
+- **Reveal Hidden Multimodality & Sample Size Traps** — pass `points=True` (`jitter=True`) for a deterministic jittered sample strip (*raincloud-lite*) that exposes bimodal distributions instantly, and `varwidth=True` to scale box widths by $\sqrt{n}$ so tiny cohorts stand out visually.
+- **Raw Samples OR Precomputed SQL / Prometheus Quantiles** — pass 1D sample lists, `{label: samples}` dicts, or pre-aggregated `{"label": ..., "q1": ..., "med": ..., "q3": ..., "whislo": ..., "whishi": ...}` dicts directly, with `fx.Icon` logos, `.threshold(...)`, and `.get_data()` + `.switch(...)` slot morphing.
+
+## Signatures
+
+```python
+# 1. Standalone Boxplot
+fx.Boxplot(
+    data: Any = None,                          # 1D samples, [s1, s2], {label: samples}, bxp dicts, fn(t), or generator
+    *,
+    labels: Sequence[str] | None = None,
+    whis: float | tuple[float, float] | str = 1.5,  # Tukey IQR multiplier (1.5), (5, 95) percentiles, or "minmax"
+    notch: bool = False,                       # 95% median confidence interval waist
+    showmeans: bool = False,                   # White-rimmed mean diamond marker
+    showfliers: bool = True,                   # Outliers beyond [whislo, whishi]
+    points: bool = False,                      # Deterministic jittered sample strip (raincloud-lite; alias jitter=)
+    varwidth: bool = False,                    # Scale box width proportionally to sqrt(n)
+    gradient: bool = True,                     # Luminous gradient fill inside [Q1, Q3]
+    orientation: str = "v",                    # "v" (vertical) | "h" (horizontal)
+    sort: str | bool | None = None,            # None | "desc" | "asc" (by median)
+    width: float = 0.52,
+    box_radius: float = 5.0,
+    linewidth: float = 1.8,
+    alpha: float = 0.86,
+    color: str | Sequence[str] | None = None,
+    cmap: str | None = None,
+    icon: fx.Icon | Sequence[fx.Icon | None] | None = None,
+    label: str = "",
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    grid: bool = True,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 460),
+)
+
+# Functional alias & Figure / SubplotSlot methods:
+fx.boxplot(data=None, *, points=False, notch=False, showmeans=False, ...) -> Boxplot
+fig.boxplot(data=None, *, points=False, notch=False, showmeans=False, row=None, col=None) -> Boxplot
+```
+
+## Parameters & Post-Creation Methods
+
+| Parameter / Method | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `data` | `Sequence \| Mapping \| Callable \| Iterator` | `None` | Single sample list, list of sample arrays, `{label: samples}` dict, precomputed `{"q1", "med", "q3", "whislo", "whishi"}` dicts, `fn(t)`, or generator. |
+| `whis` | `float \| (float, float) \| "minmax"` | `1.5` | Tukey IQR multiplier ($Q_1 - w\,\text{IQR}$, $Q_3 + w\,\text{IQR}$), explicit `(lo_pct, hi_pct)` percentiles such as `(5, 95)`, or `"minmax"`. |
+| `points` / `jitter` | `bool` | `False` | Overlays a deterministic, non-flickering jittered sample cloud inside each box to expose multimodal clusters and sparse sample counts. |
+| `varwidth` | `bool` | `False` | Scales each box's width proportionally to $\sqrt{n}$ so small-cohort groups are immediately distinguishable from large cohorts. |
+| `notch`, `showmeans` | `bool`, `bool` | `False`, `False` | `notch=True` indents 95% confidence bounds ($\text{med} \pm 1.57\,\text{IQR}/\sqrt{n}$); `showmeans=True` draws the arithmetic mean diamond. |
+| `bp.get_data()` / `bp.switch(...)` | methods | — | Extract `MorphItem`s valued by median (`sorted(bp.get_data())`) and smoothly glide entire box-and-whisker distributions across slots! |
+| `bp.boxplot(...)` / `bp.threshold(...)` | methods | — | Append additional distribution groups or attach `fx.Threshold` target lines & zones. |
+
+## Examples
+
+=== "1. Minimal 1-Liner (`fx.Boxplot`)"
+
+    ```python
+    import random, fluxio as fx
+
+    rng = random.Random(42)
+    fx.Boxplot(
+        {"Gemini Flash": [rng.gauss(18, 3.5) for _ in range(90)], "Baseline": [rng.gauss(34, 7.0) for _ in range(90)]},
+        points=True, showmeans=True, unit=" ms", title="Inference Latency Distribution",
+    ).show()
+    ```
+
+=== "2. Raincloud-Lite (`points=True`), $\sqrt{n}$ Cohort Width (`varwidth=True`) & Precomputed SQL Quantiles"
+
+    ```python
+    import random, fluxio as fx
+
+    rng = random.Random(7)
+    unimodal = [rng.gauss(50, 9) for _ in range(120)]
+    bimodal  = [rng.gauss(34, 3.2) for _ in range(60)] + [rng.gauss(66, 3.2) for _ in range(60)]
+    tiny     = [rng.gauss(46, 11) for _ in range(14)]
+
+    fig = fx.Figure(rows=1, cols=2, title="Boxplot — Raincloud-Lite Strip & Precomputed SQL Quantiles", size=(940, 410))
+    fig.style(background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135), radius=20)
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").boxplot(
+        {"Gaussian (n=120)": unimodal, "Bimodal! (n=120)": bimodal, "Tiny (n=14)": tiny},
+        points=True, varwidth=True, showmeans=True,
+        color=["#38bdf8", "#f97316", "#a855f7"],
+        card_title="points=True + varwidth=True", ylabel="Score",
+    )
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").boxplot(
+        [
+            {"label": "eu-west", "q1": 9, "med": 13, "q3": 19, "whislo": 5, "whishi": 28, "mean": 14.4, "n": 800},
+            {"label": "us-east", "q1": 16, "med": 23, "q3": 33, "whislo": 9, "whishi": 49, "fliers": [62, 71], "n": 450},
+        ],
+        orientation="h", notch=True, showmeans=True, unit=" ms",
+        color=["#22c55e", "#38bdf8"], card_title="Precomputed Quantiles (h)",
+    ).threshold(x=45, label="SLO 45ms", color="#ef4444")
+    fx.show(fig)
     ```
 
 ---

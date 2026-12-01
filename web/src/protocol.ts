@@ -641,6 +641,78 @@ export interface HexbinCellSpec {
   frames: HexbinFrame[] | null;
 }
 
+export interface BoxplotItem {
+  uid: string;
+  label: string;
+  slot: number;
+  n: number;
+  q1: number;
+  med: number;
+  q3: number;
+  mean: number;
+  whislo: number;
+  whishi: number;
+  cilo: number;
+  cihi: number;
+  fliers: number[];
+  flier_count: number;
+  jitter_pts: Array<[number, number]>;
+  color: string | null;
+  icon_id: string | null;
+}
+
+export interface BoxplotFrame {
+  categories: string[];
+  boxes: BoxplotItem[];
+}
+
+export interface BoxplotCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "boxplot";
+  orientation: BarOrientation;
+  notch: boolean;
+  showmeans: boolean;
+  showfliers: boolean;
+  points: boolean;
+  varwidth: boolean;
+  gradient: boolean;
+  sort: BarSortOrder;
+  box_width: number;
+  box_radius: number;
+  linewidth: number;
+  alpha: number;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  categories: string[];
+  boxes: BoxplotItem[];
+  frames: BoxplotFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -650,7 +722,8 @@ export type CellSpec =
   | StepCellSpec
   | Hist2DCellSpec
   | HistCellSpec
-  | HexbinCellSpec;
+  | HexbinCellSpec
+  | BoxplotCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -682,6 +755,7 @@ export interface TickUpdate {
   hex_ry?: number;
   hex_bins?: HexBinItem[];
   total_samples?: number;
+  boxes?: BoxplotItem[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -1653,6 +1727,115 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "boxplot") {
+      const orientRaw = String(item.orientation ?? "v").trim().toLowerCase();
+      const orientation: BarOrientation =
+        orientRaw === "h" || orientRaw === "horiz" || orientRaw === "horizontal"
+          ? "h"
+          : "v";
+      const sortRaw = item.sort;
+      const sort: BarSortOrder =
+        sortRaw === true || sortRaw === "desc" || sortRaw === "descending"
+          ? "desc"
+          : sortRaw === "asc" || sortRaw === "ascending"
+            ? "asc"
+            : null;
+      const parseBoxes = (rawB: unknown): BoxplotItem[] =>
+        Array.isArray(rawB)
+          ? rawB.map((bi, bIdx) => {
+              const bo = (bi && typeof bi === "object" ? bi : {}) as Record<string, unknown>;
+              const med = Number(bo.med ?? 0);
+              const q1 = Number(bo.q1 ?? med);
+              const q3 = Number(bo.q3 ?? med);
+              const fliers = Array.isArray(bo.fliers) ? bo.fliers.map((n) => Number(n)) : [];
+              const jitterPts: Array<[number, number]> = Array.isArray(bo.jitter_pts)
+                ? bo.jitter_pts
+                    .map((p) => parseTuple2(p))
+                    .filter((p): p is [number, number] => p !== null)
+                : [];
+              return {
+                uid: String(bo.uid ?? `bx_${bIdx}`),
+                label: String(bo.label ?? `Group ${bIdx + 1}`),
+                slot: typeof bo.slot === "number" && Number.isFinite(bo.slot) ? bo.slot : bIdx,
+                n: Math.max(1, Number(bo.n ?? 1)),
+                q1,
+                med,
+                q3,
+                mean: Number(bo.mean ?? med),
+                whislo: Number(bo.whislo ?? q1),
+                whishi: Number(bo.whishi ?? q3),
+                cilo: Number(bo.cilo ?? med),
+                cihi: Number(bo.cihi ?? med),
+                fliers,
+                flier_count: Math.max(fliers.length, Number(bo.flier_count ?? fliers.length)),
+                jitter_pts: jitterPts,
+                color: typeof bo.color === "string" ? bo.color : null,
+                icon_id: typeof bo.icon_id === "string" ? bo.icon_id : null,
+              };
+            })
+          : [];
+      const parseBoxFrame = (fr: unknown): BoxplotFrame => {
+        const fo = (fr && typeof fr === "object" ? fr : {}) as Record<string, unknown>;
+        const bxs = parseBoxes(fo.boxes);
+        return {
+          categories: Array.isArray(fo.categories)
+            ? fo.categories.map((c) => String(c))
+            : bxs.map((b) => b.label),
+          boxes: bxs,
+        };
+      };
+      const boxes = parseBoxes(item.boxes);
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "boxplot",
+        orientation,
+        notch: Boolean(item.notch ?? false),
+        showmeans: Boolean(item.showmeans ?? false),
+        showfliers: Boolean(item.showfliers ?? true),
+        points: Boolean(item.points ?? false),
+        varwidth: Boolean(item.varwidth ?? false),
+        gradient: Boolean(item.gradient ?? true),
+        sort,
+        box_width: Math.max(0.14, Math.min(0.9, Number(item.box_width ?? 0.52))),
+        box_radius: Math.max(0, Number(item.box_radius ?? 5)),
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 1.8)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.86))),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
+        categories: Array.isArray(item.categories)
+          ? item.categories.map((c) => String(c))
+          : boxes.map((b) => b.label),
+        boxes,
+        frames: Array.isArray(item.frames) ? item.frames.map(parseBoxFrame) : null,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -1690,7 +1873,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         c.kind === "bar" ||
         c.kind === "stem" ||
         c.kind === "step" ||
-        c.kind === "hexbin") &&
+        c.kind === "hexbin" ||
+        c.kind === "boxplot") &&
       c.icons
     ) {
       Object.assign(icons, c.icons);
@@ -1830,6 +2014,9 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (typeof upd.hex_ry === "number") cell.hex_ry = upd.hex_ry;
       if (Array.isArray(upd.hex_bins)) cell.hex_bins = upd.hex_bins;
       if (typeof upd.total_samples === "number") cell.total_samples = upd.total_samples;
+    } else if (cell.kind === "boxplot") {
+      if (Array.isArray(upd.categories)) cell.categories = upd.categories;
+      if (Array.isArray(upd.boxes)) cell.boxes = upd.boxes;
     }
   }
 }

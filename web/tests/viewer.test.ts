@@ -1422,4 +1422,78 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(hCell.series[0]!.colors).toEqual(["#38bdf8", "#f97316"]);
     }
   });
+
+  it("parses Boxplot specs (quantiles, notches, jitter points, varwidth, and bounds)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_box",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_box",
+          row: 0,
+          col: 0,
+          kind: "boxplot",
+          orientation: "v",
+          notch: true,
+          showmeans: true,
+          points: true,
+          varwidth: true,
+          categories: ["Fast", "Slow"],
+          boxes: [
+            {
+              uid: "bx_0",
+              label: "Fast",
+              slot: 0,
+              n: 64,
+              q1: 10,
+              med: 14,
+              q3: 19,
+              mean: 14.6,
+              whislo: 6,
+              whishi: 27,
+              cilo: 12.2,
+              cihi: 15.8,
+              fliers: [34],
+              flier_count: 1,
+              jitter_pts: [[-0.3, 12.5], [0.4, 16.0]],
+              color: "#22c55e",
+              icon_id: null,
+            },
+            {
+              uid: "bx_1",
+              label: "Slow",
+              slot: 1,
+              n: 16,
+              q1: 24,
+              med: 31,
+              q3: 40,
+              mean: 32.1,
+              whislo: 18,
+              whishi: 54,
+              cilo: 24.7,
+              cihi: 37.3,
+              fliers: [],
+              flier_count: 0,
+              jitter_pts: [[0.1, 30.0]],
+              color: "#ef4444",
+              icon_id: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("boxplot");
+    if (cell.kind === "boxplot") {
+      expect(cell.notch).toBe(true);
+      expect(cell.points).toBe(true);
+      expect(cell.varwidth).toBe(true);
+      expect(cell.boxes).toHaveLength(2);
+      expect(cell.boxes[0]!.med).toBe(14);
+      expect(cell.boxes[0]!.jitter_pts).toHaveLength(2);
+    }
+  });
 });
