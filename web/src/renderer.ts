@@ -12,6 +12,7 @@ import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
 import { renderScatterChart } from "./charts/scatter";
 import { renderStemChart } from "./charts/stem";
 import { renderStepChart } from "./charts/step";
+import { renderViolinplotChart } from "./charts/violinplot";
 
 export { buildTaperedAccentSvgPath };
 
@@ -199,6 +200,20 @@ function renderSingleCell(
       break;
     case "boxplot":
       renderBoxplotChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "violinplot":
+      renderViolinplotChart(
         ctx,
         cell,
         rect,

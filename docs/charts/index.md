@@ -82,6 +82,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Box-and-whisker & raincloud-lite jittered strip (points=True), sqrt(N) varwidth, 95% notches, precomputed SQL quantiles, and .switch() morphing.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-emerald" href="violinplot/">
+    <img class="fx-gallery-thumb" src="../assets/charts/violinplot.png" alt="Violinplot — fig.violinplot()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Violinplot — fig.violinplot()</h3>
+      <p class="fx-gallery-desc">Kernel density violins with embedded mini-boxplot / quartiles, split left-vs-right A/B comparisons, and half-violin raincloud plots.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

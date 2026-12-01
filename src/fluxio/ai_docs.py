@@ -452,6 +452,45 @@ def _build_boxplot_thumb() -> Any:
     return fig
 
 
+def _build_violinplot_thumb() -> Any:
+    import random
+    import fluxio as fx
+
+    rng = random.Random(42)
+    fig = fx.Figure(rows=1, cols=2, title="Violinplot — Split A/B Half-Violins & Raincloud Density", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").violinplot(
+        {
+            "EU": ([rng.gauss(38.0, 5.8) for _ in range(95)], [rng.gauss(21.0, 3.4) for _ in range(95)]),
+            "US": ([rng.gauss(46.0, 6.5) for _ in range(95)], [rng.gauss(26.5, 4.0) for _ in range(95)]),
+        },
+        split=True,
+        split_labels=("v1", "v2"),
+        inner="quartiles",
+        color=["#f97316", "#22c55e"],
+        unit=" ms",
+        card_title="Split Half-Violins (v1 vs v2)",
+    )
+
+    fig[0, 1].style(accent="#a855f7", accent_side="right").violinplot(
+        {
+            "Flash": [rng.gauss(18.0, 3.0) for _ in range(85)],
+            "Bimodal": [rng.gauss(23.5, 2.4) for _ in range(48)] + [rng.gauss(38.5, 2.6) for _ in range(48)],
+        },
+        side="right",
+        points=True,
+        inner="box",
+        orientation="h",
+        color=["#38bdf8", "#a855f7"],
+        unit=" ms",
+        card_title="Raincloud (side='right' + points)",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -533,6 +572,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-orange",
         summary="Box-and-whisker & raincloud-lite jittered strip (points=True), sqrt(N) varwidth, 95% notches, precomputed SQL quantiles, and .switch() morphing.",
         builder=_build_boxplot_thumb,
+    ),
+    GalleryEntry(
+        slug="violinplot",
+        title="Violinplot — fig.violinplot()",
+        family="Axis2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-emerald",
+        summary="Kernel density violins with embedded mini-boxplot / quartiles, split left-vs-right A/B comparisons, and half-violin raincloud plots.",
+        builder=_build_violinplot_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -959,6 +1007,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.hist2d.Hist2D": "Hist2D",
         "fluxio.charts.hexbin.Hexbin": "Hexbin",
         "fluxio.charts.boxplot.Boxplot": "Boxplot",
+        "fluxio.charts.violinplot.Violinplot": "Violinplot",
         "fluxio.morph.MorphItem": "MorphItem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -1090,6 +1139,7 @@ def generate_stub_pyi() -> str:
         fx.Hist2D,
         fx.Hexbin,
         fx.Boxplot,
+        fx.Violinplot,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -1111,6 +1161,7 @@ def generate_stub_pyi() -> str:
         "hist2d",
         "hexbin",
         "boxplot",
+        "violinplot",
         "show",
         "save",
         "print",

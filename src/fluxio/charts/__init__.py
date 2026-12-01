@@ -20,6 +20,7 @@ from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
 from .scatter import Scatter
 from .stem import Stem
 from .step import Step, stairs, step
+from .violinplot import Violinplot, violinplot
 
 __all__ = [
     "Axis2D",
@@ -39,6 +40,7 @@ __all__ = [
     "Space3D",
     "Stem",
     "Step",
+    "Violinplot",
     "Visual",
     "barh",
     "boxplot",
@@ -53,4 +55,5 @@ __all__ = [
     "stackplot",
     "stairs",
     "step",
+    "violinplot",
 ]

@@ -19,6 +19,7 @@ from .charts import (
     Space3D,
     Stem,
     Step,
+    Violinplot,
     Visual,
     barh,
     boxplot,
@@ -32,6 +33,7 @@ from .charts import (
     stackplot,
     stairs,
     step,
+    violinplot,
 )
 from .figure import Figure, FigureStyle, SubplotSlot
 from .icon import Icon
@@ -82,6 +84,7 @@ __all__ = [
     "SubplotSlot",
     "Threshold",
     "ToolbarConfig",
+    "Violinplot",
     "Visual",
     "barh",
     "boxplot",
@@ -102,6 +105,7 @@ __all__ = [
     "stackplot",
     "stairs",
     "step",
+    "violinplot",
 ]
 
 

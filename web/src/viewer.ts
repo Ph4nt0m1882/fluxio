@@ -743,6 +743,12 @@ export class FluxioViewer {
         const fr = cell.frames[idx]!;
         cell.categories = fr.categories;
         cell.boxes = fr.boxes;
+      } else if (cell.kind === "violinplot" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        const fr = cell.frames[idx]!;
+        cell.categories = fr.categories;
+        cell.violins = fr.violins;
       }
     }
   }

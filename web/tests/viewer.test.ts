@@ -1496,4 +1496,78 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.boxes[0]!.jitter_pts).toHaveLength(2);
     }
   });
+
+  it("parses Violinplot specs (KDE silhouette, split half-violins, inner modes, and bounds)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_vio",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_vio",
+          row: 0,
+          col: 0,
+          kind: "violinplot",
+          orientation: "v",
+          inner: "quartiles",
+          split: true,
+          points: false,
+          categories: ["EU"],
+          violins: [
+            {
+              uid: "v_0",
+              label: "Before",
+              slot: 0,
+              side: "left",
+              n: 80,
+              grid_v: [10, 20, 30],
+              dens: [0.1, 1.0, 0.15],
+              q1: 16,
+              med: 20,
+              q3: 24,
+              mean: 20.2,
+              whislo: 11,
+              whishi: 29,
+              vmin: 10,
+              vmax: 30,
+              jitter_pts: [],
+              color: "#f97316",
+              icon_id: null,
+            },
+            {
+              uid: "v_1",
+              label: "After",
+              slot: 0,
+              side: "right",
+              n: 80,
+              grid_v: [8, 14, 22],
+              dens: [0.15, 1.0, 0.1],
+              q1: 11,
+              med: 14,
+              q3: 17,
+              mean: 14.1,
+              whislo: 8,
+              whishi: 21,
+              vmin: 8,
+              vmax: 22,
+              jitter_pts: [],
+              color: "#22c55e",
+              icon_id: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("violinplot");
+    if (cell.kind === "violinplot") {
+      expect(cell.split).toBe(true);
+      expect(cell.inner).toBe("quartiles");
+      expect(cell.violins).toHaveLength(2);
+      expect(cell.violins[0]!.side).toBe("left");
+      expect(cell.violins[1]!.side).toBe("right");
+    }
+  });
 });
