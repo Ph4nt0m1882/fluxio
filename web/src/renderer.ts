@@ -3,6 +3,7 @@ import type { CellSpec, FigureSpec, IconSpec } from "./protocol";
 import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
 import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
+import { renderHistChart } from "./charts/hist";
 import { renderHist2DChart } from "./charts/hist2d";
 import { renderNumberChart } from "./charts/number";
 import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
@@ -156,6 +157,19 @@ function renderSingleCell(
       break;
     case "hist2d":
       renderHist2DChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+      );
+      break;
+    case "hist":
+      renderHistChart(
         ctx,
         cell,
         rect,

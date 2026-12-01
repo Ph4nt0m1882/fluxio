@@ -11,6 +11,7 @@ from .families import (
     Space3D,
     format_number_value,
 )
+from .hist import Hist, hist
 from .hist2d import Hist2D, hist2d
 from .number import Number, NumberSource
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
@@ -22,6 +23,7 @@ __all__ = [
     "Axis2D",
     "Bar",
     "Field2D",
+    "Hist",
     "Hist2D",
     "Indicator",
     "Number",
@@ -39,6 +41,7 @@ __all__ = [
     "fill_between",
     "fill_betweenx",
     "format_number_value",
+    "hist",
     "hist2d",
     "plot",
     "stackplot",

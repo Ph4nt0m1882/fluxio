@@ -50,6 +50,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
 ## 2. Statistical Distributions
 
 <div class="fx-gallery">
+  <a class="fx-gallery-card fx-emerald" href="hist/">
+    <img class="fx-gallery-thumb" src="../assets/charts/hist.png" alt="Hist — fig.hist()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Hist — fig.hist()</h3>
+      <p class="fx-gallery-desc">1D statistical histograms (bar, stepfilled, step, stack, dodge), Silverman Gaussian KDE, cumulative CDF/survival, and thresholds.</p>
+    </div>
+  </a>
   <a class="fx-gallery-card fx-cyan" href="hist2d/">
     <img class="fx-gallery-thumb" src="../assets/charts/hist2d.png" alt="Hist2D — fig.hist2d()" />
     <div class="fx-gallery-body">

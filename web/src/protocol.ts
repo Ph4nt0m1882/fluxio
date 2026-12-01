@@ -496,6 +496,66 @@ export interface Hist2DCellSpec {
   frames: Hist2DFrame[] | null;
 }
 
+export type HistType = "bar" | "stepfilled" | "step" | "stack" | "dodge";
+
+export interface HistSeriesFrame {
+  edges: number[];
+  values: number[];
+  kde_x?: number[];
+  kde_y?: number[];
+}
+
+export interface HistSeriesSpec {
+  label: string;
+  edges: number[];
+  values: number[];
+  kde_x: number[];
+  kde_y: number[];
+  color: string | null;
+  alpha: number;
+  frames: HistSeriesFrame[] | null;
+}
+
+export interface HistCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "hist";
+  histtype: HistType;
+  orientation: BarOrientation;
+  stat: Hist2DStat;
+  cumulative: boolean | number;
+  kde: boolean;
+  gap: number;
+  bar_radius: number;
+  linewidth: number;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  thresholds: ThresholdSpec[];
+  series: HistSeriesSpec[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -503,7 +563,8 @@ export type CellSpec =
   | BarCellSpec
   | StemCellSpec
   | StepCellSpec
-  | Hist2DCellSpec;
+  | Hist2DCellSpec
+  | HistCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -534,7 +595,8 @@ export interface TickUpdate {
   series_data?: Array<
     Partial<PlotSeriesFrame> &
       Partial<ScatterSeriesFrame> &
-      Partial<BarSeriesFrame>
+      Partial<BarSeriesFrame> &
+      Partial<HistSeriesFrame>
   >;
 }
 
@@ -1291,6 +1353,95 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "hist") {
+      const htRaw = String(item.histtype ?? "bar").trim().toLowerCase();
+      const histtype: HistType =
+        htRaw === "stepfilled" || htRaw === "step_filled"
+          ? "stepfilled"
+          : htRaw === "step" || htRaw === "outline"
+            ? "step"
+            : htRaw === "stack" || htRaw === "stacked" || htRaw === "barstacked"
+              ? "stack"
+              : htRaw === "dodge" || htRaw === "side" || htRaw === "grouped"
+                ? "dodge"
+                : "bar";
+      const orientRaw = String(item.orientation ?? "v").trim().toLowerCase();
+      const orientation: BarOrientation =
+        orientRaw === "h" || orientRaw === "horiz" || orientRaw === "horizontal"
+          ? "h"
+          : "v";
+      const stRaw = String(item.stat ?? "count").trim().toLowerCase();
+      const stat: Hist2DStat =
+        stRaw === "density" || stRaw === "probability" || stRaw === "percent"
+          ? stRaw
+          : "count";
+      const rawSeries = Array.isArray(item.series) ? item.series : [];
+      const parseHistFrame = (fr: unknown): HistSeriesFrame => {
+        const fo = fr as Record<string, unknown>;
+        return {
+          edges: Array.isArray(fo.edges) ? fo.edges.map((n) => Number(n)) : [0, 1],
+          values: Array.isArray(fo.values) ? fo.values.map((n) => Number(n)) : [],
+          kde_x: Array.isArray(fo.kde_x) ? fo.kde_x.map((n) => Number(n)) : undefined,
+          kde_y: Array.isArray(fo.kde_y) ? fo.kde_y.map((n) => Number(n)) : undefined,
+        };
+      };
+      const series: HistSeriesSpec[] = rawSeries.map((sRaw) => {
+        const s = sRaw as Record<string, unknown>;
+        return {
+          label: String(s.label ?? ""),
+          edges: Array.isArray(s.edges) ? s.edges.map((n) => Number(n)) : [0, 1],
+          values: Array.isArray(s.values) ? s.values.map((n) => Number(n)) : [],
+          kde_x: Array.isArray(s.kde_x) ? s.kde_x.map((n) => Number(n)) : [],
+          kde_y: Array.isArray(s.kde_y) ? s.kde_y.map((n) => Number(n)) : [],
+          color: typeof s.color === "string" ? s.color : null,
+          alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.75))),
+          frames: Array.isArray(s.frames) ? s.frames.map(parseHistFrame) : null,
+        };
+      });
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "hist",
+        histtype,
+        orientation,
+        stat,
+        cumulative:
+          typeof item.cumulative === "number"
+            ? item.cumulative
+            : Boolean(item.cumulative ?? false),
+        kde: Boolean(item.kde ?? false),
+        gap: Math.max(0, Math.min(0.45, Number(item.gap ?? 0.06))),
+        bar_radius: Math.max(0, Number(item.bar_radius ?? 3)),
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2)),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        thresholds: parseThresholdsArray(item.thresholds),
+        series,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -1445,6 +1596,16 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.y_edges)) cell.y_edges = upd.y_edges;
       if (Array.isArray(upd.grid_values)) cell.grid_values = upd.grid_values;
       if (typeof upd.total_samples === "number") cell.total_samples = upd.total_samples;
+    } else if (cell.kind === "hist" && Array.isArray(upd.series_data)) {
+      upd.series_data.forEach((sd, i) => {
+        const target = cell.series[i];
+        if (target && Array.isArray(sd.edges) && Array.isArray(sd.values)) {
+          target.edges = sd.edges;
+          target.values = sd.values;
+          if (sd.kde_x) target.kde_x = sd.kde_x;
+          if (sd.kde_y) target.kde_y = sd.kde_y;
+        }
+      });
     }
   }
 }

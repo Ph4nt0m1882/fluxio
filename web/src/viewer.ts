@@ -706,6 +706,18 @@ export class FluxioViewer {
         cell.y_edges = fr.y_edges;
         cell.grid_values = fr.grid_values;
         cell.total_samples = fr.total_samples;
+      } else if (cell.kind === "hist") {
+        for (const s of cell.series) {
+          if (s.frames && s.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
+            const fr = s.frames[idx]!;
+            s.edges = fr.edges;
+            s.values = fr.values;
+            if (fr.kde_x) s.kde_x = fr.kde_x;
+            if (fr.kde_y) s.kde_y = fr.kde_y;
+          }
+        }
       }
     }
   }

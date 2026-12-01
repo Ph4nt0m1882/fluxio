@@ -28,6 +28,10 @@ from .plot import _truncate_text_pillow
 VALID_HIST2D_STATS = ("count", "density", "probability", "percent")
 
 
+def _ansi_rgb_fg(r: int, g: int, b: int) -> str:
+    return f"\x1b[38;2;{r};{g};{b}m"
+
+
 def _ansi_bg(r: int, g: int, b: int) -> str:
     return f"\x1b[48;2;{r};{g};{b}m"
 
@@ -1115,8 +1119,7 @@ def _render_hist2d_tui(
         badge = f" [{view_mode}]" if cell.get("allow_3d", True) else ""
         hdr = f" {label}{badge}"[:inner_w]
         if ansi:
-            tr, tg, tb = hex_to_rgb(cs["text"])
-            lines.append(f"{_ansi_fg(tr, tg, tb)}\x1b[1m{hdr:<{inner_w}}{rst}")
+            lines.append(f"{_ansi_fg(cs['text'], True, bold=True)}{hdr:<{inner_w}}{rst}")
         else:
             lines.append(f"{hdr:<{inner_w}}")
 
@@ -1137,7 +1140,7 @@ def _render_hist2d_tui(
     if ansi:
         # Half-block 2x vertical sub-pixel TrueColor heatmap (`▀` fg=top, bg=bottom)
         pix_h = avail_rows * 2
-        mr, mg, mb = hex_to_rgb(cs["muted"])
+        m_seq = _ansi_fg(cs["muted"], True)
         bg_empty = (12, 17, 29)
         for r_char in range(avail_rows):
             py_top = r_char * 2
@@ -1146,14 +1149,14 @@ def _render_hist2d_tui(
             iy_bot = max(0, min(ny - 1, ny - 1 - int(py_bot * ny / pix_h)))
             yv_lbl = y_edges[-1] - (r_char / max(1, avail_rows - 1)) * (y_edges[-1] - y_edges[0])
             y_str = f"{format_tick_number(yv_lbl):>{yl_w - 1}}│" if r_char in (0, avail_rows // 2, avail_rows - 1) else f"{'':>{yl_w - 1}}│"
-            row_buf = [f"{_ansi_fg(mr, mg, mb)}{y_str}{rst}"]
+            row_buf = [f"{m_seq}{y_str}{rst}"]
             for cx in range(plot_w):
                 ix = max(0, min(nx - 1, int(cx * nx / plot_w)))
                 vt = float(grid_vals[iy_top][ix])
                 vb = float(grid_vals[iy_bot][ix])
                 ct = sample_field_colormap_rgb((vt - vmin) / (vmax - vmin), cmap_name) if _bin_visible(vt, cmin, cmax, show_empty) else bg_empty
                 cb = sample_field_colormap_rgb((vb - vmin) / (vmax - vmin), cmap_name) if _bin_visible(vb, cmin, cmax, show_empty) else bg_empty
-                row_buf.append(f"{_ansi_fg(*ct)}{_ansi_bg(*cb)}▀")
+                row_buf.append(f"{_ansi_rgb_fg(*ct)}{_ansi_bg(*cb)}▀")
             row_buf.append(rst)
             lines.append("".join(row_buf))
     else:
@@ -1180,8 +1183,7 @@ def _render_hist2d_tui(
     foot_space = max(1, plot_w - len(x0_s) - len(x1_s) - len(cb_s))
     foot = f"{'':>{yl_w}}{x0_s}{' ' * (foot_space // 2)}{cb_s}{' ' * (foot_space - foot_space // 2)}{x1_s}"[:inner_w]
     if ansi:
-        mr, mg, mb = hex_to_rgb(cs["muted"])
-        lines.append(f"{_ansi_fg(mr, mg, mb)}{foot:<{inner_w}}{rst}")
+        lines.append(f"{_ansi_fg(cs['muted'], True)}{foot:<{inner_w}}{rst}")
     else:
         lines.append(f"{foot:<{inner_w}}")
 

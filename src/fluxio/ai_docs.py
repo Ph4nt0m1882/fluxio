@@ -272,6 +272,41 @@ def _build_step_thumb() -> Any:
     return fig
 
 
+def _build_hist_thumb() -> Any:
+    import random
+    import fluxio as fx
+
+    rng = random.Random(42)
+    d1 = [rng.gauss(62.0, 9.5) for _ in range(360)]
+    d2 = [rng.gauss(38.0, 6.8) for _ in range(360)]
+
+    fig = fx.Figure(rows=1, cols=2, title="Hist — Overlaid KDE & Stacked Distributions", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").hist(
+        {"Baseline": d1, "Flash": d2},
+        bins=16,
+        histtype="stepfilled",
+        kde=True,
+        color=["#f97316", "#38bdf8"],
+        card_title="stepfilled + Gaussian KDE",
+        xlabel="Latency (ms)",
+    ).threshold(x=82.0, label="SLO", color="#ef4444")
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").hist(
+        {"Flash": d2, "Baseline": d1},
+        bins=14,
+        histtype="stack",
+        stat="percent",
+        color=["#22c55e", "#a855f7"],
+        card_title="Stacked Percent (%)",
+        xlabel="Latency (ms)",
+    )
+    return fig
+
+
 def _build_hist2d_thumb() -> Any:
     import fluxio as fx
 
@@ -362,6 +397,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="Unified staircase curves (where='post'|'pre'|'mid', ●─○ jump rings) and N+1 interval stairs histograms.",
         builder=_build_step_thumb,
+    ),
+    GalleryEntry(
+        slug="hist",
+        title="Hist — fig.hist()",
+        family="Axis2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-emerald",
+        summary="1D statistical histograms (bar, stepfilled, step, stack, dodge), Silverman Gaussian KDE, cumulative CDF/survival, and thresholds.",
+        builder=_build_hist_thumb,
     ),
     GalleryEntry(
         slug="hist2d",
@@ -793,6 +837,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.bar.Bar": "Bar",
         "fluxio.charts.stem.Stem": "Stem",
         "fluxio.charts.step.Step": "Step",
+        "fluxio.charts.hist.Hist": "Hist",
         "fluxio.charts.hist2d.Hist2D": "Hist2D",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -919,6 +964,7 @@ def generate_stub_pyi() -> str:
         fx.Bar,
         fx.Stem,
         fx.Step,
+        fx.Hist,
         fx.Hist2D,
         fx.FigureStyle,
         fx.SubplotSlot,
@@ -937,6 +983,7 @@ def generate_stub_pyi() -> str:
         "barh",
         "step",
         "stairs",
+        "hist",
         "hist2d",
         "show",
         "save",

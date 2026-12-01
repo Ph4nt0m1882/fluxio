@@ -50,6 +50,7 @@ import {
   getField2DCameraState,
   resetAllField2DCameras,
 } from "../src/charts/field2d";
+import { computeHistBounds } from "../src/charts/hist";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -1241,6 +1242,59 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       // Colormap sampling returns crisp hex strings across [0, 1]
       expect(sampleFieldColormap(0.0, "plasma")).toMatch(/^#[0-9a-f]{6}$/);
       expect(sampleFieldColormap(1.0, "plasma")).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("parses 1D Hist specs (bar, stepfilled, stack, dodge, KDE curves, and bounds)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_hist1d",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_hist",
+          row: 0,
+          col: 0,
+          kind: "hist",
+          histtype: "stack",
+          orientation: "v",
+          stat: "count",
+          series: [
+            {
+              label: "A",
+              edges: [0, 10, 20, 30],
+              values: [4, 12, 6],
+              kde_x: [0, 15, 30],
+              kde_y: [1.5, 11.2, 2.0],
+              color: "#38bdf8",
+              alpha: 0.72,
+            },
+            {
+              label: "B",
+              edges: [0, 10, 20, 30],
+              values: [3, 8, 5],
+              kde_x: [],
+              kde_y: [],
+              color: "#f97316",
+              alpha: 0.72,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("hist");
+    if (cell.kind === "hist") {
+      expect(cell.histtype).toBe("stack");
+      expect(cell.series).toHaveLength(2);
+      expect(cell.series[0]!.kde_y).toEqual([1.5, 11.2, 2.0]);
+      const b = computeHistBounds(cell);
+      expect(b.xMin).toBeCloseTo(0);
+      expect(b.xMax).toBeCloseTo(30);
+      // Stacked peak at bin 1 is 12 + 8 = 20 (+ headroom)
+      expect(b.yMax).toBeGreaterThanOrEqual(20);
     }
   });
 });
