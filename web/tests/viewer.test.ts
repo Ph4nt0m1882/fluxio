@@ -1370,4 +1370,56 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(s3.get("0_0") ?? 1).toBeCloseTo(1.0, 2);
     }
   });
+
+  it("parses fractional morphing slots and uids on Bar and Hist for switch() animations", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_morph",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "c_bar_m",
+          row: 0,
+          col: 0,
+          kind: "bar",
+          categories: ["A", "B"],
+          series: [
+            {
+              label: "S",
+              values: [10, 30],
+              slots: [0.65, 0.35],
+              uids: ["u0", "u1"],
+            },
+          ],
+        },
+        {
+          id: "c_hist_m",
+          row: 0,
+          col: 1,
+          kind: "hist",
+          series: [
+            {
+              label: "H",
+              edges: [0, 1, 2],
+              values: [5, 12],
+              slots: [0.8, 0.2],
+              colors: ["#38bdf8", "#f97316"],
+            },
+          ],
+        },
+      ],
+    });
+
+    const bCell = fig.cells[0]!;
+    const hCell = fig.cells[1]!;
+    expect(bCell.kind).toBe("bar");
+    expect(hCell.kind).toBe("hist");
+    if (bCell.kind === "bar" && hCell.kind === "hist") {
+      expect(bCell.series[0]!.slots).toEqual([0.65, 0.35]);
+      expect(bCell.series[0]!.uids).toEqual(["u0", "u1"]);
+      expect(hCell.series[0]!.slots).toEqual([0.8, 0.2]);
+      expect(hCell.series[0]!.colors).toEqual(["#38bdf8", "#f97316"]);
+    }
+  });
 });

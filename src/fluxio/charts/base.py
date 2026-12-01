@@ -137,6 +137,30 @@ class Visual:
     def is_dynamic(self) -> bool:
         return False
 
+    @property
+    def morph_duration(self) -> float:
+        return 0.0
+
+    def get_data(self) -> list[Any]:
+        """Extract a self-sufficient, sortable list of `MorphItem`s representing this visual's discrete elements."""
+        raise TypeError(
+            f"`{type(self).__name__}` does not expose discrete `.get_data()` items "
+            f"(supported on `Bar`, `Hist`, `Stem`, and `Scatter`)."
+        )
+
+    def switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+    ) -> Visual:
+        """Swap or reorder discrete elements smoothly across slots (`(i, j)`, `[(i, j), ...]`, or `sorted(v.get_data())`)."""
+        raise TypeError(
+            f"`{type(self).__name__}` represents a continuous field/curve and does not support `.switch(...)`. "
+            f"Use `.switch(...)` on discrete element charts (`Bar`, `Hist`, `Stem`, `Scatter`) or `Figure` grid cells."
+        )
+
     def reset_cursor(self) -> None:
         """Reset any stateful stream/generator cursors to t=0."""
 

@@ -19,6 +19,7 @@ from ..icon import (
     render_icon_svg_markup,
     terminal_display_width,
 )
+from ..morph import MorphItem, MorphTimeline, resolve_switch_state
 from ..theme import MONOSPACE_STACK, hex_to_rgb, resolve_cell_style
 from ..threshold import (
     render_thresholds_pillow_fills,
@@ -229,9 +230,11 @@ class _BarSeries:
     _static_totals: list[bool] = field(default_factory=list, init=False, repr=False)
     _static_colors: list[str | None] = field(default_factory=list, init=False, repr=False)
     _static_icons: list[str | None] = field(default_factory=list, init=False, repr=False)
+    _static_uids: list[str] = field(default_factory=list, init=False, repr=False)
     _uniform_color: str | None = field(default=None, init=False, repr=False)
     _default_icon: str | None = field(default=None, init=False, repr=False)
     _icons: dict[str, Icon] = field(default_factory=dict, init=False, repr=False)
+    _morph: MorphTimeline = field(default_factory=MorphTimeline, init=False, repr=False)
 
     _is_callable: bool = field(default=False, init=False, repr=False)
     _is_iterator: bool = field(default=False, init=False, repr=False)
@@ -288,10 +291,66 @@ class _BarSeries:
         self._uniform_color = u_col
         self._static_colors = pt_cols
         self._static_icons = _expand_bar_icons(ic_val, n, self._default_icon, self._icons)
+        self._static_uids = [f"b_{i}_{cats[i]}" for i in range(n)]
+        self._morph.clear()
 
     @property
     def is_dynamic(self) -> bool:
-        return self._is_callable or self._is_iterator
+        return self._is_callable or self._is_iterator or self._morph.active
+
+    @property
+    def morph_duration(self) -> float:
+        return self._morph.recommended_duration()
+
+    def get_morph_items(self) -> list[MorphItem]:
+        if self._is_callable or self._is_iterator:
+            ev = self.evaluate_bars(0.0, step_index=0)
+            n_ev = len(ev["values"])
+            return [
+                MorphItem(
+                    uid=f"b_{i}_{ev['categories'][i]}",
+                    label=ev["categories"][i],
+                    value=float(ev["values"][i]),
+                    color=ev["colors"][i] or self._uniform_color,
+                    icon=ev["icons"][i],
+                    base=float(ev["bases"][i]),
+                    total=bool(ev["totals"][i]),
+                )
+                for i in range(n_ev)
+            ]
+        n = len(self._static_vals)
+        return [
+            MorphItem(
+                uid=self._static_uids[i] if i < len(self._static_uids) else f"b_{i}_{self._static_cats[i]}",
+                label=self._static_cats[i],
+                value=float(self._static_vals[i]),
+                color=self._static_colors[i] or self._uniform_color,
+                icon=self._static_icons[i],
+                base=float(self._static_bases[i]),
+                total=bool(self._static_totals[i]),
+            )
+            for i in range(n)
+        ]
+
+    def apply_switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+    ) -> None:
+        if self._is_callable or self._is_iterator:
+            raise RuntimeError("Cannot call .switch() on a dynamic callable/generator series.")
+        cur = self.get_morph_items()
+        nxt = resolve_switch_state(cur, swaps_or_items, second_idx)
+        self._morph.record(cur, nxt, step_duration=step_duration)
+        self._static_uids = [it.uid for it in nxt]
+        self._static_cats = [it.label for it in nxt]
+        self._static_vals = [float(it.value) for it in nxt]
+        self._static_bases = [float(it.base) for it in nxt]
+        self._static_totals = [bool(it.total) for it in nxt]
+        self._static_colors = [it.color for it in nxt]
+        self._static_icons = [it.icon for it in nxt]
 
     def reset_cursor(self) -> None:
         self._step_cursor = 0
@@ -328,6 +387,8 @@ class _BarSeries:
         )
         self._static_colors.extend(pt_cols)
         self._static_icons.extend(_expand_bar_icons(icon, k, self._default_icon, self._icons))
+        base_uid = len(self._static_uids)
+        self._static_uids.extend(f"b_{base_uid + i}_{nc[i]}" for i in range(k))
 
     def set_bar(
         self,
@@ -414,8 +475,23 @@ class _BarSeries:
         self,
         t: float,
         step_index: int | None = None,
+        *,
+        total_budget: float | None = None,
+        animated: bool = False,
     ) -> dict[str, Any]:
-        if not self.is_dynamic:
+        if not self._is_callable and not self._is_iterator:
+            if self._morph.active and (animated or float(t) > 0.0):
+                items_t, slots_t = self._morph.interpolate_at(t, total_budget=total_budget)
+                return {
+                    "categories": [it.label for it in items_t],
+                    "values": [float(it.value) for it in items_t],
+                    "bases": [float(it.base) for it in items_t],
+                    "totals": [bool(it.total) for it in items_t],
+                    "colors": [it.color for it in items_t],
+                    "icons": [it.icon for it in items_t],
+                    "slots": slots_t,
+                    "uids": [it.uid for it in items_t],
+                }
             return {
                 "categories": list(self._static_cats),
                 "values": list(self._static_vals),
@@ -423,6 +499,8 @@ class _BarSeries:
                 "totals": list(self._static_totals),
                 "colors": list(self._static_colors),
                 "icons": list(self._static_icons),
+                "slots": [float(i) for i in range(len(self._static_vals))] if self._morph.active else None,
+                "uids": list(self._static_uids),
             }
 
         if self._is_callable:
@@ -735,6 +813,35 @@ class Bar(Axis2D):
     def is_dynamic(self) -> bool:
         return any(sr.is_dynamic for sr in self._series)
 
+    @property
+    def morph_duration(self) -> float:
+        return max((sr.morph_duration for sr in self._series), default=0.0)
+
+    def get_data(self, series: int = 0) -> list[MorphItem]:
+        """Extract a self-sufficient, value-sortable `list[MorphItem]` for `series` (default 0)."""
+        if not self._series:
+            return []
+        if series < 0 or series >= len(self._series):
+            raise IndexError(f"Series index {series} out of range (count={len(self._series)}).")
+        return self._series[series].get_morph_items()
+
+    def switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+        series: int = 0,
+    ) -> Bar:
+        """Swap or reorder bars smoothly across category slots (`(i, j)`, `[(i, j), ...]`, or `sorted(bar.get_data())`)."""
+        if not self._series:
+            return self
+        if series < 0 or series >= len(self._series):
+            raise IndexError(f"Series index {series} out of range (count={len(self._series)}).")
+        self._series[series].apply_switch(swaps_or_items, second_idx, step_duration=step_duration)
+        self._mutation_version += 1
+        return self
+
     def reset_cursor(self) -> None:
         for sr in self._series:
             sr.reset_cursor()
@@ -778,7 +885,10 @@ class Bar(Axis2D):
             if bake_duration is not None and sr.is_dynamic:
                 sr.reset_cursor()
                 n_baked = max(1, int(round(bake_duration * fps)))
-                frs = [sr.evaluate_bars(i / fps, step_index=i) for i in range(n_baked)]
+                frs = [
+                    sr.evaluate_bars(i / fps, step_index=i, total_budget=bake_duration, animated=True)
+                    for i in range(n_baked)
+                ]
                 raw_frames_per_sr.append(frs)
                 raw_cur_evals.append(frs[0])
             else:
@@ -821,20 +931,23 @@ class Bar(Axis2D):
                 used_icon_ids.add(sr._default_icon)
 
             rep_ic = next((x for x in ca["icons"] if x is not None), sr._default_icon)
-            series_specs.append(
-                {
-                    "label": sr.label,
-                    "values": ca["values"],
-                    "bases": ca["bases"],
-                    "totals": ca["totals"],
-                    "colors": ca["colors"],
-                    "icons": ca["icons"],
-                    "color": sr._uniform_color,
-                    "icon": rep_ic,
-                    "alpha": sr.alpha,
-                    "frames": baked_frames_by_sr[idx],
-                }
-            )
+            sr_spec: dict[str, Any] = {
+                "label": sr.label,
+                "values": ca["values"],
+                "bases": ca["bases"],
+                "totals": ca["totals"],
+                "colors": ca["colors"],
+                "icons": ca["icons"],
+                "color": sr._uniform_color,
+                "icon": rep_ic,
+                "alpha": sr.alpha,
+                "frames": baked_frames_by_sr[idx],
+            }
+            if ca.get("slots") is not None:
+                sr_spec["slots"] = ca["slots"]
+            if ca.get("uids") is not None:
+                sr_spec["uids"] = ca["uids"]
+            series_specs.append(sr_spec)
 
         icons_dict = {
             iid: all_known_icons[iid].to_dict()
@@ -941,10 +1054,12 @@ def _align_series_to_categories(
     src_tots = list(ev.get("totals") or ())
     src_cols = list(ev.get("colors") or ())
     src_ics = list(ev.get("icons") or ())
+    src_slots = ev.get("slots")
+    src_uids = ev.get("uids")
     cats_list = list(categories)
     if cats_list == src_cats:
         n = len(src_vals)
-        return {
+        aligned_res: dict[str, Any] = {
             "categories": cats_list,
             "values": [float(v) for v in src_vals],
             "bases": [float(src_bases[i]) if i < len(src_bases) else 0.0 for i in range(n)],
@@ -952,13 +1067,19 @@ def _align_series_to_categories(
             "colors": [src_cols[i] if i < len(src_cols) else None for i in range(n)],
             "icons": [src_ics[i] if i < len(src_ics) else None for i in range(n)],
         }
+        if src_slots is not None:
+            aligned_res["slots"] = [float(s) for s in src_slots]
+        if src_uids is not None:
+            aligned_res["uids"] = [str(u) for u in src_uids]
+        return aligned_res
     idx_map = {c: i for i, c in enumerate(src_cats)}
     out_v: list[float] = []
     out_b: list[float] = []
     out_t: list[bool] = []
     out_c: list[str | None] = []
     out_ic: list[str | None] = []
-    for cat in cats_list:
+    out_uids: list[str] = []
+    for k_idx, cat in enumerate(cats_list):
         j = idx_map.get(cat)
         if j is None or j >= len(src_vals):
             out_v.append(0.0)
@@ -966,13 +1087,15 @@ def _align_series_to_categories(
             out_t.append(False)
             out_c.append(None)
             out_ic.append(None)
+            out_uids.append(f"b_pad_{k_idx}_{cat}")
         else:
             out_v.append(float(src_vals[j]))
             out_b.append(float(src_bases[j]) if j < len(src_bases) else 0.0)
             out_t.append(bool(src_tots[j]) if j < len(src_tots) else False)
             out_c.append(src_cols[j] if j < len(src_cols) else None)
             out_ic.append(src_ics[j] if j < len(src_ics) else None)
-    return {
+            out_uids.append(str(src_uids[j]) if (src_uids is not None and j < len(src_uids)) else f"b_{j}_{cat}")
+    res_dict: dict[str, Any] = {
         "categories": cats_list,
         "values": out_v,
         "bases": out_b,
@@ -980,6 +1103,9 @@ def _align_series_to_categories(
         "colors": out_c,
         "icons": out_ic,
     }
+    if src_uids is not None:
+        res_dict["uids"] = out_uids
+    return res_dict
 
 
 def _apply_bar_sort(
@@ -1063,8 +1189,9 @@ def compute_placed_bars(
     bw = max(0.10, min(0.96, float(cell.get("bar_width", 0.72))))
     out: list[_PlacedBarRect] = []
 
-    def _slot_center(i: int) -> float:
-        return float(n_cats - 1 - i) if orient == "h" else float(i)
+    def _slot_center(i: int, sr_slots: Sequence[float] | None = None) -> float:
+        raw_s = float(sr_slots[i]) if (sr_slots is not None and i < len(sr_slots)) else float(i)
+        return float(n_cats - 1) - raw_s if orient == "h" else raw_s
 
     if mode == "waterfall":
         sr0 = series_list[0]
@@ -1072,10 +1199,11 @@ def compute_placed_bars(
         tots0 = sr0.get("totals") or []
         cols0 = sr0.get("colors") or []
         ics0 = sr0.get("icons") or []
+        slots0 = sr0.get("slots")
         sw_wf = bw * 0.78
         running = 0.0
         for c_i, cat_name in enumerate(cats):
-            sc = _slot_center(c_i)
+            sc = _slot_center(c_i, slots0)
             c0, c1 = sc - sw_wf * 0.5, sc + sw_wf * 0.5
             is_tot = bool(tots0[c_i]) if c_i < len(tots0) else False
             raw_v = float(vals0[c_i]) if c_i < len(vals0) else 0.0
@@ -1123,9 +1251,9 @@ def compute_placed_bars(
         gap = (0.06 * bw) if k_ser > 1 else 0.0
         sw = (bw - gap * (k_ser - 1)) / k_ser
         for c_i, cat_name in enumerate(cats):
-            sc = _slot_center(c_i)
-            start_c = sc - bw * 0.5
             for s_i, sr in enumerate(series_list):
+                sc = _slot_center(c_i, sr.get("slots"))
+                start_c = sc - bw * 0.5
                 vals = sr.get("values") or []
                 bases = sr.get("bases") or []
                 cols = sr.get("colors") or []
@@ -1170,8 +1298,9 @@ def compute_placed_bars(
 
     # `stacked` or `percent`
     sw_stack = bw * 0.80
+    slots_primary = series_list[0].get("slots") if series_list else None
     for c_i, cat_name in enumerate(cats):
-        sc = _slot_center(c_i)
+        sc = _slot_center(c_i, slots_primary)
         c0, c1 = sc - sw_stack * 0.5, sc + sw_stack * 0.5
         col_raw = [
             float((sr.get("values") or [0.0])[c_i])

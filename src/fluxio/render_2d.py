@@ -678,7 +678,7 @@ def save_gif(
 
     frames: list[Image.Image] = []
     for i in range(n_frames):
-        t = i / fps
+        t = (i / fps) if i > 0 else 1e-7
         spec = fig.to_spec(t=t, step_index=i)
         rgba = render_spec_to_image(spec, scale=scale)
         flat = Image.new("RGB", rgba.size, bg_rgb)
@@ -712,7 +712,7 @@ def save_video(
         )
 
     n_frames = max(2, int(round(duration * fps)))
-    first_spec = fig.to_spec(t=0.0, step_index=0)
+    first_spec = fig.to_spec(t=1e-7, step_index=0)
     sample_img = render_spec_to_image(first_spec, scale=scale)
 
     w = sample_img.width - (sample_img.width % 2)

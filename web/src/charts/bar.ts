@@ -253,7 +253,11 @@ export function computePlacedCanvasBars(
   const orient = cell.orientation;
   const mode = cell.mode;
   const bw = cell.bar_width;
-  const slotCenter = (i: number): number => {
+  const slotCenter = (i: number, srSlots?: number[]): number => {
+    if (srSlots && typeof srSlots[i] === "number" && Number.isFinite(srSlots[i])) {
+      const rawS = srSlots[i]!;
+      return orient === "h" ? nCats - 1 - rawS : rawS;
+    }
     const cName = cats[i]!;
     if (slotMap && slotMap.has(cName)) {
       return slotMap.get(cName)!;
@@ -267,7 +271,7 @@ export function computePlacedCanvasBars(
     const swWf = bw * 0.78;
     let running = 0;
     for (let c = 0; c < nCats; c++) {
-      const sc = slotCenter(c);
+      const sc = slotCenter(c, sr0.slots);
       const c0 = sc - swWf * 0.5;
       const c1 = sc + swWf * 0.5;
       const isTot = Boolean(sr0.totals[c]);
@@ -315,9 +319,9 @@ export function computePlacedCanvasBars(
     const gap = kSer > 1 ? 0.06 * bw : 0;
     const sw = (bw - gap * (kSer - 1)) / kSer;
     for (let c = 0; c < nCats; c++) {
-      const sc = slotCenter(c);
-      const startC = sc - bw * 0.5;
       cell.series.forEach((sr, sIdx) => {
+        const sc = slotCenter(c, sr.slots);
+        const startC = sc - bw * 0.5;
         const rawV = Number.isFinite(sr.values[c]) ? sr.values[c]! : 0;
         const baseV = Number.isFinite(sr.bases[c]) ? sr.bases[c]! : 0;
         const v0 = baseV;
@@ -354,8 +358,9 @@ export function computePlacedCanvasBars(
   }
 
   const swStack = bw * 0.8;
+  const primarySlots = cell.series[0]?.slots;
   for (let c = 0; c < nCats; c++) {
-    const sc = slotCenter(c);
+    const sc = slotCenter(c, primarySlots);
     const c0 = sc - swStack * 0.5;
     const c1 = sc + swStack * 0.5;
     const colRaw = cell.series.map((sr) =>
@@ -585,8 +590,12 @@ function renderBarCategoryLabels(
     );
     const slotPxW = area.width / Math.max(1, nCats);
     cell.categories.forEach((cLbl, cIdx) => {
-      if (!slotMap && cIdx % catStride !== 0) return;
-      const slotPos = slotMap?.get(cLbl) ?? cIdx;
+      const expSlot = cell.series[0]?.slots?.[cIdx];
+      if (!slotMap && expSlot === undefined && cIdx % catStride !== 0) return;
+      const slotPos =
+        typeof expSlot === "number" && Number.isFinite(expSlot)
+          ? expSlot
+          : (slotMap?.get(cLbl) ?? cIdx);
       const px = dataToCanvasX(slotPos, area, bounds);
       const fit = truncateCanvasText(
         ctx,
@@ -603,8 +612,12 @@ function renderBarCategoryLabels(
       Math.ceil(nCats / Math.max(2, Math.floor(area.height / (18 * s)))),
     );
     cell.categories.forEach((cLbl, cIdx) => {
-      if (!slotMap && cIdx % catStride !== 0) return;
-      const slotPos = slotMap?.get(cLbl) ?? nCats - 1 - cIdx;
+      const expSlot = cell.series[0]?.slots?.[cIdx];
+      if (!slotMap && expSlot === undefined && cIdx % catStride !== 0) return;
+      const slotPos =
+        typeof expSlot === "number" && Number.isFinite(expSlot)
+          ? nCats - 1 - expSlot
+          : (slotMap?.get(cLbl) ?? nCats - 1 - cIdx);
       const py = dataToCanvasY(slotPos, area, bounds);
       const fit = truncateCanvasText(ctx, cLbl, maxYTickWidth + 4 * s);
       ctx.fillText(fit, area.x - 8 * s, py);
@@ -1318,12 +1331,16 @@ export function renderBarChart(
       return;
     }
 
-    // Dynamic Bar: cache card surface + header + axes + threshold fill; glide sorted race bars & labels at 60 FPS!
+    // Dynamic Bar: cache card surface + header + axes + threshold fill; glide sorted race or switch() morph bars & labels at 60 FPS!
+    const isMorphSlots = cell.series.some(
+      (s) => Array.isArray(s.slots) && s.slots.length > 0,
+    );
     const isRace = Boolean(cell.sort);
-    const catKey = isRace
+    const isDynamicCats = isRace || isMorphSlots;
+    const catKey = isDynamicCats
       ? [...cell.categories].sort().join(",")
       : cell.categories.join(",");
-    const key = `barDyn|${pw}x${ph}|${dpr}|${hStep}|${playing}|${bKey}|${cell.orientation}|${cell.mode}|${cell.sort}|${catKey}|${cell.thresholds.length}`;
+    const key = `barDyn|${pw}x${ph}|${dpr}|${hStep}|${playing}|${bKey}|${cell.orientation}|${cell.mode}|${cell.sort}|${isMorphSlots}|${catKey}|${cell.thresholds.length}`;
     if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
       cacheEntry.canvas.width = pw;
       cacheEntry.canvas.height = ph;
@@ -1355,7 +1372,7 @@ export function renderBarChart(
           true,
           playing,
         );
-        renderBarScaffold(cctx, cell, localLayout, cs, isRace);
+        renderBarScaffold(cctx, cell, localLayout, cs, isDynamicCats);
         renderAxis2DThresholdFills(
           cctx,
           localLayout.area,
@@ -1384,15 +1401,16 @@ export function renderBarChart(
     );
     if (cacheEntry.plotMeta) {
       const wLayout = cacheEntry.plotMeta.layout;
-      const raceSlots = isRace
-        ? stepBarRaceSlots(
-            cell.id,
-            cell.categories,
-            cell.orientation,
-            typeof performance !== "undefined" ? performance.now() : Date.now(),
-          ).slots
-        : undefined;
-      if (isRace) {
+      const raceSlots =
+        isRace && !isMorphSlots
+          ? stepBarRaceSlots(
+              cell.id,
+              cell.categories,
+              cell.orientation,
+              typeof performance !== "undefined" ? performance.now() : Date.now(),
+            ).slots
+          : undefined;
+      if (isDynamicCats) {
         renderBarCategoryLabels(ctx, cell, wLayout, cs, raceSlots);
       }
       const placedDyn = computePlacedCanvasBars(cell, cs, icLookup, raceSlots);

@@ -1053,6 +1053,7 @@ class SubplotSlot:
         linewidth: float = 2.0,
         alpha: float | None = None,
         color: str | Sequence[str] | None = None,
+        cmap: str | None = None,
         label: str = "",
         unit: str = "",
         precision: int | None = None,
@@ -1089,6 +1090,7 @@ class SubplotSlot:
             linewidth=linewidth,
             alpha=alpha,
             color=color,
+            cmap=cmap,
             label=label,
             unit=unit,
             precision=precision,
@@ -1213,6 +1215,30 @@ class SubplotSlot:
             col_span=col_span,
         )
 
+    def _get_slot_visual(self) -> Visual:
+        for cell in self._figure.cells:
+            if cell.row == self._row and cell.col == self._col:
+                return cell
+        raise KeyError(f"No visualization attached at Figure slot ({self._row}, {self._col}).")
+
+    def get_data(self, *args: Any, **kwargs: Any) -> list[Any]:
+        """Extract sortable `MorphItem` elements from the visualization at `(row, col)`."""
+        return self._get_slot_visual().get_data(*args, **kwargs)
+
+    def switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+    ) -> Visual:
+        """Swap or reorder discrete elements inside the visualization at `(row, col)`."""
+        return self._get_slot_visual().switch(
+            swaps_or_items,
+            second_idx,
+            step_duration=step_duration,
+        )
+
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -1270,6 +1296,79 @@ class Figure:
     @property
     def is_dynamic(self) -> bool:
         return any(c.is_dynamic for c in self.cells)
+
+    @property
+    def morph_duration(self) -> float:
+        return max((c.morph_duration for c in self.cells), default=0.0)
+
+    def _swap_grid_cells(self, pos_a: tuple[int, int], pos_b: tuple[int, int]) -> None:
+        r1, c1 = int(pos_a[0]), int(pos_a[1])
+        r2, c2 = int(pos_b[0]), int(pos_b[1])
+        self._validate_bounds(r1, c1, 1, 1)
+        self._validate_bounds(r2, c2, 1, 1)
+        vis_a = next((v for v in self.cells if v.row == r1 and v.col == c1), None)
+        vis_b = next((v for v in self.cells if v.row == r2 and v.col == c2), None)
+        if vis_a is not None:
+            vis_a.row, vis_a.col = r2, c2
+            vis_a.id = f"cell_{r2}_{c2}"
+        if vis_b is not None:
+            vis_b.row, vis_b.col = r1, c1
+            vis_b.id = f"cell_{r1}_{c1}"
+        self._occupied = {
+            (r, c)
+            for v in self.cells
+            for r in range(v.row, v.row + v.row_span)
+            for c in range(v.col, v.col + v.col_span)
+        }
+
+    def get_data(self, row: int = 0, col: int = 0, **kwargs: Any) -> list[Any]:
+        """Extract sortable `MorphItem` elements from `(row, col)` (or the sole cell of a 1x1 `Figure`)."""
+        for v in self.cells:
+            if v.row == row and v.col == col:
+                return v.get_data(**kwargs)
+        if len(self.cells) == 1 and row == 0 and col == 0:
+            return self.cells[0].get_data(**kwargs)
+        raise KeyError(f"No visualization attached at Figure slot ({row}, {col}).")
+
+    def switch(
+        self,
+        a: Any,
+        b: Any = None,
+        *,
+        step_duration: float | None = None,
+    ) -> Figure:
+        """Swap two subplot grid positions `fig.switch((r1, c1), (r2, c2))` or delegate to a 1x1 Figure's chart."""
+        if (
+            b is not None
+            and isinstance(a, tuple)
+            and isinstance(b, tuple)
+            and len(a) == 2
+            and len(b) == 2
+            and isinstance(a[0], int)
+            and isinstance(b[0], int)
+        ):
+            self._swap_grid_cells(a, b)
+            return self
+        if (
+            b is None
+            and isinstance(a, Sequence)
+            and not isinstance(a, (str, bytes))
+            and len(a) > 0
+            and isinstance(a[0], Sequence)
+            and len(a[0]) == 2
+            and isinstance(a[0][0], tuple)
+            and isinstance(a[0][1], tuple)
+        ):
+            for pa, pb in a:
+                self._swap_grid_cells(pa, pb)
+            return self
+        if len(self.cells) == 1:
+            self.cells[0].switch(a, b, step_duration=step_duration)
+            return self
+        raise TypeError(
+            "On a multi-cell Figure, call `fig.switch((r1, c1), (r2, c2))` to swap subplots, "
+            "or `fig[r, c].switch(...)` to morph elements inside a specific subplot."
+        )
 
     def _parse_grid_key(self, key: tuple[int, int] | int) -> tuple[int, int]:
         if isinstance(key, int):
@@ -2563,6 +2662,7 @@ class Figure:
         linewidth: float = 2.0,
         alpha: float | None = None,
         color: str | Sequence[str] | None = None,
+        cmap: str | None = None,
         label: str = "",
         unit: str = "",
         precision: int | None = None,
@@ -2595,6 +2695,7 @@ class Figure:
                             weights=weights,
                             kde=kde if kde else None,
                             color=color,
+                            cmap=cmap,
                             alpha=alpha,
                             label=label,
                             card_title=card_title or None,
@@ -2619,6 +2720,7 @@ class Figure:
             linewidth=linewidth,
             alpha=alpha,
             color=color,
+            cmap=cmap,
             label=label,
             unit=unit,
             precision=precision,
@@ -2877,7 +2979,7 @@ class Figure:
         return f"<fluxio.Figure{label} grid={self.rows}x{self.cols} cells={len(self.cells)}>"
 
     def _repr_html_(self) -> str:
-        bake = 5.0 if self.is_dynamic else None
+        bake = max(5.0, self.morph_duration) if self.is_dynamic else None
         old_fps = self.fps
         if bake is not None and self.fps > 24:
             self.fps = 24

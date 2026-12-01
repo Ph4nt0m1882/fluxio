@@ -33,6 +33,7 @@ from .charts import (
 )
 from .figure import Figure, FigureStyle, SubplotSlot
 from .icon import Icon
+from .morph import MorphItem
 from .protocol import NumberCell, ToolbarConfig
 from .threshold import Threshold
 from .text_render import render_spec_to_terminal
@@ -65,6 +66,7 @@ __all__ = [
     "Hist2D",
     "Icon",
     "Indicator",
+    "MorphItem",
     "Number",
     "NumberCell",
     "Plot",

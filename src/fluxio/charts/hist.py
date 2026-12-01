@@ -17,6 +17,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from ..morph import MorphItem, MorphTimeline, resolve_switch_state
 from ..theme import MONOSPACE_STACK, resolve_cell_style
 from ..threshold import (
     render_thresholds_pillow_fills,
@@ -28,12 +29,23 @@ from .bar import normalize_bar_orientation
 from .base import register_chart_renderers
 from .braille import BrailleCanvas, _ansi_fg
 from .families import (
+    FIELD_COLORMAPS,
     Axis2D,
     compute_axis_ticks,
     format_tick_number,
     normalize_legend_pos,
     pick_series_color,
+    sample_field_colormap_hex,
 )
+
+
+def _normalize_hist_cmap(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    key = str(raw).strip().lower()
+    if key in FIELD_COLORMAPS:
+        return key
+    raise ValueError(f"Invalid Hist cmap={raw!r}. Expected one of {sorted(FIELD_COLORMAPS)}.")
 from .hist2d import _resolve_1d_edges, _to_float_seq
 from .plot import (
     _draw_dashed_polyline_pillow,
@@ -207,6 +219,8 @@ class _HistSeriesEntry:
     samples: list[float]
     weights: list[float] | None = None
     color: str | None = None
+    bin_colors: list[str] | None = None
+    cmap: str | None = None
     alpha: float | None = None
     kde: bool | None = None
     fn_source: Callable[[float], Sequence[float]] | None = None
@@ -237,6 +251,7 @@ class Hist(Axis2D):
         linewidth: float = 2.0,
         alpha: float | None = None,
         color: str | Sequence[str] | None = None,
+        cmap: str | None = None,
         label: str = "",
         unit: str = "",
         precision: int | None = None,
@@ -315,15 +330,18 @@ class Hist(Axis2D):
         self.gap = max(0.0, min(0.45, float(gap)))
         self.bar_radius = max(0.0, float(bar_radius))
         self.linewidth = max(0.8, float(linewidth))
+        self.cmap = _normalize_hist_cmap(cmap)
         self.unit = str(unit)
         self.precision = precision
         self._series: list[_HistSeriesEntry] = []
+        self._morph = MorphTimeline()
 
         if data is not None:
             self.hist(
                 data,
                 weights=weights,
                 color=color,
+                cmap=cmap,
                 alpha=alpha,
                 kde=kde,
                 label=label,
@@ -331,7 +349,54 @@ class Hist(Axis2D):
 
     @property
     def is_dynamic(self) -> bool:
-        return any(s.fn_source is not None or s.iter_source is not None for s in self._series)
+        return any(s.fn_source is not None or s.iter_source is not None for s in self._series) or self._morph.active
+
+    @property
+    def morph_duration(self) -> float:
+        return self._morph.recommended_duration()
+
+    def get_data(self, series: int = 0) -> list[MorphItem]:
+        """Extract one self-sufficient, value-sortable `MorphItem` per histogram bin (`series`, default 0)."""
+        if series == 0 and self._morph.keyframes:
+            return [it.clone() for it in self._morph.keyframes[-1]]
+        compiled = self._compile_all_series_at(t=0.0, step_index=0)
+        if not compiled or series < 0 or series >= len(compiled):
+            return []
+        sr = compiled[series]
+        edges = sr["edges"]
+        vals = sr["values"]
+        cols = sr.get("colors") or []
+        u_col = sr.get("color")
+        nb = min(len(vals), max(0, len(edges) - 1))
+        return [
+            MorphItem(
+                uid=f"hbin_{ib}",
+                label=f"[{edges[ib]:g}, {edges[ib + 1]:g})",
+                value=float(vals[ib]),
+                x=0.5 * (float(edges[ib]) + float(edges[ib + 1])),
+                color=(cols[ib] if ib < len(cols) and cols[ib] else u_col),
+            )
+            for ib in range(nb)
+        ]
+
+    def switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+        series: int = 0,
+    ) -> Hist:
+        """Swap or reorder histogram columns across bin slots without shrinking/growing heights during swaps."""
+        if series != 0:
+            raise ValueError("Hist.switch(...) currently targets primary series 0.")
+        cur = self.get_data(series=0)
+        if not cur:
+            return self
+        nxt = resolve_switch_state(cur, swaps_or_items, second_idx)
+        self._morph.record(cur, nxt, step_duration=step_duration)
+        self._mutation_version = getattr(self, "_mutation_version", 0) + 1
+        return self
 
     def hist(
         self,
@@ -347,6 +412,7 @@ class Hist(Axis2D):
         kde: bool | None = None,
         orientation: str | None = None,
         color: str | Sequence[str] | None = None,
+        cmap: str | None = None,
         alpha: float | None = None,
         label: str = "",
         card_title: str | None = None,
@@ -393,6 +459,12 @@ class Hist(Axis2D):
 
         ws_list = _to_float_seq(weights) if weights is not None else None
         col_str = color if isinstance(color, str) else None
+        bin_cols = (
+            [str(c) for c in color]
+            if (isinstance(color, Sequence) and not isinstance(color, str) and color)
+            else None
+        )
+        eff_cmap = _normalize_hist_cmap(cmap) if cmap is not None else self.cmap
 
         if callable(data):
             self._series.append(
@@ -401,6 +473,8 @@ class Hist(Axis2D):
                     samples=[],
                     weights=ws_list,
                     color=col_str,
+                    bin_colors=bin_cols,
+                    cmap=eff_cmap,
                     alpha=alpha,
                     kde=kde,
                     fn_source=data,
@@ -413,6 +487,8 @@ class Hist(Axis2D):
                     samples=[],
                     weights=ws_list,
                     color=col_str,
+                    bin_colors=bin_cols,
+                    cmap=eff_cmap,
                     alpha=alpha,
                     kde=kde,
                     iter_source=data,
@@ -428,10 +504,13 @@ class Hist(Axis2D):
                     samples=vals,
                     weights=ws_list,
                     color=col_str,
+                    bin_colors=bin_cols,
+                    cmap=eff_cmap,
                     alpha=alpha,
                     kde=kde,
                 )
             )
+        self._morph.clear()
         self._mutation_version = getattr(self, "_mutation_version", 0) + 1
         return self
 
@@ -462,7 +541,14 @@ class Hist(Axis2D):
             return s.samples
         return s.samples
 
-    def _compile_all_series_at(self, t: float = 0.0, step_index: int | None = None) -> list[dict[str, Any]]:
+    def _compile_all_series_at(
+        self,
+        t: float = 0.0,
+        step_index: int | None = None,
+        *,
+        total_budget: float | None = None,
+        animated: bool = False,
+    ) -> list[dict[str, Any]]:
         raw_per_series = [self._evaluate_raw_samples(s, t, step_index) for s in self._series]
         pooled = [v for arr in raw_per_series for v in arr if math.isfinite(v)]
         dom_lim = self.xlim if self.orientation == "v" else self.ylim
@@ -487,33 +573,59 @@ class Hist(Axis2D):
                 want_kde,
             )
             eff_alpha = s.alpha if s.alpha is not None else default_alpha
-            out_specs.append(
-                {
-                    "label": s.label,
-                    "edges": shared_edges,
-                    "values": b_vals,
-                    "kde_x": kx,
-                    "kde_y": ky,
-                    "color": s.color,
-                    "alpha": max(0.05, min(1.0, float(eff_alpha))),
-                }
-            )
+            nb = len(b_vals)
+            per_bin_cols: list[str | None] | None = None
+            if s.bin_colors:
+                per_bin_cols = [s.bin_colors[i % len(s.bin_colors)] for i in range(nb)]
+            elif s.cmap and s.color is None and nb > 0:
+                per_bin_cols = [
+                    sample_field_colormap_hex(i / max(1, nb - 1), s.cmap)
+                    for i in range(nb)
+                ]
+            sr_entry: dict[str, Any] = {
+                "label": s.label,
+                "edges": shared_edges,
+                "values": b_vals,
+                "kde_x": kx,
+                "kde_y": ky,
+                "color": s.color,
+                "alpha": max(0.05, min(1.0, float(eff_alpha))),
+            }
+            if per_bin_cols is not None:
+                sr_entry["colors"] = per_bin_cols
+            out_specs.append(sr_entry)
+
+        if self._morph.active and out_specs:
+            if animated or float(t) > 0.0:
+                items_t, slots_t = self._morph.interpolate_at(t, total_budget=total_budget)
+            else:
+                items_t = [it.clone() for it in self._morph.keyframes[-1]]
+                slots_t = [float(i) for i in range(len(items_t))]
+            out_specs[0]["values"] = [float(it.value) for it in items_t]
+            out_specs[0]["colors"] = [it.color for it in items_t]
+            out_specs[0]["slots"] = slots_t
+            out_specs[0]["uids"] = [it.uid for it in items_t]
+
         return out_specs
 
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]:
-        compiled = self._compile_all_series_at(t=t, step_index=step_index)
-        return {
-            "id": self.id,
-            "series_data": [
-                {
-                    "edges": c["edges"],
-                    "values": c["values"],
-                    "kde_x": c["kde_x"],
-                    "kde_y": c["kde_y"],
-                }
-                for c in compiled
-            ],
-        }
+        compiled = self._compile_all_series_at(t=t, step_index=step_index, animated=True)
+        updates: list[dict[str, Any]] = []
+        for c in compiled:
+            u_item: dict[str, Any] = {
+                "edges": c["edges"],
+                "values": c["values"],
+                "kde_x": c["kde_x"],
+                "kde_y": c["kde_y"],
+            }
+            if c.get("colors") is not None:
+                u_item["colors"] = c["colors"]
+            if c.get("slots") is not None:
+                u_item["slots"] = c["slots"]
+            if c.get("uids") is not None:
+                u_item["uids"] = c["uids"]
+            updates.append(u_item)
+        return {"id": self.id, "series_data": updates}
 
     def to_dict(
         self,
@@ -524,24 +636,38 @@ class Hist(Axis2D):
         bake_duration: float | None = None,
         fps: int = 60,
     ) -> dict[str, Any]:
-        series_t0 = self._compile_all_series_at(t=t, step_index=step_index)
         if bake_duration is not None and bake_duration > 0 and self.is_dynamic:
             n_frames = max(2, int(round(bake_duration * fps)))
             per_frame = [
-                self._compile_all_series_at(t=i / fps, step_index=i)
+                self._compile_all_series_at(
+                    t=i / fps,
+                    step_index=i,
+                    total_budget=bake_duration,
+                    animated=True,
+                )
                 for i in range(n_frames)
             ]
+            series_t0 = [dict(sr0) for sr0 in per_frame[0]]
             for s_idx, sr in enumerate(series_t0):
-                sr["frames"] = [
-                    {
-                        "edges": per_frame[f_i][s_idx]["edges"],
-                        "values": per_frame[f_i][s_idx]["values"],
-                        "kde_x": per_frame[f_i][s_idx]["kde_x"],
-                        "kde_y": per_frame[f_i][s_idx]["kde_y"],
+                frs_out: list[dict[str, Any]] = []
+                for f_i in range(n_frames):
+                    pf = per_frame[f_i][s_idx]
+                    fr_d: dict[str, Any] = {
+                        "edges": pf["edges"],
+                        "values": pf["values"],
+                        "kde_x": pf["kde_x"],
+                        "kde_y": pf["kde_y"],
                     }
-                    for f_i in range(n_frames)
-                ]
+                    if pf.get("colors") is not None:
+                        fr_d["colors"] = pf["colors"]
+                    if pf.get("slots") is not None:
+                        fr_d["slots"] = pf["slots"]
+                    if pf.get("uids") is not None:
+                        fr_d["uids"] = pf["uids"]
+                    frs_out.append(fr_d)
+                sr["frames"] = frs_out
         else:
+            series_t0 = self._compile_all_series_at(t=t, step_index=step_index)
             for sr in series_t0:
                 sr["frames"] = None
 
@@ -631,6 +757,7 @@ def hist(
     linewidth: float = 2.0,
     alpha: float | None = None,
     color: str | Sequence[str] | None = None,
+    cmap: str | None = None,
     label: str = "",
     unit: str = "",
     precision: int | None = None,
@@ -675,6 +802,7 @@ def hist(
         linewidth=linewidth,
         alpha=alpha,
         color=color,
+        cmap=cmap,
         label=label,
         unit=unit,
         precision=precision,
@@ -951,11 +1079,19 @@ def _render_hist_pillow(
                     sdraw.polygon(pts_px, fill=rgba(s_col, s_alpha))
                 sdraw.line(pts_px, fill=rgba(s_col, 0.96), width=lw)
         else:
+            b_cols = sr.get("colors") or []
+            sr_slots = sr.get("slots")
+            mean_span = (edges[-1] - edges[0]) / max(1, len(edges) - 1) if len(edges) >= 2 else 1.0
             for ib in range(nb):
                 v = vals[ib]
                 if abs(v) <= 1e-12:
                     continue
-                e0, e1 = edges[ib], edges[ib + 1]
+                b_col = str(b_cols[ib]) if (ib < len(b_cols) and b_cols[ib]) else s_col
+                if sr_slots is not None and ib < len(sr_slots) and len(edges) >= 2:
+                    e0 = edges[0] + float(sr_slots[ib]) * mean_span
+                    e1 = e0 + mean_span
+                else:
+                    e0, e1 = edges[ib], edges[ib + 1]
                 span_e = e1 - e0
                 pad_e = span_e * gap_f * 0.5
                 if htype == "dodge":
@@ -985,8 +1121,8 @@ def _render_hist_pillow(
                     sdraw.rounded_rectangle(
                         [rx0, ry0, rx1, ry1],
                         radius=r_eff,
-                        fill=rgba(s_col, s_alpha),
-                        outline=rgba(s_col, min(1.0, s_alpha + 0.25)),
+                        fill=rgba(b_col, s_alpha),
+                        outline=rgba(b_col, min(1.0, s_alpha + 0.25)),
                         width=max(1, int(round(1.1 * s))),
                     )
 
@@ -1145,11 +1281,19 @@ def _render_hist_svg(
                     out.append(f'  <path d="{" ".join(cmds)} Z" fill="{s_col}" fill-opacity="{s_alpha:.2f}" />')
                 out.append(f'  <path d="{" ".join(cmds)}" fill="none" stroke="{s_col}" stroke-width="{lw:.2f}" stroke-linejoin="round" />')
         else:
+            b_cols = sr.get("colors") or []
+            sr_slots = sr.get("slots")
+            mean_span = (edges[-1] - edges[0]) / max(1, len(edges) - 1) if len(edges) >= 2 else 1.0
             for ib in range(nb):
                 v = vals[ib]
                 if abs(v) <= 1e-12:
                     continue
-                e0, e1 = edges[ib], edges[ib + 1]
+                b_col_esc = html.escape(str(b_cols[ib])) if (ib < len(b_cols) and b_cols[ib]) else s_col
+                if sr_slots is not None and ib < len(sr_slots) and len(edges) >= 2:
+                    e0 = edges[0] + float(sr_slots[ib]) * mean_span
+                    e1 = e0 + mean_span
+                else:
+                    e0, e1 = edges[ib], edges[ib + 1]
                 span_e = e1 - e0
                 pad_e = span_e * gap_f * 0.5
                 if htype == "dodge":
@@ -1177,7 +1321,7 @@ def _render_hist_svg(
                 r_eff = min(rad_px, (rx1 - rx0) * 0.45, (ry1 - ry0) * 0.45)
                 out.append(
                     f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(0.6, rx1 - rx0):.2f}" height="{max(0.6, ry1 - ry0):.2f}" '
-                    f'rx="{max(0.0, r_eff):.1f}" fill="{s_col}" fill-opacity="{s_alpha:.2f}" stroke="{s_col}" stroke-opacity="0.9" stroke-width="1" />'
+                    f'rx="{max(0.0, r_eff):.1f}" fill="{b_col_esc}" fill-opacity="{s_alpha:.2f}" stroke="{b_col_esc}" stroke-opacity="0.9" stroke-width="1" />'
                 )
 
     for s_idx, sr in enumerate(series_list):

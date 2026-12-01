@@ -256,6 +256,8 @@ export interface BarSeriesFrame {
   totals?: boolean[];
   colors?: Array<string | null>;
   icons?: Array<string | null>;
+  slots?: number[];
+  uids?: string[];
 }
 
 export interface BarSeriesSpec {
@@ -265,6 +267,8 @@ export interface BarSeriesSpec {
   totals: boolean[];
   colors: Array<string | null>;
   icons: Array<string | null>;
+  slots?: number[];
+  uids?: string[];
   color: string | null;
   icon: string | null;
   alpha: number;
@@ -503,6 +507,9 @@ export interface HistSeriesFrame {
   values: number[];
   kde_x?: number[];
   kde_y?: number[];
+  colors?: Array<string | null>;
+  slots?: number[];
+  uids?: string[];
 }
 
 export interface HistSeriesSpec {
@@ -511,6 +518,9 @@ export interface HistSeriesSpec {
   values: number[];
   kde_x: number[];
   kde_y: number[];
+  colors?: Array<string | null>;
+  slots?: number[];
+  uids?: string[];
   color: string | null;
   alpha: number;
   frames: HistSeriesFrame[] | null;
@@ -1092,6 +1102,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           icons: Array.isArray(fObj.icons)
             ? fObj.icons.map((ic) => (typeof ic === "string" ? ic : null))
             : undefined,
+          slots: Array.isArray(fObj.slots)
+            ? fObj.slots.map((n) => Number(n))
+            : undefined,
+          uids: Array.isArray(fObj.uids)
+            ? fObj.uids.map((u) => String(u))
+            : undefined,
         };
       };
 
@@ -1116,6 +1132,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           icons: Array.isArray(s.icons)
             ? s.icons.map((ic) => (typeof ic === "string" ? ic : null))
             : vals.map(() => defIc),
+          slots: Array.isArray(s.slots)
+            ? s.slots.map((n) => Number(n))
+            : undefined,
+          uids: Array.isArray(s.uids)
+            ? s.uids.map((u) => String(u))
+            : undefined,
           color: typeof s.color === "string" ? s.color : null,
           icon: defIc,
           alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.92))),
@@ -1464,6 +1486,11 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           values: Array.isArray(fo.values) ? fo.values.map((n) => Number(n)) : [],
           kde_x: Array.isArray(fo.kde_x) ? fo.kde_x.map((n) => Number(n)) : undefined,
           kde_y: Array.isArray(fo.kde_y) ? fo.kde_y.map((n) => Number(n)) : undefined,
+          colors: Array.isArray(fo.colors)
+            ? fo.colors.map((c) => (typeof c === "string" ? c : null))
+            : undefined,
+          slots: Array.isArray(fo.slots) ? fo.slots.map((n) => Number(n)) : undefined,
+          uids: Array.isArray(fo.uids) ? fo.uids.map((u) => String(u)) : undefined,
         };
       };
       const series: HistSeriesSpec[] = rawSeries.map((sRaw) => {
@@ -1474,6 +1501,11 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           values: Array.isArray(s.values) ? s.values.map((n) => Number(n)) : [],
           kde_x: Array.isArray(s.kde_x) ? s.kde_x.map((n) => Number(n)) : [],
           kde_y: Array.isArray(s.kde_y) ? s.kde_y.map((n) => Number(n)) : [],
+          colors: Array.isArray(s.colors)
+            ? s.colors.map((c) => (typeof c === "string" ? c : null))
+            : undefined,
+          slots: Array.isArray(s.slots) ? s.slots.map((n) => Number(n)) : undefined,
+          uids: Array.isArray(s.uids) ? s.uids.map((u) => String(u)) : undefined,
           color: typeof s.color === "string" ? s.color : null,
           alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.75))),
           frames: Array.isArray(s.frames) ? s.frames.map(parseHistFrame) : null,
@@ -1745,6 +1777,8 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           if (sd.totals) target.totals = sd.totals;
           if (sd.colors) target.colors = sd.colors;
           if (sd.icons) target.icons = sd.icons;
+          if (sd.slots) target.slots = sd.slots;
+          if (sd.uids) target.uids = sd.uids;
         }
       });
     } else if (cell.kind === "stem" && Array.isArray(upd.series_data)) {
@@ -1784,6 +1818,9 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           target.values = sd.values;
           if (sd.kde_x) target.kde_x = sd.kde_x;
           if (sd.kde_y) target.kde_y = sd.kde_y;
+          if (sd.colors) target.colors = sd.colors;
+          if (sd.slots) target.slots = sd.slots;
+          if (sd.uids) target.uids = sd.uids;
         }
       });
     } else if (cell.kind === "hexbin") {

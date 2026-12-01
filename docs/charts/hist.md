@@ -63,6 +63,8 @@ fig.hist(data=None, *, bins="auto", kde=False, histtype="bar", row=None, col=Non
 | `histtype` | `str` | `"bar"` | `"bar"`, `"stepfilled"`, `"step"`, `"stack"` (`"barstacked"`), or `"dodge"`. |
 | `kde` | `bool` | `False` | Smooth Gaussian KDE overlay scaled to the active `stat` & `cumulative` mode. |
 | `orientation` | `"v" \| "h"` | `"v"` | `"v"` (bins along X) or `"h"` (bins along Y, ideal for marginal distributions). |
+| `cmap` | `str \| None` | `None` | Optional colormap (`"turbo"`, `"viridis"`, `"plasma"`, ...) coloring each histogram column distinctly. |
+| `h.get_data()` / `h.switch(...)` | methods | — | Extract sortable per-bin `MorphItem`s (`h.get_data()`) and record smooth horizontal column-swap choreographies (`h.switch((i, j))` or `h.switch(sorted(items))`) without shrinking/growing column heights! |
 | `h.hist(...)` / `h.threshold(...)` | methods | — | Superpose another distribution or attach `fx.Threshold` reference lines / zones (e.g. `p95` / `p99` SLOs). |
 
 ## Examples
@@ -99,4 +101,23 @@ fig.hist(data=None, *, bins="auto", kde=False, histtype="bar", row=None, col=Non
         color=["#f97316", "#22c55e"], card_title="Cumulative Percent (CDF)", xlabel="Latency (ms)",
     )
     fx.show(fig)
+    ```
+
+=== "3. Sorting Algorithm Visualizer (`h.get_data()` + `h.switch((i, j))`)"
+
+    ```python
+    import random, fluxio as fx
+
+    rng = random.Random(7)
+    samples = [b + 0.5 for b, cnt in enumerate([9, 3, 12, 5, 1, 10, 7, 4]) for _ in range(cnt)]
+    h = fx.Hist(samples, bins=list(range(9)), cmap="turbo", card_title="BubbleSort Column Swaps (.switch)")
+
+    arr = h.get_data()
+    for i in range(len(arr)):
+        for j in range(len(arr) - i - 1):
+            if arr[j] > arr[j + 1]:
+                arr[j], arr[j + 1] = arr[j + 1], arr[j]
+                h.switch((j, j + 1))  # Columns glide across bin slots at constant height!
+
+    h.show()
     ```

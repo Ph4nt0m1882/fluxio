@@ -676,6 +676,8 @@ export class FluxioViewer {
             if (fr.totals) s.totals = fr.totals;
             if (fr.colors) s.colors = fr.colors;
             if (fr.icons) s.icons = fr.icons;
+            if (fr.slots) s.slots = fr.slots;
+            if (fr.uids) s.uids = fr.uids;
           }
         }
       } else if (cell.kind === "stem") {
@@ -720,6 +722,9 @@ export class FluxioViewer {
             s.values = fr.values;
             if (fr.kde_x) s.kde_x = fr.kde_x;
             if (fr.kde_y) s.kde_y = fr.kde_y;
+            if (fr.colors) s.colors = fr.colors;
+            if (fr.slots) s.slots = fr.slots;
+            if (fr.uids) s.uids = fr.uids;
           }
         }
       } else if (cell.kind === "hexbin" && cell.frames && cell.frames.length > 0) {

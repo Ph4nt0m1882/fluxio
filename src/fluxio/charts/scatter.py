@@ -15,6 +15,7 @@ from ..icon import (
     render_icon_svg_markup,
     terminal_display_width,
 )
+from ..morph import MorphItem, MorphTimeline, interp_slot_coords, resolve_switch_state
 from ..theme import MONOSPACE_STACK, hex_to_rgb, resolve_cell_style
 from ..threshold import (
     render_thresholds_pillow_fills,
@@ -229,6 +230,9 @@ class _ScatterSeries:
     _static_sizes: list[float] = field(default_factory=list, init=False, repr=False)
     _static_colors: list[str | None] = field(default_factory=list, init=False, repr=False)
     _static_markers: list[str] = field(default_factory=list, init=False, repr=False)
+    _static_uids: list[str] = field(default_factory=list, init=False, repr=False)
+    _slot_xs: list[float] = field(default_factory=list, init=False, repr=False)
+    _morph: MorphTimeline = field(default_factory=MorphTimeline, init=False, repr=False)
     _uniform_color: str | None = field(default=None, init=False, repr=False)
     _default_size: float = field(default=8.0, init=False, repr=False)
     _default_marker: str = field(default="circle", init=False, repr=False)
@@ -300,10 +304,61 @@ class _ScatterSeries:
         self._uniform_color = u_col
         self._static_colors = pt_cols
         self._static_markers = _expand_markers(m_val, n, self._default_marker, self._icons)
+        self._static_uids = [f"sc_{i}" for i in range(n)]
+        self._slot_xs = list(xs)
+        self._morph.clear()
 
     @property
     def is_dynamic(self) -> bool:
-        return self._is_callable or self._is_iterator
+        return self._is_callable or self._is_iterator or self._morph.active
+
+    @property
+    def morph_duration(self) -> float:
+        return self._morph.recommended_duration()
+
+    def get_morph_items(self) -> list[MorphItem]:
+        n = len(self._static_y)
+        out: list[MorphItem] = []
+        for i in range(n):
+            mk = self._static_markers[i] if i < len(self._static_markers) else self._default_marker
+            ic = mk if (isinstance(mk, str) and mk.startswith("icon_")) else None
+            lbl = format_tick_number(self._static_x[i])
+            out.append(
+                MorphItem(
+                    uid=self._static_uids[i] if i < len(self._static_uids) else f"sc_{i}",
+                    label=lbl,
+                    value=float(self._static_y[i]),
+                    x=float(self._static_x[i]),
+                    color=self._static_colors[i] or self._uniform_color,
+                    icon=ic,
+                    marker=mk,
+                    size=float(self._static_sizes[i]) if i < len(self._static_sizes) else self._default_size,
+                )
+            )
+        return out
+
+    def apply_switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+    ) -> None:
+        if self._is_callable or self._is_iterator:
+            raise RuntimeError("Cannot call .switch() on a dynamic callable/generator series.")
+        cur = self.get_morph_items()
+        nxt = resolve_switch_state(cur, swaps_or_items, second_idx)
+        if len(self._slot_xs) != len(nxt):
+            self._slot_xs = [float(i) for i in range(len(nxt))]
+        for idx, it in enumerate(nxt):
+            it.x = self._slot_xs[idx]
+        self._morph.record(cur, nxt, step_duration=step_duration)
+        self._static_uids = [it.uid for it in nxt]
+        self._static_x = list(self._slot_xs)
+        self._static_y = [float(it.value) for it in nxt]
+        self._static_sizes = [float(it.size) if it.size is not None else self._default_size for it in nxt]
+        self._static_colors = [it.color for it in nxt]
+        self._static_markers = [it.icon or it.marker or self._default_marker for it in nxt]
 
     def reset_cursor(self) -> None:
         self._step_cursor = 0
@@ -419,8 +474,20 @@ class _ScatterSeries:
         self,
         t: float,
         step_index: int | None = None,
+        *,
+        total_budget: float | None = None,
+        animated: bool = False,
     ) -> dict[str, Any]:
-        if not self.is_dynamic:
+        if not self._is_callable and not self._is_iterator:
+            if self._morph.active and (animated or float(t) > 0.0):
+                items_t, slots_t = self._morph.interpolate_at(t, total_budget=total_budget)
+                return {
+                    "x": interp_slot_coords(self._slot_xs, slots_t),
+                    "y": [float(it.value) for it in items_t],
+                    "sizes": [float(it.size) if it.size is not None else self._default_size for it in items_t],
+                    "colors": [it.color for it in items_t],
+                    "markers": [it.icon or it.marker or self._default_marker for it in items_t],
+                }
             return {
                 "x": list(self._static_x),
                 "y": list(self._static_y),
@@ -718,6 +785,35 @@ class Scatter(Axis2D):
     def is_dynamic(self) -> bool:
         return any(sr.is_dynamic for sr in self._series)
 
+    @property
+    def morph_duration(self) -> float:
+        return max((sr.morph_duration for sr in self._series), default=0.0)
+
+    def get_data(self, series: int = 0) -> list[MorphItem]:
+        """Extract a self-sufficient, value-sortable `list[MorphItem]` for `series` (default 0)."""
+        if not self._series:
+            return []
+        if series < 0 or series >= len(self._series):
+            raise IndexError(f"Series index {series} out of range (count={len(self._series)}).")
+        return self._series[series].get_morph_items()
+
+    def switch(
+        self,
+        swaps_or_items: Any,
+        second_idx: int | None = None,
+        *,
+        step_duration: float | None = None,
+        series: int = 0,
+    ) -> Scatter:
+        """Swap or reorder points smoothly across X slots (`(i, j)`, `[(i, j), ...]`, or `sorted(sc.get_data())`)."""
+        if not self._series:
+            return self
+        if series < 0 or series >= len(self._series):
+            raise IndexError(f"Series index {series} out of range (count={len(self._series)}).")
+        self._series[series].apply_switch(swaps_or_items, second_idx, step_duration=step_duration)
+        self._mutation_version += 1
+        return self
+
     def reset_cursor(self) -> None:
         for sr in self._series:
             sr.reset_cursor()
@@ -754,7 +850,10 @@ class Scatter(Axis2D):
             if bake_duration is not None and sr.is_dynamic:
                 sr.reset_cursor()
                 n_frames = max(1, int(round(bake_duration * fps)))
-                frames = [sr.evaluate_cloud(i / fps, step_index=i) for i in range(n_frames)]
+                frames = [
+                    sr.evaluate_cloud(i / fps, step_index=i, total_budget=bake_duration, animated=True)
+                    for i in range(n_frames)
+                ]
                 cur = frames[0]
                 for fr in frames:
                     for mid in fr.get("markers", ()):

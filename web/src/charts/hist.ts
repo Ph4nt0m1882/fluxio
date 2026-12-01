@@ -284,11 +284,24 @@ export function renderHistChart(
         });
       }
     } else {
+      const meanSpan =
+        sr.edges.length >= 2
+          ? (sr.edges[sr.edges.length - 1]! - sr.edges[0]!) /
+            Math.max(1, sr.edges.length - 1)
+          : 1;
       for (let ib = 0; ib < nb; ib++) {
         const v = sr.values[ib]!;
         if (Math.abs(v) <= 1e-12) continue;
-        const e0 = sr.edges[ib]!;
-        const e1 = sr.edges[ib + 1]!;
+        const binCol = sr.colors?.[ib] ?? col;
+        const slotF = sr.slots?.[ib];
+        const e0 =
+          typeof slotF === "number" && Number.isFinite(slotF) && sr.edges.length >= 2
+            ? sr.edges[0]! + slotF * meanSpan
+            : sr.edges[ib]!;
+        const e1 =
+          typeof slotF === "number" && Number.isFinite(slotF) && sr.edges.length >= 2
+            ? e0 + meanSpan
+            : sr.edges[ib + 1]!;
         const spanE = e1 - e0;
         const padE = spanE * cell.gap * 0.5;
         let d0 = e0 + padE;
@@ -319,10 +332,10 @@ export function renderHistChart(
 
         ctx.beginPath();
         addRoundedRectSubpath(ctx, rx, ry, rw, rh, rad);
-        ctx.fillStyle = rgbaString(col, sr.alpha);
+        ctx.fillStyle = rgbaString(binCol, sr.alpha);
         ctx.fill();
         ctx.lineWidth = 1.1;
-        ctx.strokeStyle = rgbaString(col, Math.min(1, sr.alpha + 0.28));
+        ctx.strokeStyle = rgbaString(binCol, Math.min(1, sr.alpha + 0.28));
         ctx.stroke();
 
         placedBins.push({
@@ -338,7 +351,7 @@ export function renderHistChart(
           ry,
           rw,
           rh,
-          color: col,
+          color: binCol,
         });
       }
     }

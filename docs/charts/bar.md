@@ -72,6 +72,8 @@ fig.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
 | `bar_radius` | `float` | `6.0` | Corner rounding in pixels on the outer tip of each bar (`0.0` for sharp rectangular bars). |
 | `b.add_bars(cat, val, ...)` | method | — | Appends one `(category, value)` or sequences `(cats, vals)` after creation. |
 | `b.set_bar(idx_or_cat, val, ...)` | method | — | Updates a bar by integer index or category name (e.g. `b.set_bar("Gemini", 94.2)`). |
+| `b.get_data(series=0)` | method | — | Returns a naturally value-sortable `list[fx.MorphItem]` (`sorted(b.get_data())`) preserving `label`, `value`, `color`, `icon`, `base`, and `total`. |
+| `b.switch(swaps_or_items, ...)` | method | — | Smoothly glides bars across category slots without height deformation: accepts `(i, j)`, `[(i, j), ...]`, or a reordered/updated `list[MorphItem]` from `b.get_data()`. |
 | `b.threshold(...)` | `Axis2D` method | — | Adds horizontal (`y=...`) or vertical (`x=...` on `barh`) `fx.Threshold` target lines & zones. |
 
 ## Examples
@@ -191,3 +193,23 @@ fig.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
     ![Animated Bar GIF](../assets/charts/bar_anim.gif){ .fx-chart-preview }
 
     ![Terminal Bar Output](../assets/charts/bar_terminal.svg){ .fx-chart-preview }
+
+=== "6. State Extraction & Slot Morphing (`.get_data()` + `.switch(...)`)"
+
+    ```python
+    import fluxio as fx
+
+    b = fx.Bar(
+        ["Claude", "GPT", "Gemini"],
+        [3.00, 2.50, 0.35],
+        color=["#d97757", "#10a37f", "#38bdf8"],
+        icon=[fx.Icon.brand("claude", badge="#fff"), fx.Icon.brand("openai", badge="#fff"), fx.Icon.brand("gemini", badge="#fff")],
+        show_values=True,
+        unit=" $/M",
+        card_title="LLM Token Price — Extract, Mutate & Glide",
+    )
+    items = b.get_data()       # Self-sufficient, naturally value-sortable MorphItems
+    items[1].value = 1.80      # Update live token price
+    b.switch(sorted(items))    # Smoothly glides bars, colors & brand icons to sorted slots!
+    b.show()
+    ```
