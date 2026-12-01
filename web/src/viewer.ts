@@ -1,4 +1,11 @@
 import { isAnyBarRaceAnimating } from "./charts/bar";
+import {
+  hitTestField2DToggle,
+  isAnyField2DCameraAnimating,
+  isField2DCellIn3D,
+  orbitField2DCamera,
+  toggleField2DCamera,
+} from "./charts/field2d";
 import { preloadIcons } from "./icons";
 import {
   createInitialViewport,
@@ -315,10 +322,57 @@ export class FluxioViewer {
 
   private bindInteractions(): void {
     let dragging = false;
+    let orbitingCellId: string | null = null;
     let lastX = 0;
     let lastY = 0;
 
+    this.canvas.addEventListener("contextmenu", (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const hit = hitTestCell(this.rects, this.viewport, sx, sy);
+      const cell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
+      if (cell && cell.kind === "hist2d" && cell.allow_3d) {
+        e.preventDefault();
+      }
+    });
+
     this.canvas.addEventListener("pointerdown", (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const worldPt = screenToWorld(this.viewport, sx, sy);
+
+      if (e.button === 0) {
+        const toggleId = hitTestField2DToggle(worldPt.x, worldPt.y);
+        if (toggleId) {
+          const tCell = this.spec.cells.find((c) => c.id === toggleId);
+          const defElev = tCell && tCell.kind === "hist2d" ? tCell.elev : 38;
+          const defAzim = tCell && tCell.kind === "hist2d" ? tCell.azim : -52;
+          toggleField2DCamera(toggleId, defElev, defAzim);
+          this.scheduleDraw(true);
+          return;
+        }
+      }
+
+      const hit = hitTestCell(this.rects, this.viewport, sx, sy);
+      const hitCell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
+      if (
+        hitCell &&
+        hitCell.kind === "hist2d" &&
+        hitCell.allow_3d &&
+        (e.button === 2 ||
+          (e.button === 0 && (e.shiftKey || isField2DCellIn3D(hitCell.id))))
+      ) {
+        e.preventDefault();
+        orbitingCellId = hitCell.id;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        this.canvas.classList.add("fx-dragging");
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
       if (e.button !== 0) return;
       dragging = true;
       lastX = e.clientX;
@@ -332,7 +386,18 @@ export class FluxioViewer {
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
 
-      if (dragging) {
+      if (orbitingCellId) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        const oCell = this.spec.cells.find((c) => c.id === orbitingCellId);
+        const defElev = oCell && oCell.kind === "hist2d" ? oCell.elev : 38;
+        const defAzim = oCell && oCell.kind === "hist2d" ? oCell.azim : -52;
+        orbitField2DCamera(orbitingCellId, dx, dy, defElev, defAzim);
+        this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        this.scheduleDraw(true);
+      } else if (dragging) {
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
         lastX = e.clientX;
@@ -342,6 +407,10 @@ export class FluxioViewer {
         this.scheduleDraw(true);
       } else {
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        const overToggle = Boolean(
+          hitTestField2DToggle(this.pointerWorld.x, this.pointerWorld.y),
+        );
+        this.canvas.style.cursor = overToggle ? "pointer" : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
         const prevHit = this.hoveredCellId;
         this.setHoveredCell(hit);
@@ -357,8 +426,9 @@ export class FluxioViewer {
     });
 
     const endDrag = (e: PointerEvent): void => {
-      if (!dragging) return;
+      if (!dragging && !orbitingCellId) return;
       dragging = false;
+      orbitingCellId = null;
       this.canvas.classList.remove("fx-dragging");
       try {
         this.canvas.releasePointerCapture(e.pointerId);
@@ -628,6 +698,14 @@ export class FluxioViewer {
             s.y = fr.y;
           }
         }
+      } else if (cell.kind === "hist2d" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        const fr = cell.frames[idx]!;
+        cell.x_edges = fr.x_edges;
+        cell.y_edges = fr.y_edges;
+        cell.grid_values = fr.grid_values;
+        cell.total_samples = fr.total_samples;
       }
     }
   }
@@ -670,9 +748,14 @@ export class FluxioViewer {
         this.updateOfflineFrames(elapsed);
       }
 
+      const camAnim = isAnyField2DCameraAnimating();
+      if (camAnim) {
+        this.fullPaintNeeded = true;
+      }
       const canPartial =
         !this.fullPaintNeeded &&
         !this.hoverAnimating &&
+        !camAnim &&
         this.hoveredCellId === null;
       this.drawNow(elapsed, canPartial);
       this.fullPaintNeeded = false;
@@ -681,7 +764,8 @@ export class FluxioViewer {
         this.hoverAnimating ||
         offlineAnimating ||
         this.dirty ||
-        isAnyBarRaceAnimating()
+        isAnyBarRaceAnimating() ||
+        isAnyField2DCameraAnimating()
       ) {
         this.rafId = window.requestAnimationFrame(step);
       }

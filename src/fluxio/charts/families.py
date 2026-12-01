@@ -571,23 +571,163 @@ class Axis2D(Visual):
         return None
 
 
+FIELD_COLORMAPS: dict[str, tuple[tuple[int, int, int], ...]] = {
+    "viridis": ((68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37)),
+    "plasma": ((13, 8, 135), (126, 3, 168), (204, 71, 120), (248, 149, 64), (240, 249, 33)),
+    "inferno": ((0, 0, 4), (87, 16, 110), (188, 55, 84), (249, 142, 9), (252, 255, 164)),
+    "magma": ((0, 0, 4), (81, 18, 124), (183, 55, 121), (252, 137, 97), (252, 253, 191)),
+    "turbo": ((48, 18, 59), (40, 188, 235), (164, 252, 60), (251, 126, 33), (122, 4, 3)),
+    "cividis": ((0, 32, 76), (66, 78, 108), (124, 123, 120), (187, 173, 107), (253, 234, 69)),
+    "coolwarm": ((59, 76, 192), (141, 176, 254), (221, 221, 221), (244, 154, 123), (180, 4, 38)),
+    "blues": ((8, 29, 88), (34, 94, 168), (29, 145, 192), (127, 205, 187), (237, 248, 251)),
+    "ylgnbu": ((255, 255, 217), (199, 233, 180), (65, 182, 196), (34, 94, 168), (8, 29, 88)),
+    "hot": ((12, 4, 5), (145, 14, 14), (235, 92, 12), (250, 204, 21), (255, 255, 240)),
+}
+
+VALID_FIELD_VIEWS = ("2d", "3d")
+
+
+def sample_field_colormap_rgb(t: float, cmap_name: str = "viridis") -> tuple[int, int, int]:
+    stops = FIELD_COLORMAPS.get(str(cmap_name).strip().lower(), FIELD_COLORMAPS["viridis"])
+    u = max(0.0, min(1.0, float(t))) * (len(stops) - 1)
+    i0 = min(len(stops) - 2, int(math.floor(u)))
+    f = u - i0
+    r0, g0, b0 = stops[i0]
+    r1, g1, b1 = stops[i0 + 1]
+    return (
+        int(round(r0 + (r1 - r0) * f)),
+        int(round(g0 + (g1 - g0) * f)),
+        int(round(b0 + (b1 - b0) * f)),
+    )
+
+
+def sample_field_colormap_hex(t: float, cmap_name: str = "viridis") -> str:
+    r, g, b = sample_field_colormap_rgb(t, cmap_name)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def shade_rgb_hex(rgb: tuple[int, int, int], factor: float) -> str:
+    r = max(0, min(255, int(round(rgb[0] * factor))))
+    g = max(0, min(255, int(round(rgb[1] * factor))))
+    b = max(0, min(255, int(round(rgb[2] * factor))))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def project_field_point_3d(
+    u: float,
+    v: float,
+    h_norm: float,
+    ax_x: float,
+    ax_y: float,
+    ax_w: float,
+    ax_h: float,
+    elev_deg: float = 90.0,
+    azim_deg: float = -90.0,
+    zscale: float = 1.0,
+) -> tuple[float, float]:
+    """Orthographic 2D <-> 3D projection: at `(elev=90, azim=-90)` maps `[-0.5, 0.5]^2` pixel-exact onto `(ax_x, ax_y, ax_w, ax_h)`."""
+    phi = math.radians(float(azim_deg) + 90.0)
+    theta = math.radians(max(5.0, min(90.0, float(elev_deg))))
+    cos_p, sin_p = math.cos(phi), math.sin(phi)
+    cos_t, sin_t = math.cos(theta), math.sin(theta)
+
+    z_cap = 0.52 * max(0.05, float(zscale))
+    z_w = max(0.0, float(h_norm)) * z_cap
+
+    rx = u * cos_p - v * sin_p
+    ry = (u * sin_p + v * cos_p) * sin_t + z_w * cos_t
+
+    rx_half = max(1e-6, 0.5 * (abs(cos_p) + abs(sin_p)))
+    ry_base_half = 0.5 * (abs(sin_p) + abs(cos_p)) * sin_t
+    z_proj_max = z_cap * cos_t
+    w_proj = 2.0 * rx_half
+    h_proj = max(1e-6, 2.0 * ry_base_half + z_proj_max)
+    cy_proj = 0.5 * z_proj_max
+
+    tilt_t = max(0.0, min(1.0, (90.0 - float(elev_deg)) / 20.0))
+    az_dev = abs(((float(azim_deg) + 90.0 + 180.0) % 360.0) - 180.0) / 45.0
+    iso_t = max(tilt_t, min(1.0, az_dev))
+    iso_t = iso_t * iso_t * (3.0 - 2.0 * iso_t)
+
+    sx_2d = ax_w / w_proj
+    sy_2d = ax_h / h_proj
+    s_iso = 0.88 * min(sx_2d, sy_2d)
+    sx = sx_2d + (s_iso - sx_2d) * iso_t
+    sy = sy_2d + (s_iso - sy_2d) * iso_t
+
+    px = ax_x + ax_w * 0.5 + rx * sx
+    py = ax_y + ax_h * 0.5 - (ry - cy_proj) * sy
+    return (px, py)
+
+
 class Field2D(Visual):
-    """Level-2 family for 2D matrices, meshes, contours & vector fields (`Imshow`, `Contour`, `Quiver`...)."""
+    """Level-2 family for 2D matrices, density grids, meshes & contours (`Hist2D`, `Hexbin`, `Imshow`, `Pcolormesh`, `Contour`...)
+    with optional 2D-by-default -> 3D extruded orthographic desynchronization (`allow_3d`, `view='2d'|'3d'`, `elev`, `azim`)."""
 
     def __init__(
         self,
         *,
         cmap: str = "viridis",
         colorbar: bool = True,
+        colorbar_label: str = "",
         vmin: float | None = None,
         vmax: float | None = None,
+        allow_3d: bool = True,
+        view: str = "2d",
+        elev: float = 38.0,
+        azim: float = -52.0,
+        zscale: float = 1.0,
+        xlabel: str = "",
+        ylabel: str = "",
+        zlabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        self.cmap = cmap
-        self.colorbar = colorbar
-        self.vmin = vmin
-        self.vmax = vmax
+        v_norm = str(view).strip().lower()
+        if v_norm not in VALID_FIELD_VIEWS:
+            raise ValueError(f"Invalid Field2D view={view!r}. Expected '2d' or '3d'.")
+        self.cmap = str(cmap).strip().lower() or "viridis"
+        self.colorbar = bool(colorbar)
+        self.colorbar_label = str(colorbar_label)
+        self.vmin = float(vmin) if vmin is not None else None
+        self.vmax = float(vmax) if vmax is not None else None
+        self.allow_3d = bool(allow_3d)
+        self.view = v_norm if self.allow_3d else "2d"
+        self.elev = max(8.0, min(89.5, float(elev)))
+        self.azim = float(azim)
+        self.zscale = max(0.1, float(zscale))
+        self.xlabel = str(xlabel)
+        self.ylabel = str(ylabel)
+        self.zlabel = str(zlabel)
+        self.grid = bool(grid)
+
+        self.xmin, self.xmax, self.xstep = normalize_axis_limits(
+            xlim, xmin, xmax, xstep
+        )
+        self.ymin, self.ymax, self.ystep = normalize_axis_limits(
+            ylim, ymin, ymax, ystep
+        )
+
+    @property
+    def xlim(self) -> tuple[float, float] | None:
+        if self.xmin is not None and self.xmax is not None:
+            return (self.xmin, self.xmax)
+        return None
+
+    @property
+    def ylim(self) -> tuple[float, float] | None:
+        if self.ymin is not None and self.ymax is not None:
+            return (self.ymin, self.ymax)
+        return None
 
 
 class Polar2D(Visual):

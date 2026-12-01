@@ -137,10 +137,14 @@ class Axis2D(Visual):
     def ylim(self) -> tuple[float, float] | None: ...
 
 class Field2D(Visual):
-    """Level-2 family for 2D matrices, meshes, contours & vector fields (`Imshow`, `Contour`, `Quiver`...)."""
-    def __init__(self, *, cmap: str = 'viridis', colorbar: bool = True, vmin: float | None = None, vmax: float | None = None, **kwargs: Any) -> None:
+    """Level-2 family for 2D matrices, density grids, meshes & contours (`Hist2D`, `Hexbin`, `Imshow`, `Pcolormesh`, `Contour`...)"""
+    def __init__(self, *, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, **kwargs: Any) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
+    @property
+    def xlim(self) -> tuple[float, float] | None: ...
+    @property
+    def ylim(self) -> tuple[float, float] | None: ...
 
 class Polar2D(Visual):
     """Level-2 family for angular / radial / circular charts (`Polar`, `Pie`...)."""
@@ -309,6 +313,19 @@ class Step(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Hist2D(Field2D):
+    """2D rectangular density histogram (`Visual` -> `Field2D` -> `Hist2D`)"""
+    def __init__(self, x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def set_data(self, x: Any, y: Any = None, *, weights: Sequence[float] | None = None) -> Hist2D:
+        """Replace `(x, y)` samples in-place."""
+        ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -348,6 +365,7 @@ class SubplotSlot:
     def stem(self, x_or_y: Any = None, y: Any = None, *, orientation: str = 'v', baseline: float = 0.0, linestyle: str = 'solid', linewidth: float = 2.0, s: Any = 7.0, sizes: Any = None, color: Any = None, neg_color: str | None = None, cmap: str = 'viridis', marker: Any = 'circle', sort: str | bool | None = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Stem: ...
     def step(self, x_or_source: Any = None, y: Any = None, *, where: str = 'post', orientation: str = 'v', linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, fill: bool = False, fill_alpha: float = 0.18, baseline: float | None = None, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Step: ...
     def stairs(self, values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Step: ...
+    def hist2d(self, x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Hist2D: ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -399,6 +417,9 @@ class Figure:
     def stairs(self, values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Step:
         """Add or superpose a binned interval `stairs` series on the target grid cell."""
         ...
+    def hist2d(self, x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Hist2D:
+        """Create a 2D rectangular density `Hist2D` cell (with 2D top-down default & 3D prism desynchronization)."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -430,6 +451,9 @@ def step(x_or_source: Any = None, y: Any = None, *, where: str = 'post', orienta
     ...
 def stairs(values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Step:
     """Create a binned interval `Step` visual (`N` `values` over `N + 1` `edges`, `mode='stairs'`)."""
+    ...
+def hist2d(x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Hist2D:
+    """Functional alias creating a standalone `Hist2D` chart."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
@@ -1062,6 +1086,128 @@ fig.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
     )
     b.save("bar_anim.gif", duration=2.0, fps=14)
     print(b)
+    ```
+
+---
+
+<!-- source: docs/charts/hist2d.md -->
+
+# `Hist2D` — 2D Density Histogram & 3D Prism Desynchronization (`fx.Hist2D` / `fx.hist2d` / `fig.hist2d()`)
+
+**OOP Hierarchy**: `Visual` → `Field2D` → **`Hist2D`**
+
+2D rectangular density histogram engineered on Fluxio's **dual-view `Field2D` orthographic engine**:
+
+- **2D Top-Down Orthographic Default (`view="2d"`, `elev=90°`, `azim=-90°`)** — crisp rectilinear heatmap with nice X/Y ticks, vertical colorbar, and sticky bin tooltips (`[x0, x1) × [y0, y1): count`).
+- **Interactive 2D ↔ 3D Prism Desynchronization (`allow_3d=True`)** — click the **`3D`** pill on the card header (or **`Right-click + drag`** / **`Shift + drag`**) to smoothly tilt out of the 2D plane and reveal **extruded 3D columns** (`z = count | density | percent`) with directional wall shading and $O(N_x \cdot N_y)$ painter's order; click **`2D`** to glide smoothly back to exact top-down 2D. Set `allow_3d=False` to lock a chart strictly to 2D, or `view="3d"` to open directly in 3D (including headless `.png` and `.svg` exports!).
+
+## Signatures
+
+```python
+# 1. Standalone 2D histogram (with optional 3D prism desynchronization)
+fx.Hist2D(
+    x: Any = None,                             # 1D x samples, [(x, y), ...] pairs, fn(t), or generator
+    y: Any = None,                             # 1D y samples (None when x is pairs / fn(t) / generator)
+    *,
+    bins: Any = 20,                            # int | "auto" | "fd" | "sturges" | "sqrt" | (bx, by) | (x_edges, y_edges)
+    range: Sequence[Sequence[float]] | None = None,  # ((xmin, xmax), (ymin, ymax))
+    weights: Sequence[float] | None = None,
+    density: bool = False,                     # Shorthand for stat="density"
+    stat: str = "count",                       # "count" | "density" | "probability" | "percent"
+    cmin: float | None = None,                 # Mask bins strictly below cmin
+    cmax: float | None = None,                 # Mask bins strictly above cmax
+    show_empty: bool = False,                  # Color 0-count bins with cmap(0) instead of transparent floor
+    gap: float = 0.0,                          # Fractional inter-bin / inter-prism gap [0.0 .. 0.38]
+    cmap: str = "viridis",                     # "viridis" | "plasma" | "inferno" | "magma" | "turbo" | "cividis" | "coolwarm" | "blues" | "ylgnbu" | "hot"
+    colorbar: bool = True,
+    colorbar_label: str = "",
+    vmin: float | None = None,
+    vmax: float | None = None,
+    allow_3d: bool = True,                     # Enable interactive 2D <-> 3D button & orbit (False locks to 2D)
+    view: str = "2d",                          # Initial camera mode: "2d" (default) | "3d"
+    elev: float = 38.0,                        # Target 3D elevation angle in degrees [8 .. 89.5]
+    azim: float = -52.0,                       # Target 3D azimuth angle in degrees
+    zscale: float = 1.0,                       # 3D prism height multiplier
+    unit: str = "",
+    precision: int | None = None,
+    alpha: float = 0.96,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    zlabel: str = "",
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    grid: bool = False,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 480),
+)
+
+# Functional alias & Figure / SubplotSlot methods:
+fx.hist2d(x=None, y=None, *, bins=20, cmap="viridis", allow_3d=True, view="2d", ...) -> Hist2D
+fig.hist2d(x=None, y=None, *, bins=20, cmap="viridis", allow_3d=True, view="2d", row=None, col=None) -> Hist2D
+```
+
+## Parameters & Interactive Controls
+
+| Parameter / Action | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `x`, `y` | `Sequence \| Callable \| Iterator` | `None` | Pass `(xs, ys)`, `[(x, y), ...]`, `lambda t: (xs, ys)`, or a Python generator (`yield`). |
+| `bins` | `int \| str \| tuple` | `20` | Uniform count `20`, asymmetric `(24, 16)`, automatic rule `"auto" \| "fd" \| "sturges" \| "sqrt"`, or explicit `([x_edges], [y_edges])`. |
+| `stat` / `density` | `str` / `bool` | `"count"` / `False` | `"count"`, `"density"` ($\sum p_{ij}\,\Delta x_i\,\Delta y_j = 1$), `"probability"`, or `"percent"` ($\sum = 100\%$). |
+| `cmin`, `cmax` | `float \| None` | `None` | Hide sparse background noise (`cmin=1` or `cmin=2`) or saturate outliers. |
+| `allow_3d`, `view` | `bool`, `"2d" \| "3d"` | `True`, `"2d"` | Starts flat in `"2d"` while letting the user click **`3D`** or `Right-drag` / `Shift+drag` into 3D prisms. Set `allow_3d=False` to lock strictly to 2D, or `view="3d"` to start extruded. |
+| `elev`, `azim`, `zscale` | `float` | `38.0`, `-52.0`, `1.0` | Initial / target 3D turntable camera angles and vertical column height multiplier. |
+| `h.set_data(x, y)` | method | — | Replace `(x, y)` samples (and optional `weights`) in-place. |
+
+## Examples
+
+=== "1. Minimal 1-Liner (Click `3D` or `Shift+Drag` to Extrude!)"
+
+    ```python
+    import math, fluxio as fx
+
+    xs = [math.cos(i * 2.4) * math.sqrt(i / 300) for i in range(300)]
+    ys = [math.sin(i * 2.4) * math.sqrt(i / 300) for i in range(300)]
+    fx.Hist2D(xs, ys, bins=18, cmap="plasma", xlabel="X", ylabel="Y").show()
+    ```
+
+=== "2. Side-by-Side 2D Default vs 3D Desynchronized Prisms (`fig.hist2d`)"
+
+    ```python
+    import math, fluxio as fx
+
+    xs = [(-1.4 if i % 3 == 0 else 1.6) + math.cos(i * 2.4) * math.sqrt((i % 90 + 1) / 90) * 1.4 for i in range(360)]
+    ys = [(-1.0 if i % 3 == 0 else 1.2) + math.sin(i * 2.4) * math.sqrt((i % 90 + 1) / 90) * 1.2 for i in range(360)]
+
+    fig = fx.Figure(rows=1, cols=2, title="Hist2D — 2D Top-Down vs 3D Extruded Prisms", size=(940, 420))
+    fig.style(background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135), radius=20)
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").hist2d(
+        xs, ys, bins=(16, 14), cmap="viridis",
+        card_title="2D Orthographic (Default)", xlabel="Latent z₁", ylabel="Latent z₂",
+    )
+    fig[0, 1].style(accent="#f97316", accent_side="right").hist2d(
+        xs, ys, bins=(16, 14), cmap="plasma", view="3d", elev=36, azim=-52,
+        card_title="3D Desynchronized Prisms", xlabel="Latent z₁", ylabel="Latent z₂", zlabel="Samples",
+    )
+    fx.show(fig)
+    ```
+
+=== "3. Live Streaming 2D Distribution (`f(t)`) & Terminal Output"
+
+    ```python
+    import math, fluxio as fx
+
+    def orbiting_cloud(t: float):
+        cx, cy = 1.2 * math.cos(t * 1.6), 1.0 * math.sin(t * 1.6)
+        xs = [cx + 0.65 * math.cos(i * 2.4) * math.sqrt((i + 1) / 180) for i in range(180)]
+        ys = [cy + 0.65 * math.sin(i * 2.4) * math.sqrt((i + 1) / 180) for i in range(180)]
+        return xs, ys
+
+    h = fx.Hist2D(orbiting_cloud, bins=(16, 14), range=((-2.4, 2.4), (-2.2, 2.2)), cmap="turbo", title="Live Particle Beam")
+    print(h)  # Sub-character 2x vertical TrueColor half-block heatmap in terminal!
     ```
 
 ---

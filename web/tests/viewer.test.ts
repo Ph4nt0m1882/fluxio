@@ -42,6 +42,14 @@ import {
 import { computeStemBounds } from "../src/charts/stem";
 import { buildStepGeometry, computeStepBounds } from "../src/charts/step";
 import { buildFillBetweenPolygons, computeStackedBands } from "../src/charts/plot";
+import {
+  projectFieldPoint3D,
+  sampleFieldColormap,
+  toggleField2DCamera,
+  orbitField2DCamera,
+  getField2DCameraState,
+  resetAllField2DCameras,
+} from "../src/charts/field2d";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -1162,6 +1170,77 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(th.icon_anchors).toEqual([[2, 1.333333]]);
       expect(th.vertex_marker).toBe("circle");
       expect(th.vertex_points).toHaveLength(3);
+    }
+  });
+
+  it("parses Hist2D specs and guarantees exact 2D <-> 3D orthographic projection continuity", () => {
+    resetAllField2DCameras();
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_h2d",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_h2d",
+          row: 0,
+          col: 0,
+          kind: "hist2d",
+          label: "Density",
+          cmap: "plasma",
+          colorbar: true,
+          allow_3d: true,
+          view: "2d",
+          elev: 38,
+          azim: -52,
+          zscale: 1.0,
+          x_edges: [0, 1, 2],
+          y_edges: [0, 2, 4],
+          grid_values: [
+            [3, 7],
+            [1, 10],
+          ],
+          total_samples: 21,
+          stat: "count",
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("hist2d");
+    if (cell.kind === "hist2d") {
+      expect(cell.cmap).toBe("plasma");
+      expect(cell.allow_3d).toBe(true);
+      expect(cell.view).toBe("2d");
+      expect(cell.grid_values).toEqual([
+        [3, 7],
+        [1, 10],
+      ]);
+
+      // At elev=90, azim=-90 (pure 2D top-down), projectFieldPoint3D matches exact 2D area corners!
+      const area = { x: 40, y: 50, width: 400, height: 260 };
+      const pBL = projectFieldPoint3D(-0.5, -0.5, 0.8, area, 90, -90, 1.0);
+      const pTR = projectFieldPoint3D(0.5, 0.5, 0.8, area, 90, -90, 1.0);
+      expect(pBL.x).toBeCloseTo(40, 5);
+      expect(pBL.y).toBeCloseTo(310, 5);
+      expect(pTR.x).toBeCloseTo(440, 5);
+      expect(pTR.y).toBeCloseTo(50, 5);
+
+      // Toggling 2D -> 3D sets target camera to (38, -52); orbit updates target angles
+      toggleField2DCamera(cell.id, cell.elev, cell.azim);
+      let cam = getField2DCameraState(cell.id, cell.view, cell.elev, cell.azim);
+      expect(cam.mode).toBe("3d");
+      expect(cam.targetElev).toBeCloseTo(38);
+      expect(cam.targetAzim).toBeCloseTo(-52);
+
+      orbitField2DCamera(cell.id, 20, -10, cell.elev, cell.azim);
+      cam = getField2DCameraState(cell.id, cell.view, cell.elev, cell.azim);
+      expect(cam.mode).toBe("3d");
+      expect(cam.targetAzim).not.toBeCloseTo(-52);
+
+      // Colormap sampling returns crisp hex strings across [0, 1]
+      expect(sampleFieldColormap(0.0, "plasma")).toMatch(/^#[0-9a-f]{6}$/);
+      expect(sampleFieldColormap(1.0, "plasma")).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 });

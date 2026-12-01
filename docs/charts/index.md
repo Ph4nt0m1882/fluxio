@@ -47,6 +47,19 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 2. Statistical Distributions
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-cyan" href="hist2d/">
+    <img class="fx-gallery-thumb" src="../assets/charts/hist2d.png" alt="Hist2D — fig.hist2d()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Hist2D — fig.hist2d()</h3>
+      <p class="fx-gallery-desc">2D rectangular density histogram with top-down 2D heatmap default and interactive 3D extruded prism desynchronization.</p>
+    </div>
+  </a>
+</div>
+
 ## 8. Indicators & KPIs
 
 <div class="fx-gallery">

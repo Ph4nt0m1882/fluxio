@@ -272,6 +272,51 @@ def _build_step_thumb() -> Any:
     return fig
 
 
+def _build_hist2d_thumb() -> Any:
+    import fluxio as fx
+
+    xs: list[float] = []
+    ys: list[float] = []
+    for i in range(380):
+        a = i * 2.399963229728653
+        r = math.sqrt(((i % 95) + 0.5) / 95.0) * 1.45
+        if i % 3 == 0:
+            xs.append(-1.4 + r * math.cos(a))
+            ys.append(-1.0 + r * math.sin(a) * 0.85)
+        else:
+            xs.append(1.5 + r * math.cos(a) * 1.1)
+            ys.append(1.2 + r * math.sin(a))
+
+    fig = fx.Figure(rows=1, cols=2, title="Hist2D — 2D Top-Down & 3D Extruded Prisms", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").hist2d(
+        xs,
+        ys,
+        bins=(15, 13),
+        cmap="viridis",
+        card_title="2D Orthographic (Default)",
+        xlabel="Latent X",
+        ylabel="Latent Y",
+    )
+    fig[0, 1].style(accent="#f97316", accent_side="right").hist2d(
+        xs,
+        ys,
+        bins=(15, 13),
+        cmap="plasma",
+        view="3d",
+        elev=36,
+        azim=-52,
+        card_title="3D Desynchronized Prisms",
+        xlabel="Latent X",
+        ylabel="Latent Y",
+        zlabel="Count",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -317,6 +362,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="Unified staircase curves (where='post'|'pre'|'mid', ●─○ jump rings) and N+1 interval stairs histograms.",
         builder=_build_step_thumb,
+    ),
+    GalleryEntry(
+        slug="hist2d",
+        title="Hist2D — fig.hist2d()",
+        family="Field2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-cyan",
+        summary="2D rectangular density histogram with top-down 2D heatmap default and interactive 3D extruded prism desynchronization.",
+        builder=_build_hist2d_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -739,6 +793,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.bar.Bar": "Bar",
         "fluxio.charts.stem.Stem": "Stem",
         "fluxio.charts.step.Step": "Step",
+        "fluxio.charts.hist2d.Hist2D": "Hist2D",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
         "fluxio.theme.BackgroundImage": "BackgroundImage",
@@ -864,6 +919,7 @@ def generate_stub_pyi() -> str:
         fx.Bar,
         fx.Stem,
         fx.Step,
+        fx.Hist2D,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -881,6 +937,7 @@ def generate_stub_pyi() -> str:
         "barh",
         "step",
         "stairs",
+        "hist2d",
         "show",
         "save",
         "print",

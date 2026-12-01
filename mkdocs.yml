@@ -60,6 +60,8 @@ nav:
           - Bar & barh: charts/bar.md
           - Stem: charts/stem.md
           - Step & stairs: charts/step.md
+      - 2. Statistical Distributions:
+          - Hist2D (2D & 3D Prisms): charts/hist2d.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

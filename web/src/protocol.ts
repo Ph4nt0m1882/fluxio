@@ -437,13 +437,73 @@ export interface StepCellSpec {
   series: StepSeriesSpec[];
 }
 
+export type Field2DViewMode = "2d" | "3d";
+export type Hist2DStat = "count" | "density" | "probability" | "percent";
+
+export interface Hist2DFrame {
+  x_edges: number[];
+  y_edges: number[];
+  grid_values: number[][];
+  total_samples: number;
+}
+
+export interface Hist2DCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "hist2d";
+  label: string;
+  description: string;
+  dynamic: boolean;
+  color: string | null;
+  style: CellStyleOverride | null;
+  cmap: string;
+  colorbar: boolean;
+  colorbar_label: string;
+  vmin: number | null;
+  vmax: number | null;
+  cmin: number | null;
+  cmax: number | null;
+  show_empty: boolean;
+  gap: number;
+  stat: Hist2DStat;
+  unit: string;
+  precision: number | null;
+  alpha: number;
+  allow_3d: boolean;
+  view: Field2DViewMode;
+  elev: number;
+  azim: number;
+  zscale: number;
+  xlabel: string;
+  ylabel: string;
+  zlabel: string;
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  x_edges: number[];
+  y_edges: number[];
+  grid_values: number[][];
+  total_samples: number;
+  frames: Hist2DFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
   | ScatterCellSpec
   | BarCellSpec
   | StemCellSpec
-  | StepCellSpec;
+  | StepCellSpec
+  | Hist2DCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -466,6 +526,10 @@ export interface TickUpdate {
   value?: number;
   formatted?: string;
   categories?: string[];
+  x_edges?: number[];
+  y_edges?: number[];
+  grid_values?: number[][];
+  total_samples?: number;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -1153,6 +1217,80 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "hist2d") {
+      const parseH2DGrid = (rawG: unknown): number[][] =>
+        Array.isArray(rawG)
+          ? rawG.map((row) =>
+              Array.isArray(row) ? row.map((n) => Number(n ?? 0)) : [],
+            )
+          : [];
+      const parseH2DFrame = (fr: unknown): Hist2DFrame => {
+        const fo = fr as Record<string, unknown>;
+        return {
+          x_edges: Array.isArray(fo.x_edges) ? fo.x_edges.map((n) => Number(n)) : [0, 1],
+          y_edges: Array.isArray(fo.y_edges) ? fo.y_edges.map((n) => Number(n)) : [0, 1],
+          grid_values: parseH2DGrid(fo.grid_values),
+          total_samples: Math.max(0, Number(fo.total_samples ?? 0)),
+        };
+      };
+      const allow3d = Boolean(item.allow_3d ?? true);
+      const rawView = String(item.view ?? "2d").trim().toLowerCase();
+      const view: Field2DViewMode = allow3d && rawView === "3d" ? "3d" : "2d";
+      const rawStat = String(item.stat ?? "count").trim().toLowerCase();
+      const stat: Hist2DStat =
+        rawStat === "density" || rawStat === "probability" || rawStat === "percent"
+          ? rawStat
+          : "count";
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "hist2d",
+        label: String(item.label ?? ""),
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
+        colorbar: Boolean(item.colorbar ?? true),
+        colorbar_label: String(item.colorbar_label ?? ""),
+        vmin: parseOptFiniteNumber(item.vmin),
+        vmax: parseOptFiniteNumber(item.vmax),
+        cmin: parseOptFiniteNumber(item.cmin),
+        cmax: parseOptFiniteNumber(item.cmax),
+        show_empty: Boolean(item.show_empty ?? false),
+        gap: Math.max(0, Math.min(0.38, Number(item.gap ?? 0))),
+        stat,
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        alpha: Math.max(0.05, Math.min(1, Number(item.alpha ?? 0.96))),
+        allow_3d: allow3d,
+        view,
+        elev: Math.max(8, Math.min(89.5, Number(item.elev ?? 38))),
+        azim: Number(item.azim ?? -52),
+        zscale: Math.max(0.1, Number(item.zscale ?? 1)),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        zlabel: String(item.zlabel ?? "Count"),
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? false),
+        x_edges: Array.isArray(item.x_edges) ? item.x_edges.map((n) => Number(n)) : [0, 1],
+        y_edges: Array.isArray(item.y_edges) ? item.y_edges.map((n) => Number(n)) : [0, 1],
+        grid_values: parseH2DGrid(item.grid_values),
+        total_samples: Math.max(0, Number(item.total_samples ?? 0)),
+        frames: Array.isArray(item.frames) ? item.frames.map(parseH2DFrame) : null,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -1302,6 +1440,11 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           target.y = sd.y;
         }
       });
+    } else if (cell.kind === "hist2d") {
+      if (Array.isArray(upd.x_edges)) cell.x_edges = upd.x_edges;
+      if (Array.isArray(upd.y_edges)) cell.y_edges = upd.y_edges;
+      if (Array.isArray(upd.grid_values)) cell.grid_values = upd.grid_values;
+      if (typeof upd.total_samples === "number") cell.total_samples = upd.total_samples;
     }
   }
 }
