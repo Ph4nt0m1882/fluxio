@@ -3,6 +3,7 @@ import type { CellSpec, FigureSpec, IconSpec } from "./protocol";
 import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
 import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
+import { renderHexbinChart } from "./charts/hexbin";
 import { renderHistChart } from "./charts/hist";
 import { renderHist2DChart } from "./charts/hist2d";
 import { renderNumberChart } from "./charts/number";
@@ -179,6 +180,20 @@ function renderSingleCell(
         pointerWorld,
         dpr,
         cacheEntry,
+      );
+      break;
+    case "hexbin":
+      renderHexbinChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
       );
       break;
   }

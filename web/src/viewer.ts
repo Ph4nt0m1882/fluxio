@@ -6,6 +6,7 @@ import {
   orbitField2DCamera,
   toggleField2DCamera,
 } from "./charts/field2d";
+import { isAnyHexIconZoomAnimating } from "./charts/hexbin";
 import { preloadIcons } from "./icons";
 import {
   createInitialViewport,
@@ -326,13 +327,18 @@ export class FluxioViewer {
     let lastX = 0;
     let lastY = 0;
 
+    const has3DCamera = (
+      c: FigureSpec["cells"][number] | undefined,
+    ): c is Extract<FigureSpec["cells"][number], { kind: "hist2d" | "hexbin" }> =>
+      Boolean(c && (c.kind === "hist2d" || c.kind === "hexbin") && c.allow_3d);
+
     this.canvas.addEventListener("contextmenu", (e) => {
       const rect = this.canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
       const hit = hitTestCell(this.rects, this.viewport, sx, sy);
       const cell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
-      if (cell && cell.kind === "hist2d" && cell.allow_3d) {
+      if (has3DCamera(cell)) {
         e.preventDefault();
       }
     });
@@ -347,8 +353,8 @@ export class FluxioViewer {
         const toggleId = hitTestField2DToggle(worldPt.x, worldPt.y);
         if (toggleId) {
           const tCell = this.spec.cells.find((c) => c.id === toggleId);
-          const defElev = tCell && tCell.kind === "hist2d" ? tCell.elev : 38;
-          const defAzim = tCell && tCell.kind === "hist2d" ? tCell.azim : -52;
+          const defElev = has3DCamera(tCell) ? tCell.elev : 38;
+          const defAzim = has3DCamera(tCell) ? tCell.azim : -52;
           toggleField2DCamera(toggleId, defElev, defAzim);
           this.scheduleDraw(true);
           return;
@@ -358,9 +364,7 @@ export class FluxioViewer {
       const hit = hitTestCell(this.rects, this.viewport, sx, sy);
       const hitCell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
       if (
-        hitCell &&
-        hitCell.kind === "hist2d" &&
-        hitCell.allow_3d &&
+        has3DCamera(hitCell) &&
         (e.button === 2 ||
           (e.button === 0 && (e.shiftKey || isField2DCellIn3D(hitCell.id))))
       ) {
@@ -392,8 +396,8 @@ export class FluxioViewer {
         lastX = e.clientX;
         lastY = e.clientY;
         const oCell = this.spec.cells.find((c) => c.id === orbitingCellId);
-        const defElev = oCell && oCell.kind === "hist2d" ? oCell.elev : 38;
-        const defAzim = oCell && oCell.kind === "hist2d" ? oCell.azim : -52;
+        const defElev = has3DCamera(oCell) ? oCell.elev : 38;
+        const defAzim = has3DCamera(oCell) ? oCell.azim : -52;
         orbitField2DCamera(orbitingCellId, dx, dy, defElev, defAzim);
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
         this.scheduleDraw(true);
@@ -718,6 +722,16 @@ export class FluxioViewer {
             if (fr.kde_y) s.kde_y = fr.kde_y;
           }
         }
+      } else if (cell.kind === "hexbin" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        const fr = cell.frames[idx]!;
+        cell.x_domain = fr.x_domain;
+        cell.y_domain = fr.y_domain;
+        cell.hex_rx = fr.hex_rx;
+        cell.hex_ry = fr.hex_ry;
+        cell.hex_bins = fr.hex_bins;
+        cell.total_samples = fr.total_samples;
       }
     }
   }
@@ -760,7 +774,7 @@ export class FluxioViewer {
         this.updateOfflineFrames(elapsed);
       }
 
-      const camAnim = isAnyField2DCameraAnimating();
+      const camAnim = isAnyField2DCameraAnimating() || isAnyHexIconZoomAnimating();
       if (camAnim) {
         this.fullPaintNeeded = true;
       }
@@ -777,7 +791,8 @@ export class FluxioViewer {
         offlineAnimating ||
         this.dirty ||
         isAnyBarRaceAnimating() ||
-        isAnyField2DCameraAnimating()
+        isAnyField2DCameraAnimating() ||
+        isAnyHexIconZoomAnimating()
       ) {
         this.rafId = window.requestAnimationFrame(step);
       }

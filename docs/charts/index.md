@@ -66,6 +66,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">2D rectangular density histogram with top-down 2D heatmap default and interactive 3D extruded prism desynchronization.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="hexbin/">
+    <img class="fx-gallery-thumb" src="../assets/charts/hexbin.png" alt="Hexbin — fig.hexbin()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Hexbin — fig.hexbin()</h3>
+      <p class="fx-gallery-desc">2D pointy-top honeycomb histogram with flush borders, C reductions, hover-magnifying fx.Icon badges, and 3D basalt columns.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

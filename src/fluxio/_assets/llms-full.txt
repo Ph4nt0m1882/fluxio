@@ -342,6 +342,20 @@ class Hist2D(Field2D):
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Hexbin(Field2D):
+    """2D hexagonal honeycomb histogram & spatial aggregator (`Visual` -> `Field2D` -> `Hexbin`)"""
+    def __init__(self, x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Icon | str | None = None, icon_pos: Any = 'peak', icons: Mapping[tuple[float, float], Icon | str] | Sequence[tuple[Sequence[float], Icon | str]] | None = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def add_icon(self, x: float, y: float, icon: Icon | str, *, label: str = '') -> Hexbin:
+        """Pin an `fx.Icon` onto the hexagon containing `(x, y)` (smoothly magnifies on hover!)."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def set_data(self, x: Any, y: Any = None, *, C: Sequence[float] | None = None) -> Hexbin: ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -383,6 +397,7 @@ class SubplotSlot:
     def stairs(self, values: Any = None, edges: Any = None, *, orientation: str = 'v', baseline: float | None = 0.0, fill: bool = False, fill_alpha: float = 0.22, linestyle: str = 'solid', riser_style: str | bool | None = None, linewidth: float = 2.4, marker: Any = None, s: float = 7.0, alpha: float = 0.95, color: str | Sequence[str] | None = None, label: str = '', max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Step: ...
     def hist2d(self, x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Hist2D: ...
     def hist(self, data: Any = None, *, bins: Any = 'auto', range: tuple[float, float] | Sequence[float] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cumulative: bool | int = False, histtype: str = 'bar', kde: bool = False, orientation: str = 'v', gap: float = 0.06, bar_radius: float = 3.0, linewidth: float = 2.0, alpha: float | None = None, color: str | Sequence[str] | None = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Hist: ...
+    def hexbin(self, x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Any = None, icon_pos: Any = 'peak', icons: Any = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Hexbin: ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -440,6 +455,9 @@ class Figure:
     def hist(self, data: Any = None, *, bins: Any = 'auto', range: tuple[float, float] | Sequence[float] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cumulative: bool | int = False, histtype: str = 'bar', kde: bool = False, orientation: str = 'v', gap: float = 0.06, bar_radius: float = 3.0, linewidth: float = 2.0, alpha: float | None = None, color: str | Sequence[str] | None = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Hist:
         """Create or superpose a 1D `Hist` cell at `(row, col)`."""
         ...
+    def hexbin(self, x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Any = None, icon_pos: Any = 'peak', icons: Any = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Hexbin:
+        """Create a 2D hexagonal density / spatial aggregation `Hexbin` cell (with flush borders, `fx.Icon` hover zoom, and 3D basalt columns)."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -477,6 +495,9 @@ def hist(data: Any = None, *, bins: Any = 'auto', range: tuple[float, float] | S
     ...
 def hist2d(x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Hist2D:
     """Functional alias creating a standalone `Hist2D` chart."""
+    ...
+def hexbin(x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Icon | str | None = None, icon_pos: Any = 'peak', icons: Mapping[tuple[float, float], Icon | str] | Sequence[tuple[Sequence[float], Icon | str]] | None = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Hexbin:
+    """Functional alias creating a standalone `Hexbin` chart."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
@@ -1109,6 +1130,127 @@ fig.barh(cats_or_vals=None, values=None, **kwargs) -> Bar
     )
     b.save("bar_anim.gif", duration=2.0, fps=14)
     print(b)
+    ```
+
+---
+
+<!-- source: docs/charts/hexbin.md -->
+
+# `Hexbin` — 2D Honeycomb Density, `fx.Icon` Hover Zoom & 3D Basalt Columns (`fx.Hexbin` / `fx.hexbin` / `fig.hexbin()`)
+
+**OOP Hierarchy**: `Visual` → `Field2D` → **`Hexbin`**
+
+2D pointy-top hexagonal density and spatial aggregation chart built on Fluxio's **`Field2D` 2D ↔ 3D orthographic engine**:
+
+- **Zero Border Gap (`clip_border=True`)** — Sutherland–Hodgman rectangle clipping slices boundary hexagons flush against all 4 walls of the plot frame (eliminating the jagged saw-tooth border gap of traditional `hexbin` plots in both sparse `mincnt=1` and full-bleed `mincnt=0` modes, in both 2D and 3D!).
+- **Interactive `fx.Icon` Badges with Smooth Hover Magnification (`hover_zoom=1.48`)** — pin brand or Lucide icons inside specific hex cells (`icons={(x, y): icon}`, `icon=..., icon_pos="peak"`, or `.add_icon(x, y, icon, label=...)`). Hovering an icon-bearing hexagon **smoothly magnifies both the hexagon and its icon (`1.48×`)** in an elevated foreground layer for effortless legibility!
+- **Dual 2D ↔ 3D Hexagonal Basalt Columns (`allow_3d=True`)** — click **`3D`** or `Right-click + drag` / `Shift + drag` to extrude the honeycomb into 3-tone shaded 3D hexagonal columns, or pass `view="3d"` to start extruded.
+
+## Signatures
+
+```python
+# 1. Standalone 2D hexagonal density / spatial C-aggregator
+fx.Hexbin(
+    x: Any = None,                             # 1D x samples, [(x, y), ...] pairs, fn(t), or generator
+    y: Any = None,                             # 1D y samples
+    *,
+    C: Sequence[float] | None = None,          # Optional 3rd variable aggregated per hex cell
+    reduce: str = "mean",                      # "mean" | "sum" | "median" | "max" | "min" (when C is provided)
+    gridsize: int | tuple[int, int] = 16,      # Hex columns across X, or (nx, ny)
+    extent: Sequence[float] | None = None,     # (xmin, xmax, ymin, ymax) shorthand
+    density: bool = False,                     # Shorthand for stat="density"
+    stat: str = "count",                       # "count" | "density" | "probability" | "percent"
+    mincnt: int = 1,                           # Minimum samples per hex (set mincnt=0 or show_empty=True for full-bleed tiling!)
+    show_empty: bool = False,
+    clip_border: bool = True,                  # Clip boundary hexes flush against all 4 plot borders!
+    gap: float = 0.03,
+    icon: fx.Icon | str | None = None,         # Single icon pinned at icon_pos ("peak" or (x, y))
+    icon_pos: Any = "peak",
+    icons: Mapping | Sequence | None = None,   # {(x, y): icon, ...} or [((x, y), icon), ...]
+    icon_size: float = 10.5,
+    hover_zoom: float = 1.48,                  # Smooth hover magnification factor for icon-bearing hexagons!
+    cmap: str = "viridis",
+    colorbar: bool = True,
+    colorbar_label: str = "",
+    vmin: float | None = None,
+    vmax: float | None = None,
+    allow_3d: bool = True,                     # Enable 2D <-> 3D basalt column toggle & orbit
+    view: str = "2d",                          # "2d" (default) | "3d"
+    elev: float = 38.0,
+    azim: float = -52.0,
+    zscale: float = 1.0,
+    unit: str = "",
+    precision: int | None = None,
+    alpha: float = 0.96,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    zlabel: str = "",
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 480),
+)
+
+# Functional alias & Figure / SubplotSlot methods:
+fx.hexbin(x=None, y=None, *, gridsize=16, mincnt=1, icons=None, allow_3d=True, view="2d", ...) -> Hexbin
+fig.hexbin(x=None, y=None, *, gridsize=16, mincnt=1, icons=None, allow_3d=True, view="2d", row=None, col=None) -> Hexbin
+```
+
+## Parameters & Post-Creation Methods
+
+| Parameter / Method | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `gridsize` | `int \| (int, int)` | `16` | Number of pointy-top hexagons across X (or explicit `(nx, ny)`). |
+| `C`, `reduce` | `Sequence \| None`, `str` | `None`, `"mean"` | Aggregate a 3rd scalar variable per hex using `"mean"`, `"sum"`, `"median"`, `"max"`, or `"min"`. |
+| `mincnt` / `show_empty` | `int` / `bool` | `1` / `False` | `mincnt=1` renders active honeycombs organically; `mincnt=0` (`show_empty=True`) tiles the entire frame edge-to-edge with flush clipped borders! |
+| `icon`, `icons`, `hb.add_icon(...)` | `fx.Icon \| dict` | `None` | Attach `fx.Icon`s to hex centers (`icon_pos="peak"` or `(x, y)` coordinates). |
+| `hover_zoom` | `float` | `1.48` | Magnification multiplier (`1.0` to `2.4`) applied smoothly when hovering an icon-bearing hexagon. |
+| `allow_3d`, `view`, `elev`, `azim` | `Field2D` | `True`, `"2d"`, `38`, `-52` | Interactive 2D top-down ↔ 3D hexagonal basalt column extrusion. |
+
+## Examples
+
+=== "1. Full-Bleed Flush Honeycomb (`mincnt=0` — Zero Border Gap!)"
+
+    ```python
+    import random, fluxio as fx
+
+    rng = random.Random(7)
+    xs = [rng.gauss(0, 1.25) for _ in range(900)]
+    ys = [rng.gauss(0, 1.25) for _ in range(900)]
+    fx.Hexbin(xs, ys, gridsize=18, mincnt=0, cmap="turbo", xlim=(-3.5, 3.5), ylim=(-3.5, 3.5), xlabel="X", ylabel="Y").show()
+    ```
+
+=== "2. Cluster Icons with Hover Zoom & 3D Basalt Columns (`fig.hexbin`)"
+
+    ```python
+    import random, fluxio as fx
+
+    rng = random.Random(42)
+    xs = [rng.gauss(-1.4 if i % 3 == 0 else 1.4, 0.78) for i in range(450)]
+    ys = [rng.gauss(-1.0 if i % 3 == 0 else 1.1, 0.75) for i in range(450)]
+
+    ic_py = fx.Icon.brand("python", badge="#ffffff", symbol="P")
+    ic_nv = fx.Icon.brand("nvidia", badge="#ffffff", symbol="N")
+
+    fig = fx.Figure(rows=1, cols=2, title="Hexbin — Hover-Zoom Icons & 3D Basalt Columns", size=(940, 420))
+    fig.style(background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135), radius=20)
+
+    hb_left = fig[0, 0].style(accent="#38bdf8", accent_side="left").hexbin(
+        xs, ys, gridsize=15, mincnt=0, cmap="viridis", hover_zoom=1.55,
+        card_title="Flush 2D + Hover-Zoom Icons", xlabel="UMAP-1", ylabel="UMAP-2",
+    )
+    hb_left.add_icon(-1.4, -1.0, ic_py, label="Python Runtime")
+    hb_left.add_icon(1.4, 1.1, ic_nv, label="CUDA Kernels")
+
+    fig[0, 1].style(accent="#f97316", accent_side="right").hexbin(
+        xs, ys, gridsize=15, mincnt=1, cmap="plasma", view="3d", elev=36, azim=-50,
+        icons={(1.4, 1.1): ic_nv, (-1.4, -1.0): ic_py},
+        card_title="3D Hexagonal Basalt Columns", xlabel="UMAP-1", ylabel="UMAP-2", zlabel="Hits",
+    )
+    fx.show(fig)
     ```
 
 ---

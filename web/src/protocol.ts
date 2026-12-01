@@ -556,6 +556,81 @@ export interface HistCellSpec {
   series: HistSeriesSpec[];
 }
 
+export interface HexBinItem {
+  key: string;
+  cx: number;
+  cy: number;
+  val: number;
+  count: number;
+  verts: Array<[number, number]>;
+  icon_id: string | null;
+  icon_label?: string;
+}
+
+export interface HexbinFrame {
+  x_domain: [number, number];
+  y_domain: [number, number];
+  hex_rx: number;
+  hex_ry: number;
+  total_samples: number;
+  hex_bins: HexBinItem[];
+}
+
+export interface HexbinCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "hexbin";
+  label: string;
+  description: string;
+  dynamic: boolean;
+  color: string | null;
+  style: CellStyleOverride | null;
+  cmap: string;
+  colorbar: boolean;
+  colorbar_label: string;
+  vmin: number | null;
+  vmax: number | null;
+  mincnt: number;
+  show_empty: boolean;
+  gap: number;
+  stat: Hist2DStat;
+  has_c: boolean;
+  reduce: string;
+  icon_size: number | null;
+  hover_zoom: number;
+  unit: string;
+  precision: number | null;
+  alpha: number;
+  allow_3d: boolean;
+  view: Field2DViewMode;
+  elev: number;
+  azim: number;
+  zscale: number;
+  xlabel: string;
+  ylabel: string;
+  zlabel: string;
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  icons?: Record<string, IconSpec>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  hex_rx: number;
+  hex_ry: number;
+  total_samples: number;
+  hex_bins: HexBinItem[];
+  frames: HexbinFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -564,7 +639,8 @@ export type CellSpec =
   | StemCellSpec
   | StepCellSpec
   | Hist2DCellSpec
-  | HistCellSpec;
+  | HistCellSpec
+  | HexbinCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -590,6 +666,11 @@ export interface TickUpdate {
   x_edges?: number[];
   y_edges?: number[];
   grid_values?: number[][];
+  x_domain?: [number, number];
+  y_domain?: [number, number];
+  hex_rx?: number;
+  hex_ry?: number;
+  hex_bins?: HexBinItem[];
   total_samples?: number;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
@@ -1442,6 +1523,104 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "hexbin") {
+      const parseHexBins = (rawB: unknown): HexBinItem[] =>
+        Array.isArray(rawB)
+          ? rawB.map((bi, bIdx) => {
+              const bo = bi as Record<string, unknown>;
+              const verts: Array<[number, number]> = Array.isArray(bo.verts)
+                ? bo.verts
+                    .map((v) => parseTuple2(v))
+                    .filter((v): v is [number, number] => v !== null)
+                : [];
+              return {
+                key: String(bo.key ?? `h_${bIdx}`),
+                cx: Number(bo.cx ?? 0),
+                cy: Number(bo.cy ?? 0),
+                val: Number(bo.val ?? 0),
+                count: Math.max(0, Number(bo.count ?? 0)),
+                verts,
+                icon_id: typeof bo.icon_id === "string" ? bo.icon_id : null,
+                icon_label: bo.icon_label ? String(bo.icon_label) : undefined,
+              };
+            })
+          : [];
+      const parseHexFrame = (fr: unknown): HexbinFrame => {
+        const fo = fr as Record<string, unknown>;
+        return {
+          x_domain: parseTuple2(fo.x_domain) ?? [0, 1],
+          y_domain: parseTuple2(fo.y_domain) ?? [0, 1],
+          hex_rx: Math.max(1e-6, Number(fo.hex_rx ?? 0.1)),
+          hex_ry: Math.max(1e-6, Number(fo.hex_ry ?? 0.1)),
+          total_samples: Math.max(0, Number(fo.total_samples ?? 0)),
+          hex_bins: parseHexBins(fo.hex_bins),
+        };
+      };
+      const allow3d = Boolean(item.allow_3d ?? true);
+      const rawView = String(item.view ?? "2d").trim().toLowerCase();
+      const view: Field2DViewMode = allow3d && rawView === "3d" ? "3d" : "2d";
+      const rawStat = String(item.stat ?? "count").trim().toLowerCase();
+      const stat: Hist2DStat =
+        rawStat === "density" || rawStat === "probability" || rawStat === "percent"
+          ? rawStat
+          : "count";
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "hexbin",
+        label: String(item.label ?? ""),
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
+        colorbar: Boolean(item.colorbar ?? true),
+        colorbar_label: String(item.colorbar_label ?? ""),
+        vmin: parseOptFiniteNumber(item.vmin),
+        vmax: parseOptFiniteNumber(item.vmax),
+        mincnt: Math.max(0, Number(item.mincnt ?? 1)),
+        show_empty: Boolean(item.show_empty ?? false),
+        gap: Math.max(0, Math.min(0.35, Number(item.gap ?? 0.03))),
+        stat,
+        has_c: Boolean(item.has_c ?? false),
+        reduce: String(item.reduce ?? "mean"),
+        icon_size: parseOptFiniteNumber(item.icon_size),
+        hover_zoom: Math.max(1, Math.min(2.8, Number(item.hover_zoom ?? 1.85))),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        alpha: Math.max(0.05, Math.min(1, Number(item.alpha ?? 0.96))),
+        allow_3d: allow3d,
+        view,
+        elev: Math.max(8, Math.min(89.5, Number(item.elev ?? 38))),
+        azim: Number(item.azim ?? -52),
+        zscale: Math.max(0.1, Number(item.zscale ?? 1)),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        zlabel: String(item.zlabel ?? "Count"),
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? false),
+        icons: cellIcons,
+        x_domain: parseTuple2(item.x_domain) ?? [0, 1],
+        y_domain: parseTuple2(item.y_domain) ?? [0, 1],
+        hex_rx: Math.max(1e-6, Number(item.hex_rx ?? 0.1)),
+        hex_ry: Math.max(1e-6, Number(item.hex_ry ?? 0.1)),
+        total_samples: Math.max(0, Number(item.total_samples ?? 0)),
+        hex_bins: parseHexBins(item.hex_bins),
+        frames: Array.isArray(item.frames) ? item.frames.map(parseHexFrame) : null,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -1478,7 +1657,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       (c.kind === "scatter" ||
         c.kind === "bar" ||
         c.kind === "stem" ||
-        c.kind === "step") &&
+        c.kind === "step" ||
+        c.kind === "hexbin") &&
       c.icons
     ) {
       Object.assign(icons, c.icons);
@@ -1606,6 +1786,13 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           if (sd.kde_y) target.kde_y = sd.kde_y;
         }
       });
+    } else if (cell.kind === "hexbin") {
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.hex_rx === "number") cell.hex_rx = upd.hex_rx;
+      if (typeof upd.hex_ry === "number") cell.hex_ry = upd.hex_ry;
+      if (Array.isArray(upd.hex_bins)) cell.hex_bins = upd.hex_bins;
+      if (typeof upd.total_samples === "number") cell.total_samples = upd.total_samples;
     }
   }
 }

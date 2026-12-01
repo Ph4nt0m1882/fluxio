@@ -63,6 +63,7 @@ nav:
       - 2. Statistical Distributions:
           - Hist (1D & KDE): charts/hist.md
           - Hist2D (2D & 3D Prisms): charts/hist2d.md
+          - Hexbin (2D, Icons & 3D): charts/hexbin.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

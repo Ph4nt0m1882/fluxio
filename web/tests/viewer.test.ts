@@ -51,6 +51,7 @@ import {
   resetAllField2DCameras,
 } from "../src/charts/field2d";
 import { computeHistBounds } from "../src/charts/hist";
+import { stepHexIconZoom, resetHexIconZoomState } from "../src/charts/hexbin";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -1295,6 +1296,78 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(b.xMax).toBeCloseTo(30);
       // Stacked peak at bin 1 is 12 + 8 = 20 (+ headroom)
       expect(b.yMax).toBeGreaterThanOrEqual(20);
+    }
+  });
+
+  it("parses Hexbin specs and smoothly magnifies icon-bearing hexagons on hover", () => {
+    resetHexIconZoomState();
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_hex",
+      rows: 1,
+      cols: 1,
+      icons: {
+        icon_nv: {
+          id: "icon_nv",
+          kind: "svg",
+          svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>',
+          data_uri: "",
+          view_box: [0, 0, 24, 24],
+          force_color: false,
+          scale: 1,
+          rotate: 0,
+          opacity: 1,
+          anchor: "center",
+          badge: "#ffffff",
+          symbol: "N",
+        },
+      },
+      cells: [
+        {
+          id: "c_hex",
+          row: 0,
+          col: 0,
+          kind: "hexbin",
+          cmap: "viridis",
+          hover_zoom: 1.5,
+          x_domain: [-4, 4],
+          y_domain: [-4, 4],
+          hex_bins: [
+            {
+              key: "0_0",
+              cx: 0,
+              cy: 0,
+              val: 18,
+              count: 18,
+              verts: [
+                [0, 0.5],
+                [0.43, 0.25],
+                [0.43, -0.25],
+                [0, -0.5],
+                [-0.43, -0.25],
+                [-0.43, 0.25],
+              ],
+              icon_id: "icon_nv",
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("hexbin");
+    if (cell.kind === "hexbin") {
+      expect(cell.hover_zoom).toBeCloseTo(1.5);
+      expect(cell.hex_bins[0]!.icon_id).toBe("icon_nv");
+
+      // Stepping hover zoom with "0_0" active smoothly scales > 1.0 toward 1.5
+      const s1 = stepHexIconZoom("c_hex", "0_0", 1.5, 0.05);
+      expect(s1.get("0_0") ?? 1).toBeGreaterThan(1.1);
+      const s2 = stepHexIconZoom("c_hex", "0_0", 1.5, 0.5);
+      expect(s2.get("0_0") ?? 1).toBeCloseTo(1.5, 2);
+      // Leaving hover glides smoothly back to 1.0
+      const s3 = stepHexIconZoom("c_hex", null, 1.5, 0.6);
+      expect(s3.get("0_0") ?? 1).toBeCloseTo(1.0, 2);
     }
   });
 });

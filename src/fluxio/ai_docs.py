@@ -352,6 +352,66 @@ def _build_hist2d_thumb() -> Any:
     return fig
 
 
+def _build_hexbin_thumb() -> Any:
+    import random
+    import fluxio as fx
+
+    rng = random.Random(42)
+    xs: list[float] = []
+    ys: list[float] = []
+    for i in range(520):
+        if i % 3 == 0:
+            xs.append(rng.gauss(-1.35, 0.78))
+            ys.append(rng.gauss(-0.95, 0.74))
+        else:
+            xs.append(rng.gauss(1.30, 0.88))
+            ys.append(rng.gauss(1.05, 0.82))
+
+    ic_py = fx.Icon.brand("python", badge="#ffffff", symbol="P")
+    ic_nv = fx.Icon.brand("nvidia", badge="#ffffff", symbol="N")
+
+    fig = fx.Figure(rows=1, cols=2, title="Hexbin — Flush Borders, Icons & 3D Basalt Columns", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    hb0 = fig[0, 0].style(accent="#38bdf8", accent_side="left").hexbin(
+        xs,
+        ys,
+        gridsize=12,
+        mincnt=0,
+        gap=0.0,
+        cmap="viridis",
+        icon=ic_nv,
+        icon_pos="peak",
+        xlim=(-3.2, 3.4),
+        ylim=(-2.8, 3.0),
+        card_title="Flush 2D Honeycomb + Icons",
+        xlabel="UMAP-1",
+        ylabel="UMAP-2",
+    )
+    hb0.add_icon(-1.35, -0.95, ic_py, label="Python")
+
+    hb1 = fig[0, 1].style(accent="#f97316", accent_side="right").hexbin(
+        xs,
+        ys,
+        gridsize=12,
+        mincnt=1,
+        cmap="plasma",
+        view="3d",
+        elev=36,
+        azim=-52,
+        icon=ic_nv,
+        icon_pos="peak",
+        card_title="3D Hexagonal Columns",
+        xlabel="UMAP-1",
+        ylabel="UMAP-2",
+        zlabel="Count",
+    )
+    hb1.add_icon(-1.35, -0.95, ic_py, label="Python")
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -415,6 +475,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="2D rectangular density histogram with top-down 2D heatmap default and interactive 3D extruded prism desynchronization.",
         builder=_build_hist2d_thumb,
+    ),
+    GalleryEntry(
+        slug="hexbin",
+        title="Hexbin — fig.hexbin()",
+        family="Field2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-purple",
+        summary="2D pointy-top honeycomb histogram with flush borders, C reductions, hover-magnifying fx.Icon badges, and 3D basalt columns.",
+        builder=_build_hexbin_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -839,6 +908,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.step.Step": "Step",
         "fluxio.charts.hist.Hist": "Hist",
         "fluxio.charts.hist2d.Hist2D": "Hist2D",
+        "fluxio.charts.hexbin.Hexbin": "Hexbin",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
         "fluxio.theme.BackgroundImage": "BackgroundImage",
@@ -966,6 +1036,7 @@ def generate_stub_pyi() -> str:
         fx.Step,
         fx.Hist,
         fx.Hist2D,
+        fx.Hexbin,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -985,6 +1056,7 @@ def generate_stub_pyi() -> str:
         "stairs",
         "hist",
         "hist2d",
+        "hexbin",
         "show",
         "save",
         "print",
