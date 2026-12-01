@@ -1510,6 +1510,94 @@ def fill_betweenx(
     return p
 
 
+def fill(
+    x_or_poly: Any = None,
+    y: Sequence[float] | None = None,
+    *,
+    color: str | Sequence[str] | None = None,
+    alpha: float = 0.24,
+    linestyle: str = "solid",
+    linewidth: float = 2.0,
+    edge_alpha: float = 0.90,
+    smooth: bool = False,
+    label: str = "",
+    show_label: bool = True,
+    in_legend: bool | None = None,
+    icon: Any = None,
+    icon_pos: Any = "center",
+    icon_size: float = 11.0,
+    marker: str | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xscale: str = "linear",
+    yscale: str = "linear",
+    xlim: Sequence[float | None] | None = None,
+    ylim: Sequence[float | None] | None = None,
+    xmin: float | None = None,
+    xmax: float | None = None,
+    xstep: float | None = None,
+    ymin: float | None = None,
+    ymax: float | None = None,
+    ystep: float | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    description: str = "",
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    style: Mapping[str, Any] | None = None,
+    size: tuple[int, int] = (840, 460),
+    fps: int = 60,
+    toolbar: bool | dict[str, bool] = True,
+) -> Plot:
+    """Create a standalone `Plot` containing one or more filled 2D polygons (`smooth`, `marker`, `icon` at centroid/vertex)."""
+    p = Plot(
+        card_title=card_title,
+        xlabel=xlabel,
+        ylabel=ylabel,
+        xscale=xscale,
+        yscale=yscale,
+        xlim=xlim,
+        ylim=ylim,
+        xmin=xmin,
+        xmax=xmax,
+        xstep=xstep,
+        ymin=ymin,
+        ymax=ymax,
+        ystep=ystep,
+        grid=grid,
+        legend=legend,
+        description=description,
+        title=title,
+        subtitle=subtitle,
+        theme=theme,
+        style=style,
+        size=size,
+        fps=fps,
+        toolbar=toolbar,
+    )
+    if x_or_poly is not None:
+        p.fill(
+            x_or_poly,
+            y,
+            color=color,
+            alpha=alpha,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            edge_alpha=edge_alpha,
+            smooth=smooth,
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            icon=icon,
+            icon_pos=icon_pos,
+            icon_size=icon_size,
+            marker=marker,
+        )
+    return p
+
+
 def _compute_plot_bounds(cell: Mapping[str, Any]) -> tuple[float, float, float, float]:
     series_list = list(cell.get("series") or [])
     bands_list = cell.get("bands") or ()
@@ -1548,6 +1636,18 @@ def _compute_plot_bounds(cell: Mapping[str, Any]) -> tuple[float, float, float, 
                 bx0 -= span_x * 0.05
             if cell.get("xmax") is None:
                 bx1 += span_x * 0.05
+        elif not series_list and not band_equiv and thresholds and cell.get("xlim") is None:
+            span_x = max(1e-9, bx1 - bx0)
+            if cell.get("xmin") is None:
+                bx0 -= span_x * 0.08
+            if cell.get("xmax") is None:
+                bx1 += span_x * 0.08
+            if cell.get("ylim") is None:
+                span_y = max(1e-9, by1 - by0)
+                if cell.get("ymin") is None:
+                    by0 -= span_y * 0.06
+                if cell.get("ymax") is None:
+                    by1 += span_y * 0.06
         return (bx0, bx1, by0, by1)
 
     bands = compute_stacked_bands(series_list, stack_mode)

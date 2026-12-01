@@ -119,12 +119,20 @@ export function drawIconCanvas(
 
   if (icon.badge) {
     const bR = halfSz * 1.18;
+    const hex = icon.badge.trim();
+    let isDarkBadge = false;
+    if (/^#[0-9a-fA-F]{6}$/.test(hex)) {
+      const rv = parseInt(hex.slice(1, 3), 16);
+      const gv = parseInt(hex.slice(3, 5), 16);
+      const bv = parseInt(hex.slice(5, 7), 16);
+      isDarkBadge = 0.299 * rv + 0.587 * gv + 0.114 * bv < 72;
+    }
     ctx.beginPath();
     ctx.arc(icCx, icCy, bR, 0, Math.PI * 2);
     ctx.fillStyle = icon.badge;
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(9, 13, 22, 0.45)";
+    ctx.lineWidth = isDarkBadge ? 1.4 : 1;
+    ctx.strokeStyle = isDarkBadge ? targetColor : "rgba(9, 13, 22, 0.45)";
     ctx.stroke();
   }
 

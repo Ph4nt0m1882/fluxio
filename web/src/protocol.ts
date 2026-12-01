@@ -73,6 +73,12 @@ export interface ThresholdSpec {
   fill_polygons: Array<Array<[number, number]>>;
   contour_lines: Array<Array<[number, number]>>;
   label_anchor: [number, number] | null;
+  icon_id: string | null;
+  icon_spec: IconSpec | null;
+  icon_size: number;
+  icon_anchors: Array<[number, number]>;
+  vertex_marker: string | null;
+  vertex_points: Array<[number, number]>;
   bound_hints: Array<[number | null, number | null]>;
 }
 
@@ -589,6 +595,18 @@ function parseThresholdsArray(raw: unknown): ThresholdSpec[] {
       const hints: Array<[number | null, number | null]> = rawHints
         .filter((h) => Array.isArray(h) && h.length >= 2)
         .map((h) => [parseOptFiniteNumber(h[0]), parseOptFiniteNumber(h[1])]);
+      const parsePtPairs = (arr: unknown): Array<[number, number]> => {
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter((p) => Array.isArray(p) && p.length >= 2)
+          .map((p) => [Number(p[0]), Number(p[1])] as [number, number]);
+      };
+      const iconId = typeof o.icon_id === "string" && o.icon_id.length > 0 ? o.icon_id : null;
+      let iconSpec: IconSpec | null = null;
+      if (iconId && o.icon_spec && typeof o.icon_spec === "object") {
+        const parsedIc = parseIconsRecord({ [iconId]: o.icon_spec });
+        iconSpec = parsedIc[iconId] ?? null;
+      }
       return {
         label: String(o.label ?? ""),
         in_legend: Boolean(o.in_legend ?? false),
@@ -601,6 +619,12 @@ function parseThresholdsArray(raw: unknown): ThresholdSpec[] {
         fill_polygons: parsePolyList(o.fill_polygons),
         contour_lines: parsePolyList(o.contour_lines),
         label_anchor: anc,
+        icon_id: iconId,
+        icon_spec: iconSpec,
+        icon_size: Math.max(4, Number(o.icon_size ?? 11)),
+        icon_anchors: parsePtPairs(o.icon_anchors),
+        vertex_marker: typeof o.vertex_marker === "string" && o.vertex_marker.length > 0 ? o.vertex_marker : null,
+        vertex_points: parsePtPairs(o.vertex_points),
         bound_hints: hints,
       };
     });
@@ -1169,6 +1193,15 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       c.icons
     ) {
       Object.assign(icons, c.icons);
+    }
+    if ("thresholds" in c) {
+      for (const th of c.thresholds) {
+        if (th.icon_id && th.icon_spec) {
+          icons[th.icon_id] = th.icon_spec;
+        } else if (th.icon_id && !th.icon_spec && icons[th.icon_id]) {
+          th.icon_spec = icons[th.icon_id]!;
+        }
+      }
     }
   }
 

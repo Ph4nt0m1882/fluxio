@@ -1100,4 +1100,68 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cFbx.bands[0]!.v2).toEqual([1, 2, 1]);
     }
   });
+
+  it("parses polygon fill thresholds with icon_id, icon_anchors and vertex_points", () => {
+    const polyFig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_poly",
+      rows: 1,
+      cols: 1,
+      icons: {
+        icon_py: {
+          id: "icon_py",
+          kind: "svg",
+          svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>',
+          data_uri: "",
+          view_box: [0, 0, 24, 24],
+          force_color: false,
+          scale: 1,
+          rotate: 0,
+          opacity: 1,
+          anchor: "center",
+          badge: "#ffffff",
+          symbol: "P",
+        },
+      },
+      cells: [
+        {
+          id: "c_poly",
+          row: 0,
+          col: 0,
+          kind: "plot",
+          series: [],
+          thresholds: [
+            {
+              label: "Cluster",
+              in_legend: true,
+              color: "#38bdf8",
+              linestyle: "solid",
+              linewidth: 2,
+              alpha: 0.9,
+              fill_alpha: 0.24,
+              fill_polygons: [[[0, 0], [4, 0], [2, 4]]],
+              contour_lines: [[[0, 0], [4, 0], [2, 4], [0, 0]]],
+              label_anchor: [2, 4],
+              icon_id: "icon_py",
+              icon_size: 11,
+              icon_anchors: [[2, 1.333333]],
+              vertex_marker: "circle",
+              vertex_points: [[0, 0], [4, 0], [2, 4]],
+              bound_hints: [[0, 0], [4, 0], [2, 4]],
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = polyFig.cells[0]!;
+    expect(cell.kind).toBe("plot");
+    if (cell.kind === "plot") {
+      const th = cell.thresholds[0]!;
+      expect(th.icon_id).toBe("icon_py");
+      expect(th.icon_anchors).toEqual([[2, 1.333333]]);
+      expect(th.vertex_marker).toBe("circle");
+      expect(th.vertex_points).toHaveLength(3);
+    }
+  });
 });

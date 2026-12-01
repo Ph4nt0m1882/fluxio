@@ -380,6 +380,7 @@ class Axis2D(Visual):
         where: str | Callable[[float, float], bool | float] | None = None,
         outside: bool = False,
         label: str = "",
+        show_label: bool = True,
         in_legend: bool = False,
         color: str = "#ef4444",
         linestyle: str = "dashed",
@@ -387,6 +388,10 @@ class Axis2D(Visual):
         alpha: float = 0.90,
         fill: bool | None = None,
         fill_alpha: float = 0.14,
+        icon: Any = None,
+        icon_pos: Any = "center",
+        icon_size: float = 11.0,
+        marker: str | None = None,
     ) -> Self:
         """Attach a `Threshold` (horizontal/vertical line or band, radial zone, polygon/blob, or `where` rule)."""
         if isinstance(threshold_or_where, Threshold):
@@ -403,6 +408,7 @@ class Axis2D(Visual):
                 where=where,
                 outside=outside,
                 label=label,
+                show_label=show_label,
                 in_legend=in_legend,
                 color=color,
                 linestyle=linestyle,
@@ -410,10 +416,113 @@ class Axis2D(Visual):
                 alpha=alpha,
                 fill=fill,
                 fill_alpha=fill_alpha,
+                icon=icon,
+                icon_pos=icon_pos,
+                icon_size=icon_size,
+                marker=marker,
             )
         self._thresholds.append(th_obj)
         self._mutation_version = getattr(self, "_mutation_version", 0) + 1
         return self
+
+    def fill(
+        self,
+        x_or_poly: Any,
+        y: Sequence[float] | None = None,
+        *,
+        color: str | Sequence[str] | None = None,
+        alpha: float = 0.24,
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        edge_alpha: float = 0.90,
+        smooth: bool = False,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool | None = None,
+        icon: Any = None,
+        icon_pos: Any = "center",
+        icon_size: float = 11.0,
+        marker: str | None = None,
+    ) -> Self:
+        """Draw one or more filled 2D polygons onto any `Axis2D` chart (with optional `smooth=True`, `marker`, and `icon` at centroid/vertex)."""
+        def _to_verts(xp: Any, yp: Any) -> list[tuple[float, float]]:
+            if yp is not None:
+                xs_f = [float(v) for v in xp]
+                ys_f = [float(v) for v in yp]
+                if len(xs_f) != len(ys_f):
+                    raise ValueError(f"fill(x, y) requires equal lengths (got {len(xs_f)} vs {len(ys_f)}).")
+                return list(zip(xs_f, ys_f))
+            if (
+                isinstance(xp, tuple)
+                and len(xp) == 2
+                and isinstance(xp[0], Sequence)
+                and not isinstance(xp[0], (str, bytes))
+                and len(xp[0]) > 0
+                and isinstance(xp[0][0], (int, float))
+            ):
+                xs_f = [float(v) for v in xp[0]]
+                ys_f = [float(v) for v in xp[1]]
+                if len(xs_f) != len(ys_f):
+                    raise ValueError(f"fill((xs, ys)) requires equal lengths (got {len(xs_f)} vs {len(ys_f)}).")
+                return list(zip(xs_f, ys_f))
+            return [(float(p[0]), float(p[1])) for p in xp]
+
+        if isinstance(x_or_poly, Mapping) and y is None:
+            pal = list(color) if isinstance(color, Sequence) and not isinstance(color, str) else None
+            ic_seq = (
+                list(icon)
+                if isinstance(icon, Sequence) and not isinstance(icon, (str, bytes))
+                else None
+            )
+            for idx_p, (k_lbl, v_poly) in enumerate(x_or_poly.items()):
+                c_i = (
+                    pal[idx_p % len(pal)]
+                    if pal
+                    else (color if isinstance(color, str) else pick_series_color(None, len(self._thresholds), "#38bdf8"))
+                )
+                ic_i = ic_seq[idx_p % len(ic_seq)] if ic_seq is not None else icon
+                self.fill(
+                    v_poly,
+                    color=c_i,
+                    alpha=alpha,
+                    linestyle=linestyle,
+                    linewidth=linewidth,
+                    edge_alpha=edge_alpha,
+                    smooth=smooth,
+                    label=str(k_lbl),
+                    show_label=show_label,
+                    in_legend=in_legend,
+                    icon=ic_i,
+                    icon_pos=icon_pos,
+                    icon_size=icon_size,
+                    marker=marker,
+                )
+            return self
+
+        verts = _to_verts(x_or_poly, y)
+        eff_col = (
+            color
+            if isinstance(color, str)
+            else pick_series_color(None, len(self._thresholds), "#38bdf8")
+        )
+        eff_in_leg = bool(label) if in_legend is None else bool(in_legend)
+        return self.threshold(
+            polygon=verts,
+            smooth=smooth,
+            label=label,
+            show_label=show_label,
+            in_legend=eff_in_leg,
+            color=eff_col,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=edge_alpha,
+            fill=True,
+            fill_alpha=alpha,
+            icon=icon,
+            icon_pos=icon_pos,
+            icon_size=icon_size,
+            marker=marker,
+        )
 
     def clear_thresholds(self) -> Self:
         """Remove all thresholds attached to this `Axis2D` chart."""

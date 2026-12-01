@@ -38,16 +38,18 @@ p = fx.Plot(
     size: tuple[int, int] = (840, 460),
 )
 
-# 2. Stacked-area & confidence-band convenience constructors
+# 2. Stacked-area, confidence-band & filled-polygon convenience constructors
 fx.stackplot(x_or_data=None, *ys, x=None, labels=None, colors=None, baseline="zero", stack=None, ...) -> Plot
 fx.fill_between(x_or_source=None, y1=None, y2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", ...) -> Plot
 fx.fill_betweenx(y_or_source=None, x1=None, x2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", ...) -> Plot
+fx.fill(x_or_poly=None, y=None, *, color=None, alpha=0.24, smooth=False, icon=None, icon_pos="center", marker=None, label="", ...) -> Plot
 
-# 3. Directly on a Figure or SubplotSlot (superposes curves & bands on the same Plot cell!)
+# 3. Directly on a Figure, SubplotSlot, or any Axis2D chart (superposes curves, bands & polygons!)
 fig.plot(x_or_y, y=None, *, stack=None, label="", color=None, linewidth=2.4, linestyle="solid", marker=None, fill_alpha=None, row=None, col=None) -> Plot
 fig.stackplot(x_or_data=None, *ys, x=None, labels=None, colors=None, baseline="zero", stack=None, row=None, col=None) -> Plot
 fig.fill_between(x_or_source=None, y1=None, y2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", row=None, col=None) -> Plot
 fig.fill_betweenx(y_or_source=None, x1=None, x2=0.0, *, where=None, interpolate=True, color=None, alpha=0.22, label="", row=None, col=None) -> Plot
+fig.fill(x_or_poly=None, y=None, *, color=None, alpha=0.24, smooth=False, icon=None, icon_pos="center", marker=None, label="", row=None, col=None) -> Axis2D
 ```
 
 ## Parameters & Specificities
@@ -71,7 +73,9 @@ fig.fill_betweenx(y_or_source=None, x1=None, x2=0.0, *, where=None, interpolate=
 | `xstep`, `ystep` | `float \| None` | `None` | Exact gridline & tick spacing along X and Y (e.g. `xmin=0, xmax=10, xstep=2` draws grid columns at `0, 2, 4, 6, 8, 10`). |
 | `xlim`, `ylim` | `tuple \| None` | `None` | Shorthand `(min, max)` or 3-tuple `(min, max, step)` (e.g. `xlim=(0, 10, 2)`). |
 | `legend` | `bool \| str` | `True` | `"top"` / `True` (dedicated wrapped line right under the bold card title), `"bottom"` (below `xlabel`, Grafana-style), or `False` / `"none"`. |
+| `p.fill(...)` | `Axis2D` method | — | Draw filled 2D polygons `(xs, ys)`, `[(x, y), ...]`, or `{label: poly}` dicts with optional `smooth=True`, `marker="circle"`, and `icon=fx.Icon(...)` at `icon_pos="center"` (centroid), an `int` vertex index, `"top"`/`"bottom"`/`"left"`/`"right"`, `"vertices"`, or `(x, y)`. |
 | `p.fill_between(...)` / `p.fill_betweenx(...)` | `Plot` methods | — | Shade vertical (`y1..y2` over `x`) or horizontal (`x1..x2` over `y`) confidence bands, with optional `where="y1 > y2"` / boolean masks and exact crossing `interpolate=True`. |
+| `p.fill(...)` | `Axis2D` method | — | Draw filled 2D polygon(s) (`(xs, ys)`, `[(x,y),...]`, or `{name: poly}` dict) on any `Axis2D` chart with `smooth=True`, `marker="circle"`, and `icon=...` at `icon_pos="center" \| int \| "top" \| "vertices" \| (x, y)`! |
 | `p.threshold(...)` | `Axis2D` method | — | Add one or more `fx.Threshold` lines or shaded zones: `y=80`, `y="> 80"`, `y=(30, 60)`, `x=5`, `center=(cx,cy), radius=r`, `polygon=[...], smooth=True`, or declarative `where="y > 2*x + 5"`! |
 
 !!! info "Two Automatic Real-Time Modes"

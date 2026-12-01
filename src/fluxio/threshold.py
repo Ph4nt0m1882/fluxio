@@ -13,6 +13,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from .icon import Icon, draw_icon_on_pillow, render_icon_svg_markup
 from .theme import MONOSPACE_STACK, hex_to_rgb
 
 VALID_THRESHOLD_LINESTYLES = ("solid", "dashed", "dotted", "none")
@@ -422,6 +423,54 @@ def _stitch_segments(
     return polylines
 
 
+VALID_ICON_POS_NAMES = ("center", "centroid", "middle", "top", "bottom", "left", "right", "vertices", "all")
+
+
+def _polygon_area_centroid(pts: Sequence[tuple[float, float]]) -> list[float]:
+    n = len(pts)
+    if n == 0:
+        return [0.0, 0.0]
+    area2 = 0.0
+    cx = 0.0
+    cy = 0.0
+    for i in range(n):
+        x0, y0 = pts[i]
+        x1, y1 = pts[(i + 1) % n]
+        cross = x0 * y1 - x1 * y0
+        area2 += cross
+        cx += (x0 + x1) * cross
+        cy += (y0 + y1) * cross
+    if abs(area2) > 1e-12:
+        inv = 1.0 / (3.0 * area2)
+        return [round(cx * inv, 6), round(cy * inv, 6)]
+    return [
+        round(sum(p[0] for p in pts) / n, 6),
+        round(sum(p[1] for p in pts) / n, 6),
+    ]
+
+
+def _validate_icon_pos(icon_pos: Any) -> None:
+    if isinstance(icon_pos, bool):
+        raise ValueError(f"Invalid icon_pos={icon_pos!r}.")
+    if isinstance(icon_pos, int):
+        return
+    if isinstance(icon_pos, str):
+        if icon_pos.strip().lower() in VALID_ICON_POS_NAMES:
+            return
+        raise ValueError(
+            f"Invalid icon_pos={icon_pos!r}. Expected 'center', 'top', 'bottom', 'left', 'right', 'vertices', an int vertex index, or (x, y)."
+        )
+    if isinstance(icon_pos, tuple) and len(icon_pos) == 2:
+        if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in icon_pos):
+            return
+    if isinstance(icon_pos, Sequence) and not isinstance(icon_pos, (str, bytes)):
+        if all(isinstance(v, int) and not isinstance(v, bool) for v in icon_pos):
+            return
+    raise ValueError(
+        f"Invalid icon_pos={icon_pos!r}. Expected 'center', 'top', 'bottom', 'left', 'right', 'vertices', an int vertex index, or (x, y)."
+    )
+
+
 class Threshold:
     """Reusable `Axis2D` threshold / zone primitive (`y=...`, `x=...`, `center`/`radius`, `polygon`, or `where=...`)."""
 
@@ -438,6 +487,7 @@ class Threshold:
         where: str | Callable[[float, float], bool | float] | None = None,
         outside: bool = False,
         label: str = "",
+        show_label: bool = True,
         in_legend: bool = False,
         color: str = "#ef4444",
         linestyle: str = "dashed",
@@ -445,6 +495,10 @@ class Threshold:
         alpha: float = 0.90,
         fill: bool | None = None,
         fill_alpha: float = 0.14,
+        icon: Icon | str | None = None,
+        icon_pos: Any = "center",
+        icon_size: float = 11.0,
+        marker: str | None = None,
     ) -> None:
         eff_where = where if where is not None else where_pos
         ls = str(linestyle).strip().lower()
@@ -473,6 +527,7 @@ class Threshold:
         self.where = eff_where
         self.outside = bool(outside)
         self.label = str(label)
+        self.show_label = bool(show_label)
         self.in_legend = bool(in_legend)
         self.color = str(color)
         self.linestyle = ls
@@ -480,6 +535,19 @@ class Threshold:
         self.alpha = max(0.0, min(1.0, float(alpha)))
         self.fill = fill
         self.fill_alpha = max(0.0, min(1.0, float(fill_alpha)))
+
+        _validate_icon_pos(icon_pos)
+        if icon is None:
+            self._icon_obj: Icon | None = None
+        elif isinstance(icon, Icon):
+            self._icon_obj = icon
+        elif isinstance(icon, str):
+            self._icon_obj = Icon(icon, badge="#0f172a")
+        else:
+            raise TypeError(f"Expected fx.Icon or icon string for `icon`, got {type(icon).__name__}.")
+        self.icon_pos = icon_pos
+        self.icon_size = max(4.0, float(icon_size))
+        self.marker = str(marker).strip().lower() if marker else None
 
         self._y_parsed = _parse_axis_spec(y) if y is not None else None
         self._x_parsed = _parse_axis_spec(x) if x is not None else None
@@ -644,6 +712,70 @@ class Threshold:
             if want_fill and bx1 > bx0 and by1 > by0:
                 fill_polys.append([[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]])
 
+        icon_anchors: list[list[float]] = []
+        if self._icon_obj is not None:
+            pos = self.icon_pos
+            if isinstance(pos, tuple) and len(pos) == 2:
+                icon_anchors = [[round(float(pos[0]), 6), round(float(pos[1]), 6)]]
+            elif self.polygon is not None and len(self.polygon) > 0:
+                pts_p = self.polygon
+                if isinstance(pos, int) and not isinstance(pos, bool):
+                    vp = pts_p[pos % len(pts_p)]
+                    icon_anchors = [[round(vp[0], 6), round(vp[1], 6)]]
+                elif isinstance(pos, Sequence) and not isinstance(pos, (str, bytes)):
+                    icon_anchors = [
+                        [round(pts_p[int(idx) % len(pts_p)][0], 6), round(pts_p[int(idx) % len(pts_p)][1], 6)]
+                        for idx in pos
+                    ]
+                else:
+                    key_p = str(pos).strip().lower()
+                    if key_p in ("center", "centroid", "middle"):
+                        icon_anchors = [_polygon_area_centroid(pts_p)]
+                    elif key_p in ("vertices", "all"):
+                        icon_anchors = [[round(px, 6), round(py, 6)] for px, py in pts_p]
+                    elif key_p == "top":
+                        vp = max(pts_p, key=lambda p: p[1])
+                        icon_anchors = [[round(vp[0], 6), round(vp[1], 6)]]
+                    elif key_p == "bottom":
+                        vp = min(pts_p, key=lambda p: p[1])
+                        icon_anchors = [[round(vp[0], 6), round(vp[1], 6)]]
+                    elif key_p == "left":
+                        vp = min(pts_p, key=lambda p: p[0])
+                        icon_anchors = [[round(vp[0], 6), round(vp[1], 6)]]
+                    elif key_p == "right":
+                        vp = max(pts_p, key=lambda p: p[0])
+                        icon_anchors = [[round(vp[0], 6), round(vp[1], 6)]]
+            elif self.center is not None:
+                icon_anchors = [[round(self.center[0], 6), round(self.center[1], 6)]]
+            elif anchor_pt is not None:
+                icon_anchors = [[round(anchor_pt[0], 6), round(anchor_pt[1], 6)]]
+
+        if not self.show_label:
+            anchor_pt = None
+        elif self.polygon is not None and anchor_pt is not None and icon_anchors:
+            x_span = max(1e-9, abs(x_max - x_min))
+            y_span = max(1e-9, abs(y_max - y_min))
+
+            def _min_icon_dist(pt: Sequence[float]) -> float:
+                return min(
+                    math.hypot((pt[0] - ia[0]) / x_span, (pt[1] - ia[1]) / y_span)
+                    for ia in icon_anchors
+                )
+
+            if _min_icon_dist(anchor_pt) < 0.16:
+                c_pt = _polygon_area_centroid(self.polygon)
+                if _min_icon_dist(c_pt) >= 0.14:
+                    anchor_pt = c_pt
+                else:
+                    cands = [c_pt] + [[round(px, 6), round(py, 6)] for px, py in self.polygon]
+                    anchor_pt = max(cands, key=_min_icon_dist)
+
+        vertex_pts = (
+            [[round(px, 6), round(py, 6)] for px, py in self.polygon]
+            if (self.marker and self.polygon is not None)
+            else []
+        )
+
         return {
             "label": self.label,
             "in_legend": self.in_legend,
@@ -655,6 +787,12 @@ class Threshold:
             "fill_polygons": fill_polys,
             "contour_lines": contours,
             "label_anchor": anchor_pt,
+            "icon_id": self._icon_obj.id if self._icon_obj is not None else None,
+            "icon_spec": self._icon_obj.to_dict() if self._icon_obj is not None else None,
+            "icon_size": self.icon_size,
+            "icon_anchors": icon_anchors,
+            "vertex_marker": self.marker,
+            "vertex_points": vertex_pts,
             "bound_hints": [[hx, hy] for hx, hy in self.bound_hints()],
         }
 
@@ -690,6 +828,20 @@ def render_thresholds_pillow_fills(
     return plot_layer
 
 
+def _icon_obstacle_rect(
+    ic_spec: Mapping[str, Any],
+    cx: float,
+    cy: float,
+    base_rad: float,
+) -> tuple[float, float, float, float]:
+    scale = float(ic_spec.get("scale", 1.0))
+    half_sz = max(2.5, base_rad * scale * 1.25)
+    anchor = str(ic_spec.get("anchor", "center"))
+    dy = -half_sz if anchor == "bottom" else (half_sz if anchor == "top" else 0.0)
+    ext_r = half_sz * 1.20 if ic_spec.get("badge") else half_sz * 1.02
+    return (cx - ext_r, cy + dy - ext_r, ext_r * 2.0, ext_r * 2.0)
+
+
 def _nudge_badge_rect(
     bx: float,
     by: float,
@@ -698,9 +850,11 @@ def _nudge_badge_rect(
     min_y: float,
     max_y: float,
     placed: list[tuple[float, float, float, float]],
-    gap: float = 3.0,
+    gap: float = 3.5,
+    min_x: float | None = None,
+    max_x: float | None = None,
 ) -> tuple[float, float]:
-    for _ in range(8):
+    for _ in range(10):
         hit = next(
             (
                 (px, py, pw, ph)
@@ -711,13 +865,17 @@ def _nudge_badge_rect(
         )
         if hit is None:
             break
-        _, py, _, ph = hit
+        px, py, pw, ph = hit
         down_y = py + ph + gap
         up_y = py - bh - gap
         if down_y + bh <= max_y:
             by = down_y
         elif up_y >= min_y:
             by = up_y
+        elif max_x is not None and px + pw + gap + bw <= max_x:
+            bx = px + pw + gap
+        elif min_x is not None and px - bw - gap >= min_x:
+            bx = px - bw - gap
         else:
             break
     placed.append((bx, by, bw, bh))
@@ -736,12 +894,13 @@ def render_thresholds_pillow_overlays(
     is_mono: bool,
     draw_dashed_fn: Callable[..., None],
 ) -> None:
-    """Render crisp threshold contour lines + Grafana-style inline pill badges onto `plot_layer`."""
+    """Render crisp threshold contour lines, vertex markers, icons, and non-overlapping pill badges."""
     pw_i, ph_i = plot_layer.size
     pdraw = ImageDraw.Draw(plot_layer)
     f_badge = load_font(max(9, int(round(10.5 * fscale * s))), bold=True, mono=is_mono)
     placed_badges: list[tuple[float, float, float, float]] = []
 
+    # Pass 1: contours, vertex markers, and icons (registering icon obstacles in `placed_badges`)
     for th in thresholds:
         col_hex = str(th.get("color", "#ef4444"))
         ls = str(th.get("linestyle", "dashed"))
@@ -753,6 +912,33 @@ def render_thresholds_pillow_overlays(
                 if len(pts) >= 2:
                     draw_dashed_fn(pdraw, pts, rgba_fn(col_hex, op), lw, ls, s)
 
+        v_mk = th.get("vertex_marker")
+        v_pts = th.get("vertex_points") or ()
+        if v_mk and v_pts:
+            mr = 3.8 * s
+            for vp in v_pts:
+                vx, vy = to_local_x(float(vp[0])), to_local_y(float(vp[1]))
+                pdraw.ellipse(
+                    [vx - mr, vy - mr, vx + mr, vy + mr],
+                    fill=(15, 23, 42, 255),
+                    outline=rgba_fn(col_hex, 1.0),
+                    width=max(1, int(round(1.8 * s))),
+                )
+
+        ic_spec = th.get("icon_spec")
+        ic_anchors = th.get("icon_anchors") or ()
+        if ic_spec and ic_anchors:
+            ic_rad = float(th.get("icon_size", 11.0)) * s
+            for ia in ic_anchors:
+                ix = to_local_x(float(ia[0]))
+                iy = to_local_y(float(ia[1]))
+                draw_icon_on_pillow(plot_layer, ic_spec, ix, iy, ic_rad, col_hex, 1.0)
+                placed_badges.append(_icon_obstacle_rect(ic_spec, ix, iy, ic_rad))
+            pdraw = ImageDraw.Draw(plot_layer)
+
+    # Pass 2: inline label pills (guaranteed zero overlap with icons & sibling pills)
+    for th in thresholds:
+        col_hex = str(th.get("color", "#ef4444"))
         lbl = str(th.get("label", "")).strip()
         anc = th.get("label_anchor")
         if lbl and isinstance(anc, Sequence) and len(anc) >= 2:
@@ -764,7 +950,16 @@ def render_thresholds_pillow_overlays(
             bx = max(3.0 * s, min(pw_i - bw - 3.0 * s, ax - bw * 0.5))
             by = max(3.0 * s, min(ph_i - bh - 3.0 * s, ay - bh * 0.5))
             bx, by = _nudge_badge_rect(
-                bx, by, bw, bh, 3.0 * s, ph_i - 3.0 * s, placed_badges, 3.0 * s
+                bx,
+                by,
+                bw,
+                bh,
+                3.0 * s,
+                ph_i - 3.0 * s,
+                placed_badges,
+                4.0 * s,
+                3.0 * s,
+                pw_i - 3.0 * s,
             )
             pdraw.rounded_rectangle(
                 [bx, by, bx + bw, by + bh],
@@ -788,7 +983,6 @@ def render_thresholds_svg_fills(
     to_svg_y: Callable[[float], float],
 ) -> list[str]:
     out: list[str] = []
-    placed_svg_badges: list[tuple[float, float, float, float]] = []
     for th in thresholds:
         polys = th.get("fill_polygons") or []
         f_alpha = float(th.get("fill_alpha", 0.0))
@@ -822,6 +1016,8 @@ def render_thresholds_svg_overlays(
 ) -> list[str]:
     out: list[str] = []
     placed_svg_badges: list[tuple[float, float, float, float]] = []
+
+    # Pass 1: contours, vertex markers, and icons
     for th in thresholds:
         col = html.escape(str(th.get("color", "#ef4444")))
         ls = str(th.get("linestyle", "dashed"))
@@ -846,6 +1042,37 @@ def render_thresholds_svg_overlays(
                     f'stroke-linecap="round" stroke-linejoin="round"{dash_attr} />'
                 )
 
+        v_mk = th.get("vertex_marker")
+        v_pts = th.get("vertex_points") or ()
+        if v_mk and v_pts:
+            for vp in v_pts:
+                vx, vy = to_svg_x(float(vp[0])), to_svg_y(float(vp[1]))
+                out.append(
+                    f'    <circle cx="{vx:.2f}" cy="{vy:.2f}" r="3.8" fill="#0f172a" stroke="{col}" stroke-width="1.8" />'
+                )
+
+        ic_spec = th.get("icon_spec")
+        ic_anchors = th.get("icon_anchors") or ()
+        if ic_spec and ic_anchors:
+            ic_rad = float(th.get("icon_size", 11.0))
+            for ia in ic_anchors:
+                ix = to_svg_x(float(ia[0]))
+                iy = to_svg_y(float(ia[1]))
+                out.append(
+                    render_icon_svg_markup(
+                        ic_spec,
+                        ix,
+                        iy,
+                        ic_rad,
+                        str(th.get("color", "#ef4444")),
+                        1.0,
+                    )
+                )
+                placed_svg_badges.append(_icon_obstacle_rect(ic_spec, ix, iy, ic_rad))
+
+    # Pass 2: inline label pills
+    for th in thresholds:
+        col = html.escape(str(th.get("color", "#ef4444")))
         lbl = str(th.get("label", "")).strip()
         anc = th.get("label_anchor")
         if lbl and isinstance(anc, Sequence) and len(anc) >= 2:
@@ -856,7 +1083,16 @@ def render_thresholds_svg_overlays(
             bx = max(ax_x + 3.0, min(ax_x + ax_w - bw - 3.0, px - bw * 0.5))
             by = max(ax_y + 3.0, min(ax_y + ax_h - bh - 3.0, py - bh * 0.5))
             bx, by = _nudge_badge_rect(
-                bx, by, bw, bh, ax_y + 3.0, ax_y + ax_h - 3.0, placed_svg_badges, 3.0
+                bx,
+                by,
+                bw,
+                bh,
+                ax_y + 3.0,
+                ax_y + ax_h - 3.0,
+                placed_svg_badges,
+                4.0,
+                ax_x + 3.0,
+                ax_x + ax_w - 3.0,
             )
             out.append(
                 f'    <rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="5" '

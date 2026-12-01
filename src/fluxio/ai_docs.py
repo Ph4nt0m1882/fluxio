@@ -875,6 +875,7 @@ def generate_stub_pyi() -> str:
     for fn_name in (
         "plot",
         "stackplot",
+        "fill",
         "fill_between",
         "fill_betweenx",
         "barh",

@@ -477,6 +477,77 @@ class SubplotSlot:
             col_span=col_span,
         )
 
+    def fill(
+        self,
+        x_or_poly: Any = None,
+        y: Sequence[float] | None = None,
+        *,
+        color: str | Sequence[str] | None = None,
+        alpha: float = 0.24,
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        edge_alpha: float = 0.90,
+        smooth: bool = False,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool | None = None,
+        icon: Any = None,
+        icon_pos: Any = "center",
+        icon_size: float = 11.0,
+        marker: str | None = None,
+        card_title: str = "",
+        xlabel: str = "",
+        ylabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = True,
+        legend: bool | str = True,
+        description: str = "",
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        return self._figure.fill(
+            x_or_poly,
+            y,
+            color=color,
+            alpha=alpha,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            edge_alpha=edge_alpha,
+            smooth=smooth,
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            icon=icon,
+            icon_pos=icon_pos,
+            icon_size=icon_size,
+            marker=marker,
+            card_title=card_title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            xlim=xlim,
+            ylim=ylim,
+            xmin=xmin,
+            xmax=xmax,
+            xstep=xstep,
+            ymin=ymin,
+            ymax=ymax,
+            ystep=ystep,
+            grid=grid,
+            legend=legend,
+            description=description,
+            row=self._row,
+            col=self._col,
+            row_span=row_span,
+            col_span=col_span,
+        )
+
     def scatter(
         self,
         x_or_y: Any = None,
@@ -1448,6 +1519,112 @@ class Figure:
         self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
         return visual
 
+    def fill(
+        self,
+        x_or_poly: Any = None,
+        y: Sequence[float] | None = None,
+        *,
+        color: str | Sequence[str] | None = None,
+        alpha: float = 0.24,
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        edge_alpha: float = 0.90,
+        smooth: bool = False,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool | None = None,
+        icon: Any = None,
+        icon_pos: Any = "center",
+        icon_size: float = 11.0,
+        marker: str | None = None,
+        card_title: str = "",
+        xlabel: str = "",
+        ylabel: str = "",
+        xlim: Sequence[float | None] | None = None,
+        ylim: Sequence[float | None] | None = None,
+        xmin: float | None = None,
+        xmax: float | None = None,
+        xstep: float | None = None,
+        ymin: float | None = None,
+        ymax: float | None = None,
+        ystep: float | None = None,
+        grid: bool = True,
+        legend: bool | str = True,
+        description: str = "",
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Draw or superpose filled 2D polygon(s) on any `Axis2D` grid cell (or create a `Plot` cell if empty)."""
+        if row is not None and col is not None:
+            for existing in self.cells:
+                if existing.row == row and existing.col == col:
+                    if isinstance(existing, Axis2D):
+                        if card_title:
+                            existing.label = card_title
+                        if xlabel:
+                            existing.xlabel = xlabel
+                        if ylabel:
+                            existing.ylabel = ylabel
+                        return existing.fill(
+                            x_or_poly,
+                            y,
+                            color=color,
+                            alpha=alpha,
+                            linestyle=linestyle,
+                            linewidth=linewidth,
+                            edge_alpha=edge_alpha,
+                            smooth=smooth,
+                            label=label,
+                            show_label=show_label,
+                            in_legend=in_legend,
+                            icon=icon,
+                            icon_pos=icon_pos,
+                            icon_size=icon_size,
+                            marker=marker,
+                        )
+                    break
+
+        visual = Plot(
+            card_title=card_title,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            xlim=xlim,
+            ylim=ylim,
+            xmin=xmin,
+            xmax=xmax,
+            xstep=xstep,
+            ymin=ymin,
+            ymax=ymax,
+            ystep=ystep,
+            grid=grid,
+            legend=legend,
+            description=description,
+            row_span=row_span,
+            col_span=col_span,
+        )
+        if x_or_poly is not None:
+            visual.fill(
+                x_or_poly,
+                y,
+                color=color,
+                alpha=alpha,
+                linestyle=linestyle,
+                linewidth=linewidth,
+                edge_alpha=edge_alpha,
+                smooth=smooth,
+                label=label,
+                show_label=show_label,
+                in_legend=in_legend,
+                icon=icon,
+                icon_pos=icon_pos,
+                icon_size=icon_size,
+                marker=marker,
+            )
+        self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
+        return visual
+
     def scatter(
         self,
         x_or_y: Any = None,
@@ -2044,6 +2221,11 @@ class Figure:
             c_icons = cd.get("icons")
             if isinstance(c_icons, dict):
                 merged_icons.update(c_icons)
+            for th in cd.get("thresholds") or ():
+                th_ic_id = th.get("icon_id")
+                th_ic_sp = th.get("icon_spec")
+                if isinstance(th_ic_id, str) and isinstance(th_ic_sp, dict):
+                    merged_icons[th_ic_id] = th_ic_sp
         return {
             "version": "0.1",
             "id": self.id,

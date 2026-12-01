@@ -1204,12 +1204,20 @@ def draw_icon_on_pillow(
         b_im = Image.new("RGBA", (b_sz, b_sz), (0, 0, 0, 0))
         br, bg_c, bb = hex_to_rgb(icon.badge)
         eff_ba = int(round(255 * min(1.0, alpha)))
+        is_dark_badge = (0.299 * br + 0.587 * bg_c + 0.114 * bb) < 72.0
+        if is_dark_badge:
+            tr, tg, tb = hex_to_rgb(target_color)
+            b_outline = (tr, tg, tb, int(round(210 * min(1.0, alpha))))
+            b_lw = max(1, int(round(1.5 * (base_radius / 11.0))))
+        else:
+            b_outline = (9, 13, 22, int(round(120 * min(1.0, alpha))))
+            b_lw = 1
         c_mid = b_sz * 0.5
         ImageDraw.Draw(b_im).ellipse(
             [c_mid - b_r, c_mid - b_r, c_mid + b_r, c_mid + b_r],
             fill=(br, bg_c, bb, eff_ba),
-            outline=(9, 13, 22, int(round(120 * min(1.0, alpha)))),
-            width=1,
+            outline=b_outline,
+            width=b_lw,
         )
         bx0 = int(round(ic_cx - c_mid))
         by0 = int(round(ic_cy - c_mid))
@@ -1260,9 +1268,14 @@ def render_icon_svg_markup(
     pieces: list[str] = [f'<g{clip_attr} opacity="{eff_op:.3f}">']
     if icon.badge:
         b_r = half_sz * 1.18
+        br, bg_c, bb = hex_to_rgb(icon.badge)
+        is_dark_badge = (0.299 * br + 0.587 * bg_c + 0.114 * bb) < 72.0
+        b_stroke = html.escape(target_color) if is_dark_badge else "#090d16"
+        b_sop = "0.82" if is_dark_badge else "0.45"
+        b_sw = "1.4" if is_dark_badge else "1"
         pieces.append(
             f'<circle cx="{ic_cx:.2f}" cy="{ic_cy:.2f}" r="{b_r:.2f}" '
-            f'fill="{html.escape(icon.badge)}" stroke="#090d16" stroke-opacity="0.45" stroke-width="1" />'
+            f'fill="{html.escape(icon.badge)}" stroke="{b_stroke}" stroke-opacity="{b_sop}" stroke-width="{b_sw}" />'
         )
 
     glyph_half = half_sz * 0.76 if icon.badge else half_sz

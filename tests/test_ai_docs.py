@@ -17,6 +17,7 @@ CHART_METHOD_ALIASES = {
     "barh": "bar",
     "stairs": "step",
     "stackplot": "plot",
+    "fill": "plot",
     "fill_between": "plot",
     "fill_betweenx": "plot",
 }
@@ -70,6 +71,7 @@ def test_generated_pyi_stub_is_valid_python_and_covers_public_api():
         "Step",
         "plot",
         "stackplot",
+        "fill",
         "fill_between",
         "fill_betweenx",
         "barh",

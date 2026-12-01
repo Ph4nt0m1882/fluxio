@@ -1129,6 +1129,12 @@ export function renderAxis2DThresholdOverlays(
   ctx.clip();
 
   const placedBadges: Array<[number, number, number, number]> = [];
+  const dpr =
+    typeof ctx.getTransform === "function"
+      ? Math.max(1, ctx.getTransform().a)
+      : 1;
+
+  // Pass 1: contours, vertex markers, and icons (registering icon bounding boxes in `placedBadges`)
   for (const th of thresholds) {
     if (th.linestyle !== "none" && th.alpha > 1e-4 && th.contour_lines.length > 0) {
       ctx.beginPath();
@@ -1160,6 +1166,43 @@ export function renderAxis2DThresholdOverlays(
       ctx.setLineDash([]);
     }
 
+    if (th.vertex_marker && th.vertex_points && th.vertex_points.length > 0) {
+      const mr = 3.8 * strokeScale;
+      ctx.beginPath();
+      for (const vp of th.vertex_points) {
+        const vx = dataToCanvasX(vp[0], area, bounds);
+        const vy = dataToCanvasY(vp[1], area, bounds);
+        ctx.moveTo(vx + mr, vy);
+        ctx.arc(vx, vy, mr, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+      ctx.lineWidth = 1.8 * strokeScale;
+      ctx.strokeStyle = th.color;
+      ctx.stroke();
+    }
+
+    if (th.icon_spec && th.icon_anchors && th.icon_anchors.length > 0) {
+      const icRad = (th.icon_size ?? 11) * strokeScale;
+      const halfSz = Math.max(2.5, icRad * th.icon_spec.scale * 1.25);
+      const dy =
+        th.icon_spec.anchor === "bottom"
+          ? -halfSz
+          : th.icon_spec.anchor === "top"
+            ? halfSz
+            : 0;
+      const extR = th.icon_spec.badge ? halfSz * 1.2 : halfSz * 1.02;
+      for (const ia of th.icon_anchors) {
+        const ix = dataToCanvasX(ia[0], area, bounds);
+        const iy = dataToCanvasY(ia[1], area, bounds);
+        drawIconCanvas(ctx, th.icon_spec, ix, iy, icRad, th.color, 1, false, dpr);
+        placedBadges.push([ix - extR, iy + dy - extR, extR * 2, extR * 2]);
+      }
+    }
+  }
+
+  // Pass 2: inline threshold/polygon label pills (guaranteed zero overlap with icons & sibling pills)
+  for (const th of thresholds) {
     const lbl = th.label.trim();
     if (lbl && th.label_anchor) {
       const px = dataToCanvasX(th.label_anchor[0], area, bounds);
@@ -1169,7 +1212,7 @@ export function renderAxis2DThresholdOverlays(
       const tw = ctx.measureText(lbl).width;
       const bw = tw + 12 * strokeScale;
       const bh = 17 * s;
-      const bx = Math.max(
+      let bx = Math.max(
         area.x + 3,
         Math.min(area.x + area.width - bw - 3, px - bw * 0.5),
       );
@@ -1177,8 +1220,8 @@ export function renderAxis2DThresholdOverlays(
         area.y + 3,
         Math.min(area.y + area.height - bh - 3, py - bh * 0.5),
       );
-      const gap = 3 * strokeScale;
-      for (let attempt = 0; attempt < 8; attempt++) {
+      const gap = 4 * strokeScale;
+      for (let attempt = 0; attempt < 10; attempt++) {
         const hit = placedBadges.find(
           ([ox, oy, ow, oh]) =>
             bx < ox + ow + gap &&
@@ -1187,11 +1230,15 @@ export function renderAxis2DThresholdOverlays(
             by + bh + gap > oy,
         );
         if (!hit) break;
-        const [, oy, , oh] = hit;
+        const [ox, oy, ow, oh] = hit;
         if (oy + oh + gap + bh <= area.y + area.height - 3) {
           by = oy + oh + gap;
         } else if (oy - bh - gap >= area.y + 3) {
           by = oy - bh - gap;
+        } else if (ox + ow + gap + bw <= area.x + area.width - 3) {
+          bx = ox + ow + gap;
+        } else if (ox - bw - gap >= area.x + 3) {
+          bx = ox - bw - gap;
         } else {
           break;
         }

@@ -1,3 +1,4 @@
+import { getIconGeneration } from "../icons";
 import type { GridRect } from "../layout";
 import {
   formatNumberValue,
@@ -310,6 +311,22 @@ function computePlotBounds(cell: PlotCellSpec): AxisBounds {
         ...b0,
         xMin: cell.xmin === null ? b0.xMin - spanX * 0.05 : b0.xMin,
         xMax: cell.xmax === null ? b0.xMax + spanX * 0.05 : b0.xMax,
+      };
+    }
+    if (
+      cell.series.length === 0 &&
+      bandEquiv.length === 0 &&
+      cell.thresholds.length > 0 &&
+      cell.xlim === null
+    ) {
+      const spanX = Math.max(1e-9, b0.xMax - b0.xMin);
+      const spanY = Math.max(1e-9, b0.yMax - b0.yMin);
+      return {
+        ...b0,
+        xMin: cell.xmin === null ? b0.xMin - spanX * 0.08 : b0.xMin,
+        xMax: cell.xmax === null ? b0.xMax + spanX * 0.08 : b0.xMax,
+        yMin: cell.ylim === null && cell.ymin === null ? b0.yMin - spanY * 0.06 : b0.yMin,
+        yMax: cell.ylim === null && cell.ymax === null ? b0.yMax + spanY * 0.06 : b0.yMax,
       };
     }
     return b0;
@@ -952,7 +969,7 @@ export function renderPlotChart(
     const bKey = `${bounds.xMin.toPrecision(6)},${bounds.xMax.toPrecision(6)},${bounds.yMin.toPrecision(6)},${bounds.yMax.toPrecision(6)}`;
 
     if (!cell.dynamic) {
-      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.stack ?? "off"}|${cell.series.length}|${cell.bands.length}|${cell.thresholds.length}`;
+      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.stack ?? "off"}|${cell.series.length}|${cell.bands.length}|${cell.thresholds.length}|${getIconGeneration()}`;
       if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
         cacheEntry.canvas.width = pw;
         cacheEntry.canvas.height = ph;
