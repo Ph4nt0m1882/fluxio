@@ -749,6 +749,24 @@ export class FluxioViewer {
         const fr = cell.frames[idx]!;
         cell.categories = fr.categories;
         cell.violins = fr.violins;
+      } else if (cell.kind === "errorbar") {
+        for (const s of cell.series) {
+          if (s.frames && s.frames.length > 0) {
+            const idx =
+              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
+            const fr = s.frames[idx]!;
+            if (fr.categories) cell.categories = fr.categories;
+            s.x = fr.x;
+            s.y = fr.y;
+            if (fr.xerr_lo) s.xerr_lo = fr.xerr_lo;
+            if (fr.xerr_hi) s.xerr_hi = fr.xerr_hi;
+            if (fr.yerr_lo) s.yerr_lo = fr.yerr_lo;
+            if (fr.yerr_hi) s.yerr_hi = fr.yerr_hi;
+            if (fr.sizes) s.sizes = fr.sizes;
+            if (fr.colors) s.colors = fr.colors;
+            if (fr.markers) s.markers = fr.markers;
+          }
+        }
       }
     }
   }

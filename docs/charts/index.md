@@ -90,6 +90,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Kernel density violins with embedded mini-boxplot / quartiles, split left-vs-right A/B comparisons, and half-violin raincloud plots.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="errorbar/">
+    <img class="fx-gallery-thumb" src="../assets/charts/errorbar.png" alt="Errorbar — fig.errorbar()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Errorbar — fig.errorbar()</h3>
+      <p class="fx-gallery-desc">Symmetric & asymmetric X/Y error bars with caps, confidence ribbons (band=True), 2D Pareto icon crosses, and .switch() morphing.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

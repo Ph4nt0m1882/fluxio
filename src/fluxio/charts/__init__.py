@@ -3,6 +3,7 @@
 from .bar import Bar, barh
 from .base import Visual
 from .boxplot import Boxplot, boxplot
+from .errorbar import Errorbar, errorbar
 from .families import (
     Axis2D,
     Field2D,
@@ -26,6 +27,7 @@ __all__ = [
     "Axis2D",
     "Bar",
     "Boxplot",
+    "Errorbar",
     "Field2D",
     "Hexbin",
     "Hist",
@@ -44,6 +46,7 @@ __all__ = [
     "Visual",
     "barh",
     "boxplot",
+    "errorbar",
     "fill",
     "fill_between",
     "fill_betweenx",

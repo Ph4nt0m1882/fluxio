@@ -4,6 +4,7 @@ import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
 import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
 import { renderBoxplotChart } from "./charts/boxplot";
+import { renderErrorbarChart } from "./charts/errorbar";
 import { renderHexbinChart } from "./charts/hexbin";
 import { renderHistChart } from "./charts/hist";
 import { renderHist2DChart } from "./charts/hist2d";
@@ -214,6 +215,20 @@ function renderSingleCell(
       break;
     case "violinplot":
       renderViolinplotChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "errorbar":
+      renderErrorbarChart(
         ctx,
         cell,
         rect,

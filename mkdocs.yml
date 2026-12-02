@@ -66,6 +66,7 @@ nav:
           - Hexbin (2D, Icons & 3D): charts/hexbin.md
           - Boxplot (Raincloud-Lite): charts/boxplot.md
           - Violinplot (Split & Raincloud): charts/violinplot.md
+          - Errorbar (Bands & Pareto): charts/errorbar.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

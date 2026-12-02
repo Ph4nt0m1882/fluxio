@@ -453,6 +453,30 @@ class Violinplot(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Errorbar(Axis2D):
+    """2D Error Bar & Uncertainty Cross chart (`Visual` -> `Axis2D` -> `Errorbar`)."""
+    def __init__(self, x_or_y: Any = None, y: Any = None, *, yerr: Any = None, xerr: Any = None, line: bool = True, linestyle: str | bool | None = None, linewidth: float = 2.0, elinewidth: float = 1.6, capsize: float = 4.5, band: bool = False, marker: Any = 'circle', s: Any = 6.5, sizes: Any = None, color: Any = None, cmap: str = 'viridis', alpha: float = 0.92, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def errorbar(self, x_or_y: Any, y: Any = None, *, yerr: Any = None, xerr: Any = None, line: bool = True, linestyle: str | bool | None = None, linewidth: float = 2.0, elinewidth: float = 1.6, capsize: float = 4.5, band: bool = False, marker: Any = 'circle', s: Any = 6.5, sizes: Any = None, color: Any = None, cmap: str = 'viridis', alpha: float = 0.92, label: str = '', card_title: str | None = None, xlabel: str | None = None, ylabel: str | None = None, xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, legend: bool | str | None = None) -> Errorbar:
+        """Superpose an error-bar series onto this `Errorbar` chart."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    @property
+    def morph_duration(self) -> float: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def get_data(self, series: int = 0) -> list[MorphItem]:
+        """Extract a self-sufficient, value-sortable `list[MorphItem]` for `series` (default 0)."""
+        ...
+    def switch(self, swaps_or_items: Any, second_idx: int | None = None, *, step_duration: float | None = None, series: int = 0) -> Errorbar:
+        """Swap or reorder points & their error bars smoothly across X/category slots."""
+        ...
+    def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -497,6 +521,7 @@ class SubplotSlot:
     def hexbin(self, x: Any = None, y: Any = None, *, C: Sequence[float] | None = None, reduce: str = 'mean', gridsize: int | tuple[int, int] | Sequence[int] = 16, extent: Sequence[float] | None = None, density: bool = False, stat: str = 'count', mincnt: int = 1, show_empty: bool = False, clip_border: bool = True, gap: float = 0.03, icon: Any = None, icon_pos: Any = 'peak', icons: Any = None, icon_size: float | None = None, hover_zoom: float = 1.85, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Hexbin: ...
     def boxplot(self, data: Any = None, *, labels: Sequence[str] | None = None, whis: float | tuple[float, float] | str = 1.5, notch: bool = False, showmeans: bool = False, showfliers: bool = True, points: bool = False, jitter: bool | None = None, varwidth: bool = False, gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.52, box_radius: float = 5.0, linewidth: float = 1.8, alpha: float = 0.86, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Boxplot: ...
     def violinplot(self, data: Any = None, *, labels: Sequence[str] | None = None, split: bool = False, split_labels: tuple[str, str] | Sequence[str] | None = None, side: str = 'both', inner: str | None = 'box', points: bool = False, jitter: bool | None = None, showmeans: bool = False, bw: str | float = 'silverman', cut: float = 0.0, scale: str = 'width', gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.76, linewidth: float = 1.8, alpha: float = 0.78, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Violinplot: ...
+    def errorbar(self, x_or_y: Any = None, y: Any = None, *, yerr: Any = None, xerr: Any = None, line: bool = True, linestyle: str | bool | None = None, linewidth: float = 2.0, elinewidth: float = 1.6, capsize: float = 4.5, band: bool = False, marker: Any = 'circle', s: Any = 6.5, sizes: Any = None, color: Any = None, cmap: str = 'viridis', alpha: float = 0.92, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Errorbar: ...
     def get_data(self, *args: Any, **kwargs: Any) -> list[Any]:
         """Extract sortable `MorphItem` elements from the visualization at `(row, col)`."""
         ...
@@ -577,6 +602,9 @@ class Figure:
     def violinplot(self, data: Any = None, *, labels: Sequence[str] | None = None, split: bool = False, split_labels: tuple[str, str] | Sequence[str] | None = None, side: str = 'both', inner: str | None = 'box', points: bool = False, jitter: bool | None = None, showmeans: bool = False, bw: str | float = 'silverman', cut: float = 0.0, scale: str = 'width', gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.76, linewidth: float = 1.8, alpha: float = 0.78, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Violinplot:
         """Create or superpose a kernel density `Violinplot` cell at `(row, col)`."""
         ...
+    def errorbar(self, x_or_y: Any = None, y: Any = None, *, yerr: Any = None, xerr: Any = None, line: bool = True, linestyle: str | bool | None = None, linewidth: float = 2.0, elinewidth: float = 1.6, capsize: float = 4.5, band: bool = False, marker: Any = 'circle', s: Any = 6.5, sizes: Any = None, color: Any = None, cmap: str = 'viridis', alpha: float = 0.92, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Errorbar:
+        """Create or superpose an `Errorbar` cell at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -623,6 +651,9 @@ def boxplot(data: Any = None, *, labels: Sequence[str] | None = None, whis: floa
     ...
 def violinplot(data: Any = None, *, labels: Sequence[str] | None = None, split: bool = False, split_labels: tuple[str, str] | Sequence[str] | None = None, side: str = 'both', inner: str | None = 'box', points: bool = False, jitter: bool | None = None, showmeans: bool = False, bw: str | float = 'silverman', cut: float = 0.0, scale: str = 'width', gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.76, linewidth: float = 1.8, alpha: float = 0.78, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Violinplot:
     """Functional alias creating a standalone `Violinplot` chart."""
+    ...
+def errorbar(x_or_y: Any = None, y: Any = None, *, yerr: Any = None, xerr: Any = None, line: bool = True, linestyle: str | bool | None = None, linewidth: float = 2.0, elinewidth: float = 1.6, capsize: float = 4.5, band: bool = False, marker: Any = 'circle', s: Any = 6.5, sizes: Any = None, color: Any = None, cmap: str = 'viridis', alpha: float = 0.92, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Errorbar:
+    """Functional alias creating a standalone `Errorbar` chart."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
@@ -1391,6 +1422,116 @@ fig.boxplot(data=None, *, points=False, notch=False, showmeans=False, row=None, 
         orientation="h", notch=True, showmeans=True, unit=" ms",
         color=["#22c55e", "#38bdf8"], card_title="Precomputed Quantiles (h)",
     ).threshold(x=45, label="SLO 45ms", color="#ef4444")
+    fx.show(fig)
+    ```
+
+---
+
+<!-- source: docs/charts/errorbar.md -->
+
+# `Errorbar` — Error Bars, Confidence Bands & 2D Uncertainty Crosses (`fx.Errorbar` / `fx.errorbar` / `fig.errorbar()`)
+
+**OOP Hierarchy**: `Visual` → `Axis2D` → **`Errorbar`**
+
+Versatile 2D uncertainty visualization supporting both **connected curves with confidence intervals** and **discrete forest / Pareto uncertainty crosses**:
+
+- **Symmetric & Asymmetric X / Y Uncertainties** — pass scalar `yerr=1.5`, 1D `±err_i` sequences, or asymmetric `(err_lo, err_hi)` 2-tuples (e.g. `p50` with `p10–p90` intervals) on `yerr` and/or `xerr`.
+- **Clean Caps by Default (`capsize=4.5`) & Translucent Ribbon (`band=True`)** — crisp perpendicular end-caps out of the box (unlike Matplotlib's capless default), plus optional translucent confidence ribbons.
+- **2D Pareto Crosses with `fx.Icon` Logos & Slot Morphing** — set `line=False` with `xerr` + `yerr` and `marker=[fx.Icon.brand(...)]` for benchmark Pareto frontiers, or use `.get_data()` + `.switch(...)` to reorder discrete seed/model runs smoothly!
+
+## Signatures
+
+```python
+# 1. Standalone Errorbar
+fx.Errorbar(
+    x_or_y: Any = None,                        # Numeric x, category strings, y sequence, {cat: (val, err)}, fn(t), or generator
+    y: Any = None,
+    *,
+    yerr: float | Sequence | tuple[Sequence, Sequence] | None = None,
+    xerr: float | Sequence | tuple[Sequence, Sequence] | None = None,
+    line: bool = True,                         # False -> discrete forest / 2D Pareto crosses (linestyle="none")
+    linestyle: str | bool | None = None,       # "solid" | "dashed" | "dotted" | "none"
+    linewidth: float = 2.0,
+    elinewidth: float = 1.6,
+    capsize: float = 4.5,                      # Perpendicular end-cap half-width in pixels
+    band: bool = False,                        # Soft translucent [y - yerr_lo, y + yerr_hi] ribbon
+    marker: Any = "circle",                    # 6 vector shapes ("circle", "diamond", ...) or fx.Icon(s)
+    s: float | Sequence[float] = 6.5,
+    color: str | Sequence[str] | None = None,
+    cmap: str = "viridis",
+    alpha: float = 0.92,
+    label: str = "",
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    grid: bool = True,
+    legend: bool | str = True,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 460),
+)
+
+# Functional alias & Figure / SubplotSlot methods (superposes series on the same slot!):
+fx.errorbar(x_or_y=None, y=None, *, yerr=None, xerr=None, line=True, band=False, ...) -> Errorbar
+fig.errorbar(x_or_y=None, y=None, *, yerr=None, xerr=None, line=True, band=False, row=None, col=None) -> Errorbar
+```
+
+## Parameters & Post-Creation Methods
+
+| Parameter / Method | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `x_or_y`, `y` | `Sequence \| Mapping \| Callable \| Iterator` | `None` | `(x, y)` sequences (numeric or categorical `x`), single `y`, `{label: (val, err)}` / `{label: (val, err_lo, err_hi)}` dict, `fn(t)`, or generator. |
+| `yerr`, `xerr` | `float \| Sequence \| (Sequence, Sequence)` | `None` | Constant `±e`, per-point `±e_i`, or asymmetric `(err_lo, err_hi)` sequences. |
+| `line` / `linestyle` | `bool` / `str` | `True` / `"solid"` | `line=False` disables connecting segments for discrete forest plots and 2D Pareto crosses. |
+| `capsize`, `band` | `float`, `bool` | `4.5`, `False` | `capsize` sets end-cap width (`0` for capless stems); `band=True` fills a soft `[y - yerr_lo, y + yerr_hi]` ribbon. |
+| `marker` | `str \| fx.Icon \| Sequence` | `"circle"` | `"circle"`, `"square"`, `"diamond"`, `"triangle"`, `"plus"`, `"cross"`, `"none"`, or `fx.Icon` logos. |
+| `eb.get_data()` / `eb.switch(...)` | methods | — | Extract sortable `MorphItem`s and smoothly glide points + their error bars across X/category slots! |
+| `eb.errorbar(...)` / `eb.threshold(...)` | methods | — | Superpose another uncertainty series or attach `fx.Threshold` target lines & zones. |
+
+## Examples
+
+=== "1. Minimal 1-Liner (`fx.Errorbar`)"
+
+    ```python
+    import fluxio as fx
+
+    fx.Errorbar(
+        {"Gemini": (92.6, 0.8), "Claude": (89.4, 1.1), "GPT": (88.1, 1.4)},
+        line=False, unit="%", title="MMLU Score Across 5 Seeds (Mean ± SD)",
+    ).show()
+    ```
+
+=== "2. Curves with Confidence Band (`band=True`) & 2D Pareto Crosses with `fx.Icon` Logos"
+
+    ```python
+    import fluxio as fx
+
+    ic_gem = fx.Icon.brand("gemini", badge="#ffffff", symbol="✦")
+    ic_cla = fx.Icon.brand("claude", badge="#ffffff", symbol="☀")
+    ic_gpt = fx.Icon.brand("openai", badge="#ffffff", symbol="◈")
+
+    fig = fx.Figure(rows=1, cols=2, title="Errorbar — Multi-Seed Curves & 2D Pareto Crosses", size=(940, 410))
+    fig.style(background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135), radius=20)
+
+    epochs = [1, 2, 3, 4, 5, 6]
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").errorbar(
+        epochs, [64, 75, 82, 87, 90, 92], yerr=([2.5, 2.2, 1.8, 1.5, 1.2, 0.9], [3.2, 2.8, 2.1, 1.7, 1.3, 1.0]),
+        band=True, color="#38bdf8", label="Flash v2", unit="%", card_title="Asymmetric Band (p10–p90)", xlabel="Epoch",
+    ).errorbar(
+        epochs, [58, 67, 74, 79, 82, 84], yerr=2.2, linestyle="dashed", color="#f97316", label="Baseline",
+    )
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").errorbar(
+        [17.5, 28.0, 34.5], [92.6, 89.4, 88.1],
+        xerr=[2.1, 3.2, 4.0], yerr=[0.9, 1.2, 1.5],
+        line=False, marker=[ic_gem, ic_cla, ic_gpt], color=["#38bdf8", "#d97757", "#10a37f"], s=9.5,
+        unit="%", card_title="2D Pareto Frontier (xerr + yerr)", xlabel="Latency (ms)", ylabel="Accuracy (%)",
+    ).threshold(y=90.0, label="SOTA", color="#ef4444")
     fx.show(fig)
     ```
 

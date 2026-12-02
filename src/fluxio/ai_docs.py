@@ -491,6 +491,57 @@ def _build_violinplot_thumb() -> Any:
     return fig
 
 
+def _build_errorbar_thumb() -> Any:
+    import fluxio as fx
+
+    ic_gem = fx.Icon.brand("gemini", badge="#ffffff", symbol="✦")
+    ic_cla = fx.Icon.brand("claude", badge="#ffffff", symbol="☀")
+    ic_gpt = fx.Icon.brand("openai", badge="#ffffff", symbol="◈")
+
+    fig = fx.Figure(rows=1, cols=2, title="Errorbar — Confidence Bands & 2D Pareto Crosses", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    epochs = [1, 2, 3, 4, 5, 6]
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").errorbar(
+        epochs,
+        [64.0, 75.0, 82.5, 87.5, 90.5, 92.4],
+        yerr=([2.8, 2.4, 1.9, 1.5, 1.2, 0.9], [3.4, 2.9, 2.2, 1.8, 1.4, 1.1]),
+        band=True,
+        color="#38bdf8",
+        label="Flash v2",
+        unit="%",
+        card_title="Asymmetric yerr + band=True",
+        xlabel="Epoch",
+    ).errorbar(
+        epochs,
+        [58.0, 66.5, 73.5, 78.5, 81.5, 83.8],
+        yerr=2.3,
+        linestyle="dashed",
+        marker="diamond",
+        color="#f97316",
+        label="Baseline",
+    )
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").errorbar(
+        [17.5, 28.5, 36.0],
+        [93.0, 89.2, 87.6],
+        xerr=[3.2, 3.8, 4.4],
+        yerr=[1.3, 1.4, 1.6],
+        line=False,
+        marker=[ic_gem, ic_cla, ic_gpt],
+        color=["#38bdf8", "#d97757", "#10a37f"],
+        s=7.5,
+        unit="%",
+        card_title="2D Pareto Crosses + Logos",
+        xlabel="Latency (ms)",
+        xlim=(11, 44),
+        ylim=(84.5, 96.0),
+    ).threshold(y=91.0, label="SOTA", color="#ef4444")
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -581,6 +632,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Kernel density violins with embedded mini-boxplot / quartiles, split left-vs-right A/B comparisons, and half-violin raincloud plots.",
         builder=_build_violinplot_thumb,
+    ),
+    GalleryEntry(
+        slug="errorbar",
+        title="Errorbar — fig.errorbar()",
+        family="Axis2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-cyan",
+        summary="Symmetric & asymmetric X/Y error bars with caps, confidence ribbons (band=True), 2D Pareto icon crosses, and .switch() morphing.",
+        builder=_build_errorbar_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -1008,6 +1068,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.hexbin.Hexbin": "Hexbin",
         "fluxio.charts.boxplot.Boxplot": "Boxplot",
         "fluxio.charts.violinplot.Violinplot": "Violinplot",
+        "fluxio.charts.errorbar.Errorbar": "Errorbar",
         "fluxio.morph.MorphItem": "MorphItem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -1140,6 +1201,7 @@ def generate_stub_pyi() -> str:
         fx.Hexbin,
         fx.Boxplot,
         fx.Violinplot,
+        fx.Errorbar,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -1162,6 +1224,7 @@ def generate_stub_pyi() -> str:
         "hexbin",
         "boxplot",
         "violinplot",
+        "errorbar",
         "show",
         "save",
         "print",

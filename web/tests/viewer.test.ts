@@ -1570,4 +1570,47 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.violins[1]!.side).toBe("right");
     }
   });
+
+  it("parses Errorbar specs (asymmetric xerr/yerr, caps, confidence band, and categories)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_err",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_err",
+          row: 0,
+          col: 0,
+          kind: "errorbar",
+          categories: ["A", "B"],
+          series: [
+            {
+              label: "Seeds",
+              x: [0, 1],
+              y: [15, 25],
+              xerr_lo: [0.1, 0.1],
+              xerr_hi: [0.1, 0.1],
+              yerr_lo: [1.5, 2.0],
+              yerr_hi: [3.0, 4.0],
+              band: true,
+              capsize: 5,
+              linestyle: "solid",
+              marker: "circle",
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("errorbar");
+    if (cell.kind === "errorbar") {
+      expect(cell.categories).toEqual(["A", "B"]);
+      expect(cell.series).toHaveLength(1);
+      expect(cell.series[0]!.yerr_lo).toEqual([1.5, 2.0]);
+      expect(cell.series[0]!.yerr_hi).toEqual([3.0, 4.0]);
+      expect(cell.series[0]!.band).toBe(true);
+    }
+  });
 });

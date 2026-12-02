@@ -789,6 +789,75 @@ export interface ViolinplotCellSpec {
   frames: ViolinplotFrame[] | null;
 }
 
+export interface ErrorbarSeriesFrame {
+  categories?: string[] | null;
+  x: number[];
+  y: number[];
+  xerr_lo?: number[];
+  xerr_hi?: number[];
+  yerr_lo?: number[];
+  yerr_hi?: number[];
+  sizes?: number[];
+  colors?: Array<string | null>;
+  markers?: ScatterMarkerId[];
+}
+
+export interface ErrorbarSeriesSpec {
+  label: string;
+  x: number[];
+  y: number[];
+  xerr_lo: number[];
+  xerr_hi: number[];
+  yerr_lo: number[];
+  yerr_hi: number[];
+  sizes: number[];
+  colors: Array<string | null>;
+  markers: ScatterMarkerId[];
+  color: string | null;
+  marker: ScatterMarkerId | "none";
+  linestyle: "solid" | "dashed" | "dotted" | "none";
+  linewidth: number;
+  elinewidth: number;
+  capsize: number;
+  band: boolean;
+  alpha: number;
+  frames: ErrorbarSeriesFrame[] | null;
+}
+
+export interface ErrorbarCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "errorbar";
+  categories: string[] | null;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  series: ErrorbarSeriesSpec[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -800,7 +869,8 @@ export type CellSpec =
   | HistCellSpec
   | HexbinCellSpec
   | BoxplotCellSpec
-  | ViolinplotCellSpec;
+  | ViolinplotCellSpec
+  | ErrorbarCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -839,7 +909,8 @@ export interface TickUpdate {
     Partial<PlotSeriesFrame> &
       Partial<ScatterSeriesFrame> &
       Partial<BarSeriesFrame> &
-      Partial<HistSeriesFrame>
+      Partial<HistSeriesFrame> &
+      Partial<ErrorbarSeriesFrame>
   >;
 }
 
@@ -2042,6 +2113,118 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "errorbar") {
+      const categories = Array.isArray(item.categories)
+        ? item.categories.map((c) => String(c))
+        : null;
+      const rawSeries = Array.isArray(item.series) ? item.series : [];
+      const parseErrFrame = (fr: unknown): ErrorbarSeriesFrame => {
+        const fo = (fr && typeof fr === "object" ? fr : {}) as Record<string, unknown>;
+        return {
+          categories: Array.isArray(fo.categories)
+            ? fo.categories.map((c) => String(c))
+            : null,
+          x: Array.isArray(fo.x) ? fo.x.map((n) => Number(n)) : [],
+          y: Array.isArray(fo.y) ? fo.y.map((n) => Number(n)) : [],
+          xerr_lo: Array.isArray(fo.xerr_lo) ? fo.xerr_lo.map((n) => Number(n)) : undefined,
+          xerr_hi: Array.isArray(fo.xerr_hi) ? fo.xerr_hi.map((n) => Number(n)) : undefined,
+          yerr_lo: Array.isArray(fo.yerr_lo) ? fo.yerr_lo.map((n) => Number(n)) : undefined,
+          yerr_hi: Array.isArray(fo.yerr_hi) ? fo.yerr_hi.map((n) => Number(n)) : undefined,
+          sizes: Array.isArray(fo.sizes) ? fo.sizes.map((n) => Number(n)) : undefined,
+          colors: Array.isArray(fo.colors)
+            ? fo.colors.map((c) => (typeof c === "string" ? c : null))
+            : undefined,
+          markers: Array.isArray(fo.markers)
+            ? fo.markers.map((m) => normalizeScatterMarker(m))
+            : undefined,
+        };
+      };
+      const series: ErrorbarSeriesSpec[] = rawSeries.map((sRaw) => {
+        const s = (sRaw && typeof sRaw === "object" ? sRaw : {}) as Record<string, unknown>;
+        const xs = Array.isArray(s.x) ? s.x.map((n) => Number(n)) : [];
+        const ys = Array.isArray(s.y) ? s.y.map((n) => Number(n)) : [];
+        const mkRaw = typeof s.marker === "string" ? s.marker.trim() : "circle";
+        const defMk: ScatterMarkerId | "none" =
+          mkRaw.toLowerCase() === "none" || mkRaw === ""
+            ? "none"
+            : normalizeScatterMarker(mkRaw);
+        const lsRaw = String(s.linestyle ?? "solid").trim().toLowerCase();
+        const linestyle: "solid" | "dashed" | "dotted" | "none" =
+          lsRaw === "dashed" || lsRaw === "dotted" || lsRaw === "none"
+            ? lsRaw
+            : "solid";
+        return {
+          label: String(s.label ?? ""),
+          x: xs,
+          y: ys,
+          xerr_lo: Array.isArray(s.xerr_lo)
+            ? s.xerr_lo.map((n) => Number(n))
+            : ys.map(() => 0),
+          xerr_hi: Array.isArray(s.xerr_hi)
+            ? s.xerr_hi.map((n) => Number(n))
+            : ys.map(() => 0),
+          yerr_lo: Array.isArray(s.yerr_lo)
+            ? s.yerr_lo.map((n) => Number(n))
+            : ys.map(() => 0),
+          yerr_hi: Array.isArray(s.yerr_hi)
+            ? s.yerr_hi.map((n) => Number(n))
+            : ys.map(() => 0),
+          sizes: Array.isArray(s.sizes)
+            ? s.sizes.map((n) => Number(n))
+            : ys.map(() => 6.5),
+          colors: Array.isArray(s.colors)
+            ? s.colors.map((c) => (typeof c === "string" ? c : null))
+            : ys.map(() => null),
+          markers: Array.isArray(s.markers)
+            ? s.markers.map((m) => normalizeScatterMarker(m))
+            : ys.map(() => (defMk === "none" ? "circle" : defMk)),
+          color: typeof s.color === "string" ? s.color : null,
+          marker: defMk,
+          linestyle,
+          linewidth: Math.max(0.5, Number(s.linewidth ?? 2)),
+          elinewidth: Math.max(0.6, Number(s.elinewidth ?? 1.6)),
+          capsize: Math.max(0, Number(s.capsize ?? 4.5)),
+          band: Boolean(s.band ?? false),
+          alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.92))),
+          frames: Array.isArray(s.frames) ? s.frames.map(parseErrFrame) : null,
+        };
+      });
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "errorbar",
+        categories,
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
+        series,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -2081,7 +2264,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         c.kind === "step" ||
         c.kind === "hexbin" ||
         c.kind === "boxplot" ||
-        c.kind === "violinplot") &&
+        c.kind === "violinplot" ||
+        c.kind === "errorbar") &&
       c.icons
     ) {
       Object.assign(icons, c.icons);
@@ -2227,6 +2411,24 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
     } else if (cell.kind === "violinplot") {
       if (Array.isArray(upd.categories)) cell.categories = upd.categories;
       if (Array.isArray(upd.violins)) cell.violins = upd.violins;
+    } else if (cell.kind === "errorbar" && Array.isArray(upd.series_data)) {
+      if (Array.isArray(upd.categories)) cell.categories = upd.categories;
+      upd.series_data.forEach((sd, i) => {
+        const target = cell.series[i];
+        if (target && sd.x && sd.y) {
+          target.x = sd.x;
+          target.y = sd.y;
+          if (sd.xerr_lo) target.xerr_lo = sd.xerr_lo;
+          if (sd.xerr_hi) target.xerr_hi = sd.xerr_hi;
+          if (sd.yerr_lo) target.yerr_lo = sd.yerr_lo;
+          if (sd.yerr_hi) target.yerr_hi = sd.yerr_hi;
+          if (sd.sizes) target.sizes = sd.sizes;
+          if (sd.colors) target.colors = sd.colors;
+          if (sd.markers) {
+            target.markers = sd.markers.map((m) => normalizeScatterMarker(m));
+          }
+        }
+      });
     }
   }
 }
