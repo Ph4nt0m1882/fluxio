@@ -1613,4 +1613,59 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.series[0]!.band).toBe(true);
     }
   });
+
+  it("parses Eventplot specs (parallel raster lanes, track rails, and burst rate envelope)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_ev",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_ev",
+          row: 0,
+          col: 0,
+          kind: "eventplot",
+          orientation: "h",
+          track: true,
+          rate: true,
+          categories: ["API", "DB"],
+          rate_x: [0, 5, 10],
+          rate_y: [0.2, 1.0, 0.3],
+          lanes: [
+            {
+              uid: "ev_0",
+              label: "API",
+              slot: 0,
+              positions: [1.2, 4.8, 5.1],
+              event_colors: null,
+              linelength: 0.68,
+              color: "#38bdf8",
+              icon_id: null,
+            },
+            {
+              uid: "ev_1",
+              label: "DB",
+              slot: 1,
+              positions: [4.9, 8.2],
+              event_colors: ["#f97316", "#ef4444"],
+              linelength: 0.68,
+              color: "#22c55e",
+              icon_id: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("eventplot");
+    if (cell.kind === "eventplot") {
+      expect(cell.track).toBe(true);
+      expect(cell.rate).toBe(true);
+      expect(cell.lanes).toHaveLength(2);
+      expect(cell.lanes[0]!.positions).toEqual([1.2, 4.8, 5.1]);
+      expect(cell.lanes[1]!.event_colors).toEqual(["#f97316", "#ef4444"]);
+    }
+  });
 });

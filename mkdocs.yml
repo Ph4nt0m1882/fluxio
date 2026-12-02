@@ -67,6 +67,7 @@ nav:
           - Boxplot (Raincloud-Lite): charts/boxplot.md
           - Violinplot (Split & Raincloud): charts/violinplot.md
           - Errorbar (Bands & Pareto): charts/errorbar.md
+          - Eventplot (Raster & Rate): charts/eventplot.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

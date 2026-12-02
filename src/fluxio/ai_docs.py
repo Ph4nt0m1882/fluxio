@@ -542,6 +542,52 @@ def _build_errorbar_thumb() -> Any:
     return fig
 
 
+def _build_eventplot_thumb() -> Any:
+    import fluxio as fx
+
+    ic_py = fx.Icon.brand("python", badge="#ffffff", symbol="P")
+    ic_pg = fx.Icon.brand("postgresql", badge="#ffffff", symbol="D")
+    ic_rd = fx.Icon.brand("redis", badge="#ffffff", symbol="R")
+
+    fig = fx.Figure(rows=1, cols=2, title="Eventplot — Burst-Rate Header & Severity Raster", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").eventplot(
+        {
+            "Worker": [0.8, 2.2, 4.6, 4.75, 4.9, 5.1, 7.5, 9.0],
+            "Postgres": [1.9, 4.55, 4.7, 4.88, 5.05, 6.9],
+            "Redis": [3.1, 4.65, 4.82, 8.3],
+        },
+        icon=[ic_py, ic_pg, ic_rd],
+        color=["#38bdf8", "#22c55e", "#ef4444"],
+        rate=True,
+        unit=" s",
+        card_title="Burst RATE + Lane Icons",
+        xlabel="Time (s)",
+    ).threshold(x=4.35, label="Deploy", color="#f97316")
+
+    fig[0, 1].style(accent="#a855f7", accent_side="right").eventplot(
+        {
+            "Neuron A": [0.6, 1.8, 3.2, 5.0, 5.25, 6.5, 8.1],
+            "Neuron B": [1.1, 2.9, 4.95, 5.2, 5.4, 7.6],
+            "Neuron C": [0.9, 3.4, 5.1, 5.35, 8.6],
+        },
+        weights={
+            "Neuron A": [15, 35, 58, 98, 90, 42, 24],
+            "Neuron B": [22, 44, 94, 96, 84, 30],
+            "Neuron C": [18, 50, 92, 86, 20],
+        },
+        cmap="plasma",
+        rate=True,
+        unit=" ms",
+        card_title="Weighted Spikes (plasma)",
+        xlabel="Time (ms)",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -641,6 +687,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Symmetric & asymmetric X/Y error bars with caps, confidence ribbons (band=True), 2D Pareto icon crosses, and .switch() morphing.",
         builder=_build_errorbar_thumb,
+    ),
+    GalleryEntry(
+        slug="eventplot",
+        title="Eventplot — fig.eventplot()",
+        family="Axis2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-purple",
+        summary="Parallel event raster timelines with rounded track rails, pooled Gaussian KDE burst-rate header (rate=True), severity weights, and .switch() gliding.",
+        builder=_build_eventplot_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -1069,6 +1124,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.boxplot.Boxplot": "Boxplot",
         "fluxio.charts.violinplot.Violinplot": "Violinplot",
         "fluxio.charts.errorbar.Errorbar": "Errorbar",
+        "fluxio.charts.eventplot.Eventplot": "Eventplot",
         "fluxio.morph.MorphItem": "MorphItem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -1202,6 +1258,7 @@ def generate_stub_pyi() -> str:
         fx.Boxplot,
         fx.Violinplot,
         fx.Errorbar,
+        fx.Eventplot,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -1225,6 +1282,7 @@ def generate_stub_pyi() -> str:
         "boxplot",
         "violinplot",
         "errorbar",
+        "eventplot",
         "show",
         "save",
         "print",

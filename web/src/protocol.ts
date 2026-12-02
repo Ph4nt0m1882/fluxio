@@ -858,6 +858,67 @@ export interface ErrorbarCellSpec {
   series: ErrorbarSeriesSpec[];
 }
 
+export interface EventLaneItem {
+  uid: string;
+  label: string;
+  slot: number;
+  positions: number[];
+  event_colors: Array<string | null> | null;
+  linelength: number;
+  color: string | null;
+  icon_id: string | null;
+}
+
+export interface EventplotFrame {
+  categories: string[];
+  lanes: EventLaneItem[];
+  rate_x: number[];
+  rate_y: number[];
+}
+
+export interface EventplotCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "eventplot";
+  orientation: BarOrientation;
+  track: boolean;
+  rate: boolean;
+  sort: BarSortOrder;
+  linewidth: number;
+  alpha: number;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  categories: string[];
+  lanes: EventLaneItem[];
+  rate_x: number[];
+  rate_y: number[];
+  frames: EventplotFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -870,7 +931,8 @@ export type CellSpec =
   | HexbinCellSpec
   | BoxplotCellSpec
   | ViolinplotCellSpec
-  | ErrorbarCellSpec;
+  | ErrorbarCellSpec
+  | EventplotCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -904,6 +966,9 @@ export interface TickUpdate {
   total_samples?: number;
   boxes?: BoxplotItem[];
   violins?: ViolinItem[];
+  lanes?: EventLaneItem[];
+  rate_x?: number[];
+  rate_y?: number[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -2225,6 +2290,101 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "eventplot") {
+      const orientRaw = String(item.orientation ?? "h").trim().toLowerCase();
+      const orientation: BarOrientation =
+        orientRaw === "v" || orientRaw === "vert" || orientRaw === "vertical"
+          ? "v"
+          : "h";
+      const sortRaw = item.sort;
+      const sort: BarSortOrder =
+        sortRaw === true || sortRaw === "desc" || sortRaw === "descending"
+          ? "desc"
+          : sortRaw === "asc" || sortRaw === "ascending"
+            ? "asc"
+            : null;
+      const parseLanes = (rawL: unknown): EventLaneItem[] =>
+        Array.isArray(rawL)
+          ? rawL.map((li, lIdx) => {
+              const lo = (li && typeof li === "object" ? li : {}) as Record<string, unknown>;
+              const positions = Array.isArray(lo.positions)
+                ? lo.positions.map((n) => Number(n)).filter((n) => Number.isFinite(n))
+                : [];
+              const eventColors = Array.isArray(lo.event_colors)
+                ? lo.event_colors.map((c) => (typeof c === "string" ? c : null))
+                : null;
+              return {
+                uid: String(lo.uid ?? `ev_${lIdx}`),
+                label: String(lo.label ?? `Lane ${lIdx + 1}`),
+                slot: typeof lo.slot === "number" && Number.isFinite(lo.slot) ? lo.slot : lIdx,
+                positions,
+                event_colors: eventColors,
+                linelength: Math.max(0.12, Math.min(0.96, Number(lo.linelength ?? 0.68))),
+                color: typeof lo.color === "string" ? lo.color : null,
+                icon_id: typeof lo.icon_id === "string" ? lo.icon_id : null,
+              };
+            })
+          : [];
+      const parseEventFrame = (fr: unknown): EventplotFrame => {
+        const fo = (fr && typeof fr === "object" ? fr : {}) as Record<string, unknown>;
+        const lns = parseLanes(fo.lanes);
+        return {
+          categories: Array.isArray(fo.categories)
+            ? fo.categories.map((c) => String(c))
+            : lns.map((l) => l.label),
+          lanes: lns,
+          rate_x: Array.isArray(fo.rate_x) ? fo.rate_x.map((n) => Number(n)) : [],
+          rate_y: Array.isArray(fo.rate_y) ? fo.rate_y.map((n) => Number(n)) : [],
+        };
+      };
+      const lanes = parseLanes(item.lanes);
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "eventplot",
+        orientation,
+        track: Boolean(item.track ?? true),
+        rate: Boolean(item.rate ?? false),
+        sort,
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2.2)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.9))),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
+        categories: Array.isArray(item.categories)
+          ? item.categories.map((c) => String(c))
+          : lanes.map((l) => l.label),
+        lanes,
+        rate_x: Array.isArray(item.rate_x) ? item.rate_x.map((n) => Number(n)) : [],
+        rate_y: Array.isArray(item.rate_y) ? item.rate_y.map((n) => Number(n)) : [],
+        frames: Array.isArray(item.frames) ? item.frames.map(parseEventFrame) : null,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -2265,7 +2425,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         c.kind === "hexbin" ||
         c.kind === "boxplot" ||
         c.kind === "violinplot" ||
-        c.kind === "errorbar") &&
+        c.kind === "errorbar" ||
+        c.kind === "eventplot") &&
       c.icons
     ) {
       Object.assign(icons, c.icons);
@@ -2429,6 +2590,11 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           }
         }
       });
+    } else if (cell.kind === "eventplot") {
+      if (Array.isArray(upd.categories)) cell.categories = upd.categories;
+      if (Array.isArray(upd.lanes)) cell.lanes = upd.lanes;
+      if (Array.isArray(upd.rate_x)) cell.rate_x = upd.rate_x;
+      if (Array.isArray(upd.rate_y)) cell.rate_y = upd.rate_y;
     }
   }
 }

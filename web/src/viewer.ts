@@ -767,6 +767,14 @@ export class FluxioViewer {
             if (fr.markers) s.markers = fr.markers;
           }
         }
+      } else if (cell.kind === "eventplot" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        const fr = cell.frames[idx]!;
+        cell.categories = fr.categories;
+        cell.lanes = fr.lanes;
+        cell.rate_x = fr.rate_x;
+        cell.rate_y = fr.rate_y;
       }
     }
   }

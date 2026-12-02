@@ -5,6 +5,7 @@ import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
 import { renderBoxplotChart } from "./charts/boxplot";
 import { renderErrorbarChart } from "./charts/errorbar";
+import { renderEventplotChart } from "./charts/eventplot";
 import { renderHexbinChart } from "./charts/hexbin";
 import { renderHistChart } from "./charts/hist";
 import { renderHist2DChart } from "./charts/hist2d";
@@ -229,6 +230,20 @@ function renderSingleCell(
       break;
     case "errorbar":
       renderErrorbarChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "eventplot":
+      renderEventplotChart(
         ctx,
         cell,
         rect,

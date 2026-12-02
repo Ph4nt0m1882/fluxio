@@ -98,6 +98,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Symmetric & asymmetric X/Y error bars with caps, confidence ribbons (band=True), 2D Pareto icon crosses, and .switch() morphing.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="eventplot/">
+    <img class="fx-gallery-thumb" src="../assets/charts/eventplot.png" alt="Eventplot — fig.eventplot()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Eventplot — fig.eventplot()</h3>
+      <p class="fx-gallery-desc">Parallel event raster timelines with rounded track rails, pooled Gaussian KDE burst-rate header (rate=True), severity weights, and .switch() gliding.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs
