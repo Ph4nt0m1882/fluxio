@@ -47,6 +47,7 @@ from .figure import Figure, FigureStyle, SubplotSlot
 from .icon import Icon
 from .morph import MorphItem
 from .protocol import NumberCell, ToolbarConfig
+from .slidev import SLIDEV_DARK_THEME, SLIDEV_LIGHT_THEME, setup_slidev
 from .threshold import Threshold
 from .text_render import render_spec_to_terminal
 from .theme import (
@@ -64,6 +65,8 @@ __version__ = "0.1.0"
 
 __all__ = [
     "BUILTIN_THEMES",
+    "SLIDEV_DARK_THEME",
+    "SLIDEV_LIGHT_THEME",
     "VALID_ACCENT_SIDES",
     "VALID_VARIANTS",
     "Axis2D",
@@ -117,6 +120,7 @@ __all__ = [
     "resolve_cell_style",
     "resolve_theme",
     "save",
+    "setup_slidev",
     "show",
     "stackplot",
     "stairs",

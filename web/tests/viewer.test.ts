@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   resolveTheme,
   resolveCellStyle,
+  SLIDEV_DARK_THEME,
+  SLIDEV_LIGHT_THEME,
+  resolveSlidevTheme,
   lerpRgba,
   stepHoverMap,
   smoothstep,
 } from "../src/themes";
+import { mapClientToLocalCanvas } from "../src/viewer";
 import {
   computeGridRects,
   createInitialViewport,
@@ -1889,5 +1893,79 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     const cell = fig.cells[0]!;
     applyCellOfflineFrame(cell, 0.15, fig.fps);
     expect(cell.kind === "number" && cell.value).toBe(42);
+  });
+
+  it("supports Slidev dynamic dark/light themes, cascade overrides, and CSS scale mapping", () => {
+    expect(SLIDEV_DARK_THEME.transparent).toBe(true);
+    expect(SLIDEV_LIGHT_THEME.transparent).toBe(true);
+
+    // 1. Default dynamic switch between Slidev dark and light themes
+    const defDark = resolveSlidevTheme({ isDark: true });
+    const defLight = resolveSlidevTheme({ isDark: false });
+    expect(defDark.name).toBe("dark");
+    expect(defDark.transparent).toBe(true);
+    expect(defDark.text).toBe("#f8fafc");
+    expect(defDark.accent).toBe("#38bdf8");
+
+    expect(defLight.name).toBe("light");
+    expect(defLight.transparent).toBe(true);
+    expect(defLight.text).toBe("#0f172a");
+    expect(defLight.accent).toBe("#2563eb");
+
+    // 2. Preserves intentional Python fig.style(...) overrides across dark/light toggles
+    const parsed = parseFigureSpec({
+      theme: { name: "dark", accent: "#10b981", font_scale: 1.15 },
+      style_overrides: {
+        accent: "#10b981",
+        font_scale: 1.15,
+        background: "#0b1120",
+      },
+      cells: [{ id: "c0", kind: "number", value: 99 }],
+    });
+    expect(parsed.style_overrides?.accent).toBe("#10b981");
+
+    const figDark = resolveSlidevTheme({
+      isDark: true,
+      specStyleOverrides: parsed.style_overrides,
+    });
+    const figLight = resolveSlidevTheme({
+      isDark: false,
+      specStyleOverrides: parsed.style_overrides,
+    });
+    expect(figDark.accent).toBe("#10b981");
+    expect(figLight.accent).toBe("#10b981");
+    expect(figDark.font_scale).toBeCloseTo(1.15, 3);
+    expect(figLight.font_scale).toBeCloseTo(1.15, 3);
+    // Ink & transparency still adapt cleanly to Slidev dark vs light!
+    expect(figDark.text).toBe("#f8fafc");
+    expect(figLight.text).toBe("#0f172a");
+    expect(figDark.transparent).toBe(true);
+    expect(figLight.transparent).toBe(true);
+
+    // 3. Custom deck darkTheme/lightTheme + component styleOverride priority
+    const customLight = resolveSlidevTheme({
+      isDark: false,
+      darkTheme: { accent: "#a855f7", padding: 18 },
+      lightTheme: { accent: "#7c3aed", padding: 18 },
+      specStyleOverrides: { padding: 24 },
+      styleOverride: { accent: "#ea580c", transparent: false, background: "#fffbeb" },
+    });
+    expect(customLight.accent).toBe("#ea580c");
+    expect(customLight.padding).toBe(24);
+    expect(customLight.transparent).toBe(false);
+    expect(customLight.background).toBe("#fffbeb");
+
+    // 4. CSS transform: scale(...) coordinate compensation for Slidev slides
+    const mapped = mapClientToLocalCanvas(
+      100 + 640,
+      50 + 320,
+      { left: 100, top: 50, width: 1280, height: 640 },
+      800,
+      400,
+    );
+    expect(mapped.x).toBeCloseTo(400, 4);
+    expect(mapped.y).toBeCloseTo(200, 4);
+    expect(mapped.scaleX).toBeCloseTo(1.6, 4);
+    expect(mapped.scaleY).toBeCloseTo(1.6, 4);
   });
 });

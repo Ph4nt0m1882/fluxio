@@ -52,5 +52,46 @@ All exports run headlessly in milliseconds without Chromium:
 | `.gif` | Animated GIF evaluated over time | `duration=3.0, fps=20, scale=1.0` |
 | `.mp4` / `.webm` | Hardware-compatible H.264 / VP9 video (requires `ffmpeg`) | `duration=3.0, fps=30, scale=1.0` |
 | `.html` | 100% self-contained interactive offline web page | `duration=3.0, fps=24` |
+| `.json` | Compact declarative `FigureSpec` JSON (ideal for Slidev `<Fluxio />` & web apps) | `duration=3.0, fps=24` |
 | `.txt` / `.ans` | Plain UTF-8 Unicode box-art (`.txt`) or ANSI TrueColor (`.ans`) | — |
 | `.term.svg` | Pixel-locked ANSI TrueColor Terminal SVG (zero font misalignment for docs & READMEs) | — |
+
+## 5. Interactive Slidev Presentations (`fx.setup_slidev`)
+
+Embed live 60 FPS interactive charts (hover tooltips, zoom/pan, 2D/3D orbit, and `.switch()` animations) natively inside [Slidev](https://sli.dev/) decks — fully compatible with static NAS hosting (`slidev build`), single-file offline HTML bundles, and `slidev export` PDFs:
+
+```python
+import fluxio as fx
+
+# 1. Install or update <Fluxio /> + dual Dark/Light themes in your Slidev folder
+fx.setup_slidev(
+    "my-talk",
+    dark_theme={"accent": "#38bdf8"},   # optional Dark mode overrides
+    light_theme={"accent": "#2563eb"},  # optional Light mode overrides
+)
+
+# 2. Export lightweight JSON specs (a few KB, instant Vite HMR!)
+fig = fx.bar({"Python": 14, "Rust": 92, "C++": 98}, unit="k req/s")
+fig.save("my-talk/charts/bench.json")
+```
+
+Then drop `<Fluxio>` anywhere in `slides.md` (no `<script setup>` import needed):
+
+```html
+<!-- Automatically follows Slidev's live Dark / Light toggle & restarts animations on slide/v-click entry -->
+<Fluxio name="bench" height="380px" />
+
+<!-- Optional per-slide customization -->
+<Fluxio
+  name="bench"
+  height="360px"
+  theme="auto"
+  accent="#10b981"
+  :dark-theme="{ surface_opacity: 0.12 }"
+  :light-theme="{ surface_opacity: 0.06 }"
+  toolbar="hover"
+/>
+```
+
+- **Editable Dual Themes**: `components/fluxio-themes.ts` defines the default `dark` and `light` themes (transparent slide background + adaptive ink and card veil) and preserves your manual edits across `fx.setup_slidev(...)` updates unless `overwrite_themes=True`.
+- **Projector Scale & Input Isolation**: Automatically compensates Slidev's CSS `transform: scale(...)` for pixel-accurate hover/3D orbit while keeping `ArrowLeft` / `ArrowRight` / `Space` slide navigation untouched.

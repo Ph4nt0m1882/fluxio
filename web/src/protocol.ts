@@ -1130,6 +1130,7 @@ export interface FigureSpec {
   fps: number;
   dynamic: boolean;
   theme: ThemeSpec;
+  style_overrides?: Record<string, unknown>;
   toolbar: ToolbarSpec;
   icons: Record<string, IconSpec>;
   cells: CellSpec[];
@@ -2620,6 +2621,14 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
     }
   }
 
+  const styleOverridesRaw = obj.style_overrides;
+  const style_overrides =
+    styleOverridesRaw &&
+    typeof styleOverridesRaw === "object" &&
+    !Array.isArray(styleOverridesRaw)
+      ? { ...(styleOverridesRaw as Record<string, unknown>) }
+      : undefined;
+
   return {
     version: String(obj.version ?? "0.1"),
     id: String(obj.id ?? "fig_default"),
@@ -2631,6 +2640,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
     fps: Math.max(1, Number(obj.fps ?? 30)),
     dynamic: Boolean(obj.dynamic ?? cells.some((c) => c.dynamic)),
     theme,
+    ...(style_overrides ? { style_overrides } : {}),
     toolbar,
     icons,
     cells,

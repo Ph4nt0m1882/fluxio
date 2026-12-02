@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import sys
 import time
 import uuid
@@ -398,6 +399,20 @@ class SubplotSlot:
             second_idx,
             step_duration=step_duration,
         )
+
+
+def _serialize_style_overrides(style_map: Mapping[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in style_map.items():
+        if v is None:
+            continue
+        if hasattr(v, "to_spec") and callable(v.to_spec):
+            out[k] = v.to_spec()
+        elif isinstance(v, Path):
+            out[k] = str(v)
+        else:
+            out[k] = v
+    return out
 
 
 class Figure:
@@ -1824,6 +1839,7 @@ class Figure:
             "fps": self.fps,
             "dynamic": self.is_dynamic,
             "theme": theme_dict,
+            "style_overrides": _serialize_style_overrides(self.style),
             "toolbar": self.toolbar.to_dict(),
             "icons": merged_icons,
             "cells": cell_dicts,
@@ -1970,13 +1986,22 @@ class Figure:
                 self.fps = old_fps
             html_doc = render_standalone_html(spec, ws_url=None, full_viewport=True)
             out.write_text(html_doc, encoding="utf-8")
+        elif ext == ".json":
+            bake = max(duration, self.morph_duration) if self.is_dynamic else None
+            old_fps = self.fps
+            self.fps = effective_fps
+            try:
+                spec = self.to_spec(t=0.0, step_index=0, bake_duration=bake)
+            finally:
+                self.fps = old_fps
+            out.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
         elif ext == ".txt":
             out.write_text(self.to_text(ansi=False) + "\n", encoding="utf-8")
         elif ext == ".ans":
             out.write_text(self.to_text(ansi=True) + "\n", encoding="utf-8")
         else:
             raise ValueError(
-                f"Unsupported export format '{ext}'. Supported: .png, .svg, .gif, .mp4, .webm, .html, .txt, .ans"
+                f"Unsupported export format '{ext}'. Supported: .png, .svg, .gif, .mp4, .webm, .html, .json, .txt, .ans"
             )
         return out
 

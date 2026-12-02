@@ -329,7 +329,7 @@ class Visual:
         fps: int | None = None,
         scale: float = 2.0,
     ) -> Path:
-        """Export this visual to `.png`, `.svg`, `.gif`, `.mp4`, `.webm`, `.html`, `.txt`, or `.ans`."""
+        """Export this visual to `.png`, `.svg`, `.gif`, `.mp4`, `.webm`, `.html`, `.json`, `.txt`, or `.ans`."""
         fig = self._get_standalone_figure()
         saved = (self.row, self.col, self.row_span, self.col_span)
         try:

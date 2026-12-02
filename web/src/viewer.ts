@@ -32,10 +32,37 @@ import {
   TOOLBAR_ICONS,
   type CellLayerCacheEntry,
 } from "./renderer";
-import { stepHoverMap } from "./themes";
+import { resolveTheme, stepHoverMap, type ThemeSpec } from "./themes";
+
+export type ToolbarVisibility = "always" | "hover" | "none";
 
 export interface MountOptions {
   wsUrl?: string;
+  embed?: boolean;
+  toolbar?: ToolbarVisibility;
+  stopWheelPropagation?: boolean;
+  stopPointerPropagation?: boolean;
+  themeOverride?: Partial<ThemeSpec> & { name?: string };
+  autoplay?: boolean;
+}
+
+export function mapClientToLocalCanvas(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  logicalWidth: number,
+  logicalHeight: number,
+): { x: number; y: number; scaleX: number; scaleY: number } {
+  const lw = logicalWidth > 0 ? logicalWidth : rect.width || 1;
+  const lh = logicalHeight > 0 ? logicalHeight : rect.height || 1;
+  const scaleX = rect.width > 0 && lw > 0 ? rect.width / lw : 1;
+  const scaleY = rect.height > 0 && lh > 0 ? rect.height / lh : 1;
+  return {
+    x: (clientX - rect.left) / scaleX,
+    y: (clientY - rect.top) / scaleY,
+    scaleX,
+    scaleY,
+  };
 }
 
 const VIEWER_CSS = `
@@ -50,6 +77,19 @@ const VIEWER_CSS = `
   touch-action: none;
   box-sizing: border-box;
   border-radius: 12px;
+}
+.fx-root.fx-embed {
+  min-height: 120px;
+  border-radius: 0;
+}
+.fx-root.fx-toolbar-hover .fx-toolbar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.fx-root.fx-toolbar-hover:hover .fx-toolbar {
+  opacity: 0.94;
+  pointer-events: auto;
 }
 .fx-canvas {
   display: block;
@@ -147,6 +187,8 @@ export class FluxioViewer {
   private zoomResetBtn: HTMLButtonElement | null = null;
 
   private spec: FigureSpec;
+  private baseTheme: ThemeSpec;
+  private mountOpts: MountOptions;
   private viewport: Viewport = createInitialViewport();
   private rects: GridRect[] = [];
   private hoveredCellId: string | null = null;
@@ -163,6 +205,7 @@ export class FluxioViewer {
   private fullPaintNeeded = true;
   private cachedWidth = 0;
   private cachedHeight = 0;
+  private cssScale = 1;
   private bgCache: { canvas: HTMLCanvasElement; key: string } | null = null;
   private cellCache = new Map<string, CellLayerCacheEntry>();
   private startPerfTime = 0;
@@ -173,19 +216,30 @@ export class FluxioViewer {
   constructor(container: HTMLElement, rawSpec: unknown, options?: MountOptions) {
     ensureStyles();
     this.container = container;
+    this.mountOpts = options ? { ...options } : {};
     this.spec = parseFigureSpec(rawSpec);
+    this.baseTheme = this.spec.theme;
+    if (this.mountOpts.themeOverride) {
+      this.spec.theme = resolveTheme(this.mountOpts.themeOverride);
+    }
+
+    const isEmbed = Boolean(this.mountOpts.embed);
+    const tbMode: ToolbarVisibility =
+      this.mountOpts.toolbar ?? (isEmbed ? "hover" : "always");
 
     this.root = document.createElement("div");
     this.root.className = "fx-root";
+    if (isEmbed) {
+      this.root.classList.add("fx-embed");
+    }
+    if (tbMode === "hover") {
+      this.root.classList.add("fx-toolbar-hover");
+    }
 
     this.canvas = document.createElement("canvas");
     this.canvas.className = "fx-canvas";
-    const wantAlpha = Boolean(
-      this.spec.theme.transparent ||
-        this.spec.theme.background_spec.type === "transparent",
-    );
     const ctx =
-      this.canvas.getContext("2d", { alpha: wantAlpha }) ??
+      this.canvas.getContext("2d", { alpha: true }) ??
       this.canvas.getContext("2d");
     if (!ctx) {
       throw new Error("Canvas 2D context unavailable");
@@ -197,12 +251,19 @@ export class FluxioViewer {
     this.toastEl.className = "fx-toast";
     this.root.appendChild(this.toastEl);
 
-    if (this.spec.toolbar.enabled) {
+    if (this.spec.toolbar.enabled && tbMode !== "none") {
       this.buildToolbar();
     }
 
     this.container.innerHTML = "";
     this.container.appendChild(this.root);
+
+    this.playing = this.mountOpts.autoplay !== false;
+    if (this.playBtn) {
+      this.playBtn.innerHTML = this.playing
+        ? TOOLBAR_ICONS.pause
+        : TOOLBAR_ICONS.play;
+    }
 
     this.prepareBackgroundImage();
     this.bindInteractions();
@@ -210,11 +271,11 @@ export class FluxioViewer {
     this.startPerfTime = now;
     this.lastFramePerfTime = now;
 
-    if (options?.wsUrl) {
-      this.connectWebSocket(options.wsUrl);
+    if (this.mountOpts.wsUrl) {
+      this.connectWebSocket(this.mountOpts.wsUrl);
     }
 
-    if (this.spec.dynamic) {
+    if (this.spec.dynamic && this.playing) {
       this.ensureLoopRunning();
     } else {
       this.drawNow();
@@ -324,11 +385,29 @@ export class FluxioViewer {
     this.ensureLoopRunning();
   }
 
+  private getLocalPointer(
+    clientX: number,
+    clientY: number,
+  ): { x: number; y: number; scaleX: number; scaleY: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const lw = this.cachedWidth || this.root.clientWidth || rect.width;
+    const lh = this.cachedHeight || this.root.clientHeight || rect.height;
+    const mapped = mapClientToLocalCanvas(clientX, clientY, rect, lw, lh);
+    this.cssScale = Math.max(mapped.scaleX, mapped.scaleY) || 1;
+    return mapped;
+  }
+
   private bindInteractions(): void {
     let dragging = false;
     let orbitingCellId: string | null = null;
     let lastX = 0;
     let lastY = 0;
+    const stopPtr = Boolean(
+      this.mountOpts.stopPointerPropagation ?? this.mountOpts.embed,
+    );
+    const stopWheel = Boolean(
+      this.mountOpts.stopWheelPropagation ?? this.mountOpts.embed,
+    );
 
     const has3DCamera = (
       c: FigureSpec["cells"][number] | undefined,
@@ -336,9 +415,7 @@ export class FluxioViewer {
       Boolean(c && "allow_3d" in c && c.allow_3d);
 
     this.canvas.addEventListener("contextmenu", (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+      const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
       const hit = hitTestCell(this.rects, this.viewport, sx, sy);
       const cell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
       if (has3DCamera(cell)) {
@@ -347,9 +424,10 @@ export class FluxioViewer {
     });
 
     this.canvas.addEventListener("pointerdown", (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+      if (stopPtr) {
+        e.stopPropagation();
+      }
+      const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
       const worldPt = screenToWorld(this.viewport, sx, sy);
 
       if (e.button === 0) {
@@ -389,13 +467,15 @@ export class FluxioViewer {
     });
 
     this.canvas.addEventListener("pointermove", (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+      const { x: sx, y: sy, scaleX, scaleY } = this.getLocalPointer(
+        e.clientX,
+        e.clientY,
+      );
 
       if (orbitingCellId) {
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
+        if (stopPtr) e.stopPropagation();
+        const dx = (e.clientX - lastX) / (scaleX || 1);
+        const dy = (e.clientY - lastY) / (scaleY || 1);
         lastX = e.clientX;
         lastY = e.clientY;
         const oCell = this.spec.cells.find((c) => c.id === orbitingCellId);
@@ -405,8 +485,9 @@ export class FluxioViewer {
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
         this.scheduleDraw(true);
       } else if (dragging) {
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
+        if (stopPtr) e.stopPropagation();
+        const dx = (e.clientX - lastX) / (scaleX || 1);
+        const dy = (e.clientY - lastY) / (scaleY || 1);
         lastX = e.clientX;
         lastY = e.clientY;
         this.viewport = panViewport(this.viewport, dx, dy);
@@ -434,6 +515,7 @@ export class FluxioViewer {
 
     const endDrag = (e: PointerEvent): void => {
       if (!dragging && !orbitingCellId) return;
+      if (stopPtr) e.stopPropagation();
       dragging = false;
       orbitingCellId = null;
       this.canvas.classList.remove("fx-dragging");
@@ -447,7 +529,8 @@ export class FluxioViewer {
     this.canvas.addEventListener("pointerup", endDrag);
     this.canvas.addEventListener("pointercancel", endDrag);
 
-    this.canvas.addEventListener("dblclick", () => {
+    this.canvas.addEventListener("dblclick", (e) => {
+      if (stopPtr) e.stopPropagation();
       this.resetViewport();
     });
 
@@ -456,9 +539,8 @@ export class FluxioViewer {
       (e) => {
         if (!this.spec.toolbar.zoom) return;
         e.preventDefault();
-        const rect = this.canvas.getBoundingClientRect();
-        const sx = e.clientX - rect.left;
-        const sy = e.clientY - rect.top;
+        if (stopWheel) e.stopPropagation();
+        const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
         const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
         this.viewport = zoomViewportAt(this.viewport, factor, sx, sy);
         this.updateZoomLabel();
@@ -473,6 +555,10 @@ export class FluxioViewer {
         if (cr && cr.width > 0 && cr.height > 0) {
           this.cachedWidth = cr.width;
           this.cachedHeight = cr.height;
+          const rect = this.root.getBoundingClientRect();
+          if (rect.width > 0) {
+            this.cssScale = rect.width / cr.width;
+          }
         }
         this.scheduleDraw(true);
       });
@@ -694,6 +780,59 @@ export class FluxioViewer {
     this.rafId = window.requestAnimationFrame(step);
   }
 
+  public setThemeOverride(
+    override: (Partial<ThemeSpec> & { name?: string }) | null,
+  ): void {
+    this.mountOpts.themeOverride = override ?? undefined;
+    this.spec.theme = override ? resolveTheme(override) : this.baseTheme;
+    this.prepareBackgroundImage();
+    this.scheduleDraw(true);
+  }
+
+  public setSpec(rawSpec: unknown): void {
+    this.spec = parseFigureSpec(rawSpec);
+    this.baseTheme = this.spec.theme;
+    if (this.mountOpts.themeOverride) {
+      this.spec.theme = resolveTheme(this.mountOpts.themeOverride);
+    }
+    this.prepareBackgroundImage();
+    this.scheduleDraw(true);
+  }
+
+  public getSpec(): FigureSpec {
+    return this.spec;
+  }
+
+  public restartAnimation(autoPlay = true): void {
+    this.pausedElapsed = 0;
+    this.startPerfTime = performance.now();
+    this.updateOfflineFrames(0);
+    this.setPlaying(autoPlay, false);
+    this.refreshLayout();
+  }
+
+  public setPaused(paused: boolean): void {
+    this.setPlaying(!paused, false);
+  }
+
+  public refreshLayout(): void {
+    const cw = this.root.clientWidth;
+    const ch = this.root.clientHeight;
+    const rect = this.root.getBoundingClientRect();
+    if (cw > 0 && ch > 0) {
+      this.cachedWidth = cw;
+      this.cachedHeight = ch;
+      if (rect.width > 0) {
+        this.cssScale = rect.width / cw;
+      }
+    } else if (rect.width > 0 && rect.height > 0) {
+      this.cachedWidth = rect.width;
+      this.cachedHeight = rect.height;
+      this.cssScale = 1;
+    }
+    this.scheduleDraw(true);
+  }
+
   public draw(elapsed = 0): void {
     this.fullPaintNeeded = true;
     this.drawNow(elapsed, false);
@@ -702,16 +841,26 @@ export class FluxioViewer {
 
   private drawNow(elapsed = 0, partialDynamicOnly = false): void {
     if (this.cachedWidth <= 0 || this.cachedHeight <= 0) {
+      const cw = this.root.clientWidth;
+      const ch = this.root.clientHeight;
       const rect = this.root.getBoundingClientRect();
-      this.cachedWidth = rect.width;
-      this.cachedHeight = rect.height;
+      if (cw > 0 && ch > 0) {
+        this.cachedWidth = cw;
+        this.cachedHeight = ch;
+        if (rect.width > 0) {
+          this.cssScale = rect.width / cw;
+        }
+      } else {
+        this.cachedWidth = rect.width;
+        this.cachedHeight = rect.height;
+      }
     }
     const logicalW = Math.max(160, this.cachedWidth || this.spec.size[0]);
     const logicalH = Math.max(120, this.cachedHeight || this.spec.size[1]);
-    const rawDpr = window.devicePixelRatio || 1;
+    const rawDpr = (window.devicePixelRatio || 1) * Math.max(1, this.cssScale);
     // Use native 1:1 DPR on large QHD/4K windows (>1.2 MP) so software-rasterized WebKit2GTK stays locked at 60 FPS
     const dpr =
-      logicalW * logicalH > 1_200_000 ? 1 : Math.min(2, rawDpr);
+      logicalW * logicalH > 1_200_000 ? 1 : Math.min(2.25, rawDpr);
 
     const targetW = Math.round(logicalW * dpr);
     const targetH = Math.round(logicalH * dpr);

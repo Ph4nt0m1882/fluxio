@@ -313,12 +313,12 @@ export function renderField2DToggleBadge(
     ctx.strokeStyle = rgbaString(cs.accent, 0.92);
     ctx.stroke();
   } else {
-    ctx.fillStyle = hovered ? "rgba(30, 41, 59, 0.92)" : "rgba(15, 23, 42, 0.72)";
+    ctx.fillStyle = rgbaString(cs.surface, hovered ? 0.22 : 0.12);
     ctx.fill();
     ctx.lineWidth = 1;
     ctx.strokeStyle = hovered
-      ? rgbaString(cs.accent, 0.8)
-      : rgbaString(cs.muted, 0.35);
+      ? rgbaString(cs.accent, 0.85)
+      : rgbaString(cs.muted, 0.38);
     ctx.stroke();
   }
 
@@ -326,7 +326,7 @@ export function renderField2DToggleBadge(
   ctx.fillStyle = active3D
     ? cs.accent
     : hovered
-      ? "#f8fafc"
+      ? cs.text
       : rgbaString(cs.text, 0.86);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

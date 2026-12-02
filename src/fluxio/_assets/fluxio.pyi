@@ -116,7 +116,7 @@ class Visual:
         """Open this visual in an interactive desktop window."""
         ...
     def save(self, path: str | Path, *, duration: float = 3.0, fps: int | None = None, scale: float = 2.0) -> Path:
-        """Export this visual to `.png`, `.svg`, `.gif`, `.mp4`, `.webm`, `.html`, `.txt`, or `.ans`."""
+        """Export this visual to `.png`, `.svg`, `.gif`, `.mp4`, `.webm`, `.html`, `.json`, `.txt`, or `.ans`."""
         ...
 
 class Indicator(Visual):
@@ -783,6 +783,9 @@ def print(fig: Figure | Visual, *, duration: float | None = None, fps: int | Non
     ...
 def save(fig: Figure | Visual, path: str | Path, *, duration: float = 3.0, fps: int | None = None, scale: float = 2.0) -> Path:
     """Convenience function calling `fig.save(...)`."""
+    ...
+def setup_slidev(project_dir: str | Path, *, dark_theme: Mapping[str, Any] | None = None, light_theme: Mapping[str, Any] | None = None, overwrite_themes: bool = False) -> dict[str, Path]:
+    """Install or update the self-contained `<Fluxio />` Vue component and dual themes in a Slidev project."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""

@@ -237,7 +237,7 @@ export function resolveTheme(
       ? { type: "transparent" }
       : { type: "solid", color: bgHex };
 
-  const lum = computeBackgroundLuminance(bgSpec, defaultBg);
+  const lum = computeBackgroundLuminance(bgSpec, bgHex);
   const isDarkBg = lum < 0.5;
 
   const autoSurface = isDarkBg ? "#ffffff" : "#0f172a";
@@ -368,4 +368,77 @@ export function resolveCellStyle(
         ? Number(override.font_scale)
         : theme.font_scale,
   };
+}
+
+export type SlidevThemeInput = Partial<ThemeSpec> & { name?: string };
+
+export const SLIDEV_DARK_THEME: SlidevThemeInput = {
+  name: "dark",
+  background: "#121212",
+  transparent: true,
+  accent: "#38bdf8",
+  padding: 12,
+  gap: 14,
+  radius: 12,
+};
+
+export const SLIDEV_LIGHT_THEME: SlidevThemeInput = {
+  name: "light",
+  background: "#ffffff",
+  transparent: true,
+  accent: "#2563eb",
+  padding: 12,
+  gap: 14,
+  radius: 12,
+};
+
+export interface ResolveSlidevThemeOptions {
+  isDark: boolean;
+  darkTheme?: SlidevThemeInput | null;
+  lightTheme?: SlidevThemeInput | null;
+  specStyleOverrides?: Record<string, unknown> | null;
+  styleOverride?: SlidevThemeInput | null;
+  preserveSpecBackground?: boolean;
+}
+
+const PORTABLE_SPEC_OVERRIDE_KEYS = new Set([
+  "variant",
+  "accent",
+  "accent_side",
+  "accent_width",
+  "border_width",
+  "hover_border_width",
+  "radius",
+  "padding",
+  "gap",
+  "hover_ms",
+  "font",
+  "font_scale",
+]);
+
+export function resolveSlidevTheme(
+  options: ResolveSlidevThemeOptions,
+): ThemeSpec {
+  const base = options.isDark ? SLIDEV_DARK_THEME : SLIDEV_LIGHT_THEME;
+  const deckMode = options.isDark ? options.darkTheme : options.lightTheme;
+  const portableSpec: Record<string, unknown> = {};
+  if (options.specStyleOverrides) {
+    for (const [k, v] of Object.entries(options.specStyleOverrides)) {
+      if (v === undefined || v === null) continue;
+      if (
+        PORTABLE_SPEC_OVERRIDE_KEYS.has(k) ||
+        (options.preserveSpecBackground &&
+          (k === "background" || k === "background_spec" || k === "transparent"))
+      ) {
+        portableSpec[k] = v;
+      }
+    }
+  }
+  const merged: SlidevThemeInput = {
+    ...base,
+    ...(deckMode ?? {}),
+    ...(portableSpec as SlidevThemeInput),
+    ...(options.styleOverride ?? {}),
+  };
+  return resolveTheme(merged);
 }

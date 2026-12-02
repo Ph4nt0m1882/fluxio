@@ -33,11 +33,17 @@ def render_standalone_html(
     *,
     ws_url: str | None = None,
     full_viewport: bool = True,
+    embed: bool = False,
 ) -> str:
     """Generate a 100% self-contained single HTML document with zero external network links."""
     bundle_js = get_viewer_bundle_js()
     spec_json = _safe_json_for_script(spec)
-    opts_json = _safe_json_for_script({"wsUrl": ws_url} if ws_url else {})
+    mount_opts: dict[str, Any] = {}
+    if ws_url:
+        mount_opts["wsUrl"] = ws_url
+    if embed:
+        mount_opts["embed"] = True
+    opts_json = _safe_json_for_script(mount_opts)
     title = html.escape(spec.get("title") or "Fluxio Visualization")
     bg = html.escape(
         "transparent"
@@ -76,7 +82,13 @@ def render_standalone_html(
   <div id="fluxio-mount"></div>
   <script>{bundle_js}</script>
   <script>
-    window.Fluxio.mount("fluxio-mount", {spec_json}, {opts_json});
+    (function () {{
+      var opts = {opts_json};
+      if (typeof window !== "undefined" && window.location && window.location.search.indexOf("embed=1") !== -1) {{
+        opts.embed = true;
+      }}
+      window.Fluxio.mount("fluxio-mount", {spec_json}, opts);
+    }})();
   </script>
 </body>
 </html>
