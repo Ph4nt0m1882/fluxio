@@ -14,7 +14,7 @@ import html
 import math
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import ImageDraw
 
 from ..icon import (
     Icon,
@@ -23,16 +23,16 @@ from ..icon import (
     terminal_display_width,
 )
 from ..morph import MorphItem, MorphTimeline, resolve_switch_state
-from ..theme import MONOSPACE_STACK, hex_to_rgb, resolve_cell_style
-from ..threshold import (
-    render_thresholds_pillow_fills,
-    render_thresholds_pillow_overlays,
-    render_thresholds_svg_fills,
-    render_thresholds_svg_overlays,
+from ..theme import resolve_cell_style
+from ._axis2d_render import (
+    Axis2DPillowFrame,
+    Axis2DSvgFrame,
+    render_axis2d_pillow_scaffold,
+    render_axis2d_svg_scaffold,
 )
+from ._common import mix_hex
 from .bar import (
     _expand_bar_icons,
-    _mix_hex,
     _normalize_bar_icon,
     normalize_bar_orientation,
     normalize_bar_sort,
@@ -726,12 +726,14 @@ class Boxplot(Axis2D):
         compiled_th = [th.compile_spec(bx0, bx1, by0, by1) for th in self._thresholds]
 
         return {
-            "id": self.id,
-            "row": self.row,
-            "col": self.col,
-            "row_span": self.row_span,
-            "col_span": self.col_span,
+            **self.to_axis2d_base_dict(
+                theme_dict=theme_dict,
+                icons=icons_dict,
+                thresholds=compiled_th,
+                resolved_style=resolved,
+            ),
             "kind": "boxplot",
+            "color": None,
             "orientation": self.orientation,
             "notch": self.notch,
             "showmeans": self.showmeans,
@@ -746,28 +748,6 @@ class Boxplot(Axis2D):
             "alpha": self.alpha,
             "unit": self.unit,
             "precision": self.precision,
-            "label": self.label,
-            "xlabel": self.xlabel,
-            "ylabel": self.ylabel,
-            "xscale": self.xscale,
-            "yscale": self.yscale,
-            "xlim": list(self.xlim) if self.xlim else None,
-            "ylim": list(self.ylim) if self.ylim else None,
-            "xmin": self.xmin,
-            "xmax": self.xmax,
-            "xstep": self.xstep,
-            "ymin": self.ymin,
-            "ymax": self.ymax,
-            "ystep": self.ystep,
-            "grid": self.grid,
-            "legend": normalize_legend_pos(self.legend),
-            "color": None,
-            "style": dict(self._style_overrides) if self._style_overrides else None,
-            "resolved_style": resolved,
-            "description": self.description,
-            "dynamic": self.is_dynamic,
-            "icons": icons_dict,
-            "thresholds": compiled_th,
             "categories": cats,
             "boxes": boxes,
             "frames": frames,
@@ -1011,11 +991,8 @@ def _render_boxplot_pillow(
     s: float,
     helpers: dict[str, Any],
 ) -> None:
-    load_font = helpers["load_font"]
     rgba = helpers["rgba"]
     icons_map: dict[str, Any] = helpers.get("icons") or cell.get("icons") or {}
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
     orient = str(cell.get("orientation", "v"))
     notch = bool(cell.get("notch", False))
     showmeans = bool(cell.get("showmeans", False))
@@ -1027,199 +1004,128 @@ def _render_boxplot_pillow(
     lw = max(1, int(round(float(cell.get("linewidth", 1.8)) * s)))
     alpha = float(cell.get("alpha", 0.86))
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = fscale * card_ui
-
     boxes = list(cell.get("boxes") or ())
     n_cats = len(boxes)
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-
-    ink_hex = cs["reverse_ink"] if is_rev else cs["muted"]
-    ink_op = float(cs["muted_opacity"]) if is_rev else 0.85
-    txt_hex = cs["reverse_ink"] if is_rev else cs["text"]
-    txt_op = float(cs["text_opacity"])
-
-    f_hdr = load_font(int(round(14.0 * fscale * s)), bold=True, mono=is_mono)
-    f_tick = load_font(int(round(11.0 * fscale * s)), bold=False, mono=is_mono)
-    f_cat = load_font(int(round(11.5 * fscale * s)), bold=True, mono=is_mono)
-    f_axis = load_font(int(round(12.0 * fscale * s)), bold=True, mono=is_mono)
-
-    pad_x = 20.0 * s
-    if label:
-        fit_hdr = _truncate_text_pillow(tdraw, label, f_hdr, cw - pad_x * 2.0)
-        tdraw.text((pad_x, 13.0 * fscale * s), fit_hdr, fill=rgba(txt_hex, txt_op), font=f_hdr, anchor="lt")
-
     x0, x1, y0, y1 = compute_boxplot_bounds(cell)
-    eps_x = (x1 - x0) * 1e-6
-    eps_y = (y1 - y0) * 1e-6
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 5, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 5, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
+    cat_ticks = [
+        (float(n_cats - 1) - float(b.get("slot", idx)) if orient == "h" else float(b.get("slot", idx)), str(b["label"]))
+        for idx, b in enumerate(boxes)
+    ]
 
-    if orient == "v":
-        max_left_w = max((tdraw.textlength(format_tick_number(t), font=f_tick) for t in y_ticks), default=22.0 * s)
-    else:
-        max_left_w = min(
-            115.0 * fscale * s,
-            max((tdraw.textlength(str(b["label"]), font=f_cat) for b in boxes), default=28.0 * s),
-        )
+    def draw_data(frame: Axis2DPillowFrame) -> None:
+        pdraw = frame.pdraw
+        to_lx, to_ly = frame.to_local_x, frame.to_local_y
+        max_sqrt_n = max((math.sqrt(max(1, int(b.get("n", 1)))) for b in boxes), default=1.0)
 
-    top_pad = (36.0 if has_header else 14.0) * fscale * s
-    bot_pad = (42.0 if xlabel else 26.0) * fscale * s
-    ax_x = max_left_w + (36.0 if ylabel else 18.0) * fscale * s
-    ax_y = top_pad
-    ax_w = max(40.0 * s, cw - ax_x - 18.0 * s)
-    ax_h = max(40.0 * s, ch - top_pad - bot_pad)
+        for idx, b in enumerate(boxes):
+            b_col = str(b.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            raw_slot = float(b.get("slot", idx))
+            sc = float(n_cats - 1) - raw_slot if orient == "h" else raw_slot
+            w_scale = (0.42 + 0.58 * (math.sqrt(max(1, int(b.get("n", 1)))) / max_sqrt_n)) if varwidth else 1.0
+            hw = bw_base * w_scale * 0.5
+            cap_hw = hw * 0.52
 
-    def to_lx(xv: float) -> float:
-        return ((xv - x0) / (x1 - x0)) * ax_w
+            q1 = float(b["q1"])
+            med = float(b["med"])
+            q3 = float(b["q3"])
+            mean_v = float(b["mean"])
+            wlo = float(b["whislo"])
+            whi = float(b["whishi"])
 
-    def to_ly(yv: float) -> float:
-        return ax_h - ((yv - y0) / (y1 - y0)) * ax_h
+            if showpoints:
+                pt_r = max(1.8 * s, 2.5 * s)
+                for u_off, yv in b.get("jitter_pts") or ():
+                    c_pos = sc + float(u_off) * hw * 0.62
+                    jx = to_lx(c_pos if orient == "v" else float(yv))
+                    jy = to_ly(float(yv) if orient == "v" else c_pos)
+                    pdraw.ellipse([jx - pt_r, jy - pt_r, jx + pt_r, jy + pt_r], fill=rgba(b_col, 0.44))
 
-    if cell.get("grid", True):
-        g_col = rgba(ink_hex, 0.16)
-        if orient == "v":
-            for yt in y_ticks:
-                py = ax_y + to_ly(yt)
-                tdraw.line([(ax_x, py), (ax_x + ax_w, py)], fill=g_col, width=max(1, int(round(s))))
-        else:
-            for xt in x_ticks:
-                px = ax_x + to_lx(xt)
-                tdraw.line([(px, ax_y), (px, ax_y + ax_h)], fill=g_col, width=max(1, int(round(s))))
-
-    pw_i = max(4, int(round(ax_w)))
-    ph_i = max(4, int(round(ax_h)))
-    plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
-    if thresholds:
-        plot_layer = render_thresholds_pillow_fills(plot_layer, thresholds, to_lx, to_ly, rgba)
-    pdraw = ImageDraw.Draw(plot_layer)
-
-    max_sqrt_n = max((math.sqrt(max(1, int(b.get("n", 1)))) for b in boxes), default=1.0)
-
-    for idx, b in enumerate(boxes):
-        b_col = str(b.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        raw_slot = float(b.get("slot", idx))
-        sc = float(n_cats - 1) - raw_slot if orient == "h" else raw_slot
-        w_scale = (0.42 + 0.58 * (math.sqrt(max(1, int(b.get("n", 1)))) / max_sqrt_n)) if varwidth else 1.0
-        hw = bw_base * w_scale * 0.5
-        cap_hw = hw * 0.52
-
-        q1 = float(b["q1"])
-        med = float(b["med"])
-        q3 = float(b["q3"])
-        mean_v = float(b["mean"])
-        wlo = float(b["whislo"])
-        whi = float(b["whishi"])
-
-        # 1. Optional jittered sample cloud behind/inside box
-        if showpoints:
-            pt_r = max(1.8 * s, 2.5 * s)
-            for u_off, yv in b.get("jitter_pts") or ():
-                c_pos = sc + float(u_off) * hw * 0.62
-                jx = to_lx(c_pos if orient == "v" else float(yv))
-                jy = to_ly(float(yv) if orient == "v" else c_pos)
-                pdraw.ellipse([jx - pt_r, jy - pt_r, jx + pt_r, jy + pt_r], fill=rgba(b_col, 0.44))
-
-        # 2. Whisker stems + perpendicular end-caps
-        stem_col = rgba(b_col, 0.85)
-        if orient == "v":
-            cx = to_lx(sc)
-            pdraw.line([(cx, to_ly(wlo)), (cx, to_ly(q1))], fill=stem_col, width=lw)
-            pdraw.line([(cx, to_ly(q3)), (cx, to_ly(whi))], fill=stem_col, width=lw)
-            pdraw.line([(to_lx(sc - cap_hw), to_ly(wlo)), (to_lx(sc + cap_hw), to_ly(wlo))], fill=stem_col, width=lw)
-            pdraw.line([(to_lx(sc - cap_hw), to_ly(whi)), (to_lx(sc + cap_hw), to_ly(whi))], fill=stem_col, width=lw)
-        else:
-            cy = to_ly(sc)
-            pdraw.line([(to_lx(wlo), cy), (to_lx(q1), cy)], fill=stem_col, width=lw)
-            pdraw.line([(to_lx(q3), cy), (to_lx(whi), cy)], fill=stem_col, width=lw)
-            pdraw.line([(to_lx(wlo), to_ly(sc - cap_hw)), (to_lx(wlo), to_ly(sc + cap_hw))], fill=stem_col, width=lw)
-            pdraw.line([(to_lx(whi), to_ly(sc - cap_hw)), (to_lx(whi), to_ly(sc + cap_hw))], fill=stem_col, width=lw)
-
-        # 3. [Q1, Q3] Box (notched polygon or rounded luminous rectangle)
-        fill_col = rgba(b_col, alpha * 0.36)
-        edge_col = rgba(b_col, min(1.0, alpha + 0.12))
-        if notch:
-            pts_d = _notched_box_polygon_data(sc, hw, q1, med, q3, float(b["cilo"]), float(b["cihi"]), orient)
-            pts_px = [(to_lx(p[0]), to_ly(p[1])) for p in pts_d]
-            pdraw.polygon(pts_px, fill=fill_col)
-            pdraw.line([*pts_px, pts_px[0]], fill=edge_col, width=lw)
-            med_hw = hw * 0.54
-        else:
+            stem_col = rgba(b_col, 0.85)
             if orient == "v":
-                rx0, rx1 = sorted((to_lx(sc - hw), to_lx(sc + hw)))
-                ry0, ry1 = sorted((to_ly(q3), to_ly(q1)))
+                cx = to_lx(sc)
+                pdraw.line([(cx, to_ly(wlo)), (cx, to_ly(q1))], fill=stem_col, width=lw)
+                pdraw.line([(cx, to_ly(q3)), (cx, to_ly(whi))], fill=stem_col, width=lw)
+                pdraw.line([(to_lx(sc - cap_hw), to_ly(wlo)), (to_lx(sc + cap_hw), to_ly(wlo))], fill=stem_col, width=lw)
+                pdraw.line([(to_lx(sc - cap_hw), to_ly(whi)), (to_lx(sc + cap_hw), to_ly(whi))], fill=stem_col, width=lw)
             else:
-                rx0, rx1 = sorted((to_lx(q1), to_lx(q3)))
-                ry0, ry1 = sorted((to_ly(sc + hw), to_ly(sc - hw)))
-            r_eff = min(rad_px, int(max(0.0, (rx1 - rx0) * 0.42)), int(max(0.0, (ry1 - ry0) * 0.42)))
-            pdraw.rounded_rectangle([rx0, ry0, max(rx0 + 1.0, rx1), max(ry0 + 1.0, ry1)], radius=r_eff, fill=fill_col, outline=edge_col, width=lw)
-            med_hw = hw
+                cy = to_ly(sc)
+                pdraw.line([(to_lx(wlo), cy), (to_lx(q1), cy)], fill=stem_col, width=lw)
+                pdraw.line([(to_lx(q3), cy), (to_lx(whi), cy)], fill=stem_col, width=lw)
+                pdraw.line([(to_lx(wlo), to_ly(sc - cap_hw)), (to_lx(wlo), to_ly(sc + cap_hw))], fill=stem_col, width=lw)
+                pdraw.line([(to_lx(whi), to_ly(sc - cap_hw)), (to_lx(whi), to_ly(sc + cap_hw))], fill=stem_col, width=lw)
 
-        # 4. Crisp high-contrast Median bar
-        med_col = rgba(_mix_hex(b_col, "#ffffff", 0.42), 1.0)
-        med_w = max(2, int(round(lw * 1.45)))
-        if orient == "v":
-            pdraw.line([(to_lx(sc - med_hw), to_ly(med)), (to_lx(sc + med_hw), to_ly(med))], fill=med_col, width=med_w)
-        else:
-            pdraw.line([(to_lx(med), to_ly(sc - med_hw)), (to_lx(med), to_ly(sc + med_hw))], fill=med_col, width=med_w)
+            fill_col = rgba(b_col, alpha * 0.36)
+            edge_col = rgba(b_col, min(1.0, alpha + 0.12))
+            if notch:
+                pts_d = _notched_box_polygon_data(sc, hw, q1, med, q3, float(b["cilo"]), float(b["cihi"]), orient)
+                pts_px = [(to_lx(p[0]), to_ly(p[1])) for p in pts_d]
+                pdraw.polygon(pts_px, fill=fill_col)
+                pdraw.line([*pts_px, pts_px[0]], fill=edge_col, width=lw)
+                med_hw = hw * 0.54
+            else:
+                if orient == "v":
+                    rx0, rx1 = sorted((to_lx(sc - hw), to_lx(sc + hw)))
+                    ry0, ry1 = sorted((to_ly(q3), to_ly(q1)))
+                else:
+                    rx0, rx1 = sorted((to_lx(q1), to_lx(q3)))
+                    ry0, ry1 = sorted((to_ly(sc + hw), to_ly(sc - hw)))
+                r_eff = min(rad_px, int(max(0.0, (rx1 - rx0) * 0.42)), int(max(0.0, (ry1 - ry0) * 0.42)))
+                pdraw.rounded_rectangle([rx0, ry0, max(rx0 + 1.0, rx1), max(ry0 + 1.0, ry1)], radius=r_eff, fill=fill_col, outline=edge_col, width=lw)
+                med_hw = hw
 
-        # 5. Optional Mean diamond
-        if showmeans:
-            mx = to_lx(sc if orient == "v" else mean_v)
-            my = to_ly(mean_v if orient == "v" else sc)
-            dr = 4.2 * s
-            pdraw.polygon([(mx, my - dr), (mx + dr, my), (mx, my + dr), (mx - dr, my)], fill=rgba("#ffffff", 0.95), outline=rgba(b_col, 1.0))
+            med_col = rgba(mix_hex(b_col, "#ffffff", 0.42), 1.0)
+            med_w = max(2, int(round(lw * 1.45)))
+            if orient == "v":
+                pdraw.line([(to_lx(sc - med_hw), to_ly(med)), (to_lx(sc + med_hw), to_ly(med))], fill=med_col, width=med_w)
+            else:
+                pdraw.line([(to_lx(med), to_ly(sc - med_hw)), (to_lx(med), to_ly(sc + med_hw))], fill=med_col, width=med_w)
 
-        # 6. Outliers (when points strip is not already showing all samples)
-        if showfliers and not showpoints:
-            fl_r = 3.2 * s
-            for f_i, fv in enumerate(b.get("fliers") or ()):
-                j_sm = (((f_i * 0.618) % 1.0) - 0.5) * hw * 0.28 if len(b.get("fliers") or ()) > 3 else 0.0
-                fx_p = to_lx((sc + j_sm) if orient == "v" else float(fv))
-                fy_p = to_ly(float(fv) if orient == "v" else (sc + j_sm))
-                pdraw.ellipse([fx_p - fl_r, fy_p - fl_r, fx_p + fl_r, fy_p + fl_r], fill=rgba(b_col, 0.25), outline=rgba(b_col, 0.92), width=max(1, int(round(1.2 * s))))
+            if showmeans:
+                mx = to_lx(sc if orient == "v" else mean_v)
+                my = to_ly(mean_v if orient == "v" else sc)
+                dr = 4.2 * s
+                pdraw.polygon([(mx, my - dr), (mx + dr, my), (mx, my + dr), (mx - dr, my)], fill=rgba("#ffffff", 0.95), outline=rgba(b_col, 1.0))
 
-        # 7. Optional fx.Icon badge above/right of whishi
-        ic_id = b.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            ic_px = 18.0 * fscale * s
-            ix = to_lx(sc) if orient == "v" else (to_lx(whi) + ic_px * 0.72)
-            iy = (to_ly(whi) - ic_px * 0.72) if orient == "v" else to_ly(sc)
-            draw_icon_on_pillow(plot_layer, icons_map[ic_id], ix, iy, ic_px, b_col)
+            if showfliers and not showpoints:
+                fl_r = 3.2 * s
+                for f_i, fv in enumerate(b.get("fliers") or ()):
+                    j_sm = (((f_i * 0.618) % 1.0) - 0.5) * hw * 0.28 if len(b.get("fliers") or ()) > 3 else 0.0
+                    fx_p = to_lx((sc + j_sm) if orient == "v" else float(fv))
+                    fy_p = to_ly(float(fv) if orient == "v" else (sc + j_sm))
+                    pdraw.ellipse([fx_p - fl_r, fy_p - fl_r, fx_p + fl_r, fy_p + fl_r], fill=rgba(b_col, 0.25), outline=rgba(b_col, 0.92), width=max(1, int(round(1.2 * s))))
 
-    if thresholds:
-        render_thresholds_pillow_overlays(
-            plot_layer, thresholds, to_lx, to_ly, rgba, load_font, fscale, s, is_mono, _draw_dashed_polyline_pillow
-        )
+            ic_id = b.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                ic_px = 18.0 * frame.fscale * s
+                ix = to_lx(sc) if orient == "v" else (to_lx(whi) + ic_px * 0.72)
+                iy = (to_ly(whi) - ic_px * 0.72) if orient == "v" else to_ly(sc)
+                draw_icon_on_pillow(frame.plot_layer, icons_map[ic_id], ix, iy, ic_px, b_col)
 
-    tdraw._image.alpha_composite(plot_layer, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
-
-    sp_col = rgba(ink_hex, 0.36)
-    tdraw.line([(ax_x, ax_y), (ax_x, ax_y + ax_h), (ax_x + ax_w, ax_y + ax_h)], fill=sp_col, width=max(1, int(round(1.2 * s))))
-
-    if orient == "v":
-        for yt in y_ticks:
-            tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(yt)), format_tick_number(yt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
-        slot_px_w = ax_w / max(1, n_cats)
-        for idx, b in enumerate(boxes):
-            sc = float(b.get("slot", idx))
-            fit_c = _truncate_text_pillow(tdraw, str(b["label"]), f_cat, max(28.0 * s, slot_px_w - 6.0 * s))
-            tdraw.text((ax_x + to_lx(sc), ax_y + ax_h + 7.0 * s), fit_c, fill=rgba(txt_hex, 0.92), font=f_cat, anchor="mt")
-    else:
-        for xt in x_ticks:
-            tdraw.text((ax_x + to_lx(xt), ax_y + ax_h + 7.0 * s), format_tick_number(xt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
-        for idx, b in enumerate(boxes):
-            sc = float(n_cats - 1) - float(b.get("slot", idx))
-            fit_c = _truncate_text_pillow(tdraw, str(b["label"]), f_cat, max_left_w + 4.0 * s)
-            tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(sc)), fit_c, fill=rgba(txt_hex, 0.92), font=f_cat, anchor="rm")
-
-    if xlabel:
-        tdraw.text((ax_x + ax_w * 0.5, ax_y + ax_h + 24.0 * fscale * s), xlabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mt")
+    render_axis2d_pillow_scaffold(
+        tdraw,
+        cell,
+        cs,
+        cw,
+        ch,
+        rw,
+        rh,
+        fscale,
+        s,
+        helpers,
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        cat_ticks=cat_ticks,
+        grid_axes="y" if orient == "v" else "x",
+        draw_data=draw_data,
+    )
 
 
 def _render_boxplot_svg(
@@ -1230,9 +1136,6 @@ def _render_boxplot_svg(
     rw: float,
     rh: float,
 ) -> list[str]:
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
-    fam_esc = html.escape(MONOSPACE_STACK if is_mono else cs["font"], quote=True)
     orient = str(cell.get("orientation", "v"))
     notch = bool(cell.get("notch", False))
     showmeans = bool(cell.get("showmeans", False))
@@ -1245,144 +1148,117 @@ def _render_boxplot_svg(
     alpha = float(cell.get("alpha", 0.86))
     icons_map: dict[str, Any] = cell.get("icons") or {}
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = float(cs["font_scale"]) * card_ui
-
     boxes = list(cell.get("boxes") or ())
     n_cats = len(boxes)
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-    ink_hex = html.escape(cs["reverse_ink"] if is_rev else cs["muted"])
-    txt_hex = html.escape(cs["reverse_ink"] if is_rev else cs["text"])
-
     x0, x1, y0, y1 = compute_boxplot_bounds(cell)
-    eps_x = (x1 - x0) * 1e-6
-    eps_y = (y1 - y0) * 1e-6
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 5, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 5, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
+    cat_ticks = [
+        (float(n_cats - 1) - float(b.get("slot", idx)) if orient == "h" else float(b.get("slot", idx)), str(b["label"]))
+        for idx, b in enumerate(boxes)
+    ]
 
-    left_pad = (76.0 if orient == "h" else (56.0 if ylabel else 44.0)) * fscale
-    top_pad = (36.0 if has_header else 14.0) * fscale
-    bot_pad = (42.0 if xlabel else 26.0) * fscale
-    ax_x = rx + left_pad
-    ax_y = ry + top_pad
-    ax_w = max(40.0, rw - left_pad - 18.0)
-    ax_h = max(40.0, rh - top_pad - bot_pad)
+    def draw_data(frame: Axis2DSvgFrame) -> list[str]:
+        out: list[str] = []
+        to_sx, to_sy = frame.to_svg_x, frame.to_svg_y
+        max_sqrt_n = max((math.sqrt(max(1, int(b.get("n", 1)))) for b in boxes), default=1.0)
 
-    def to_sx(xv: float) -> float:
-        return ax_x + ((xv - x0) / (x1 - x0)) * ax_w
+        for idx, b in enumerate(boxes):
+            b_col = str(b.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            b_esc = html.escape(b_col)
+            raw_slot = float(b.get("slot", idx))
+            sc = float(n_cats - 1) - raw_slot if orient == "h" else raw_slot
+            w_scale = (0.42 + 0.58 * (math.sqrt(max(1, int(b.get("n", 1)))) / max_sqrt_n)) if varwidth else 1.0
+            hw = bw_base * w_scale * 0.5
+            cap_hw = hw * 0.52
 
-    def to_sy(yv: float) -> float:
-        return ax_y + ax_h - ((yv - y0) / (y1 - y0)) * ax_h
+            q1, med, q3 = float(b["q1"]), float(b["med"]), float(b["q3"])
+            mean_v, wlo, whi = float(b["mean"]), float(b["whislo"]), float(b["whishi"])
 
-    out: list[str] = []
-    if label:
-        out.append(
-            f'  <text x="{rx + 20.0:.1f}" y="{ry + 24.0 * fscale:.1f}" fill="{txt_hex}" '
-            f'font-family="{fam_esc}" font-size="{14.0 * fscale:.1f}" font-weight="700">{html.escape(label)}</text>'
-        )
+            if showpoints:
+                for u_off, yv in b.get("jitter_pts") or ():
+                    c_pos = sc + float(u_off) * hw * 0.62
+                    jx = to_sx(c_pos if orient == "v" else float(yv))
+                    jy = to_sy(float(yv) if orient == "v" else c_pos)
+                    out.append(f'  <circle cx="{jx:.2f}" cy="{jy:.2f}" r="2.3" fill="{b_esc}" fill-opacity="0.44" />')
 
-    if thresholds:
-        out.extend(render_thresholds_svg_fills(thresholds, to_sx, to_sy))
-
-    max_sqrt_n = max((math.sqrt(max(1, int(b.get("n", 1)))) for b in boxes), default=1.0)
-
-    for idx, b in enumerate(boxes):
-        b_col = str(b.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        b_esc = html.escape(b_col)
-        raw_slot = float(b.get("slot", idx))
-        sc = float(n_cats - 1) - raw_slot if orient == "h" else raw_slot
-        w_scale = (0.42 + 0.58 * (math.sqrt(max(1, int(b.get("n", 1)))) / max_sqrt_n)) if varwidth else 1.0
-        hw = bw_base * w_scale * 0.5
-        cap_hw = hw * 0.52
-
-        q1, med, q3 = float(b["q1"]), float(b["med"]), float(b["q3"])
-        mean_v, wlo, whi = float(b["mean"]), float(b["whislo"]), float(b["whishi"])
-
-        if showpoints:
-            for u_off, yv in b.get("jitter_pts") or ():
-                c_pos = sc + float(u_off) * hw * 0.62
-                jx = to_sx(c_pos if orient == "v" else float(yv))
-                jy = to_sy(float(yv) if orient == "v" else c_pos)
-                out.append(f'  <circle cx="{jx:.2f}" cy="{jy:.2f}" r="2.3" fill="{b_esc}" fill-opacity="0.44" />')
-
-        if orient == "v":
-            cx = to_sx(sc)
-            out.append(f'  <line x1="{cx:.2f}" y1="{to_sy(wlo):.2f}" x2="{cx:.2f}" y2="{to_sy(q1):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-            out.append(f'  <line x1="{cx:.2f}" y1="{to_sy(q3):.2f}" x2="{cx:.2f}" y2="{to_sy(whi):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-            out.append(f'  <line x1="{to_sx(sc - cap_hw):.2f}" y1="{to_sy(wlo):.2f}" x2="{to_sx(sc + cap_hw):.2f}" y2="{to_sy(wlo):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-            out.append(f'  <line x1="{to_sx(sc - cap_hw):.2f}" y1="{to_sy(whi):.2f}" x2="{to_sx(sc + cap_hw):.2f}" y2="{to_sy(whi):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-        else:
-            cy = to_sy(sc)
-            out.append(f'  <line x1="{to_sx(wlo):.2f}" y1="{cy:.2f}" x2="{to_sx(q1):.2f}" y2="{cy:.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-            out.append(f'  <line x1="{to_sx(q3):.2f}" y1="{cy:.2f}" x2="{to_sx(whi):.2f}" y2="{cy:.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-            out.append(f'  <line x1="{to_sx(wlo):.2f}" y1="{to_sy(sc - cap_hw):.2f}" x2="{to_sx(wlo):.2f}" y2="{to_sy(sc + cap_hw):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-            out.append(f'  <line x1="{to_sx(whi):.2f}" y1="{to_sy(sc - cap_hw):.2f}" x2="{to_sx(whi):.2f}" y2="{to_sy(sc + cap_hw):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
-
-        if notch:
-            pts_d = _notched_box_polygon_data(sc, hw, q1, med, q3, float(b["cilo"]), float(b["cihi"]), orient)
-            cmds = [f"M {to_sx(pts_d[0][0]):.2f} {to_sy(pts_d[0][1]):.2f}"] + [f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in pts_d[1:]]
-            out.append(f'  <path d="{" ".join(cmds)} Z" fill="{b_esc}" fill-opacity="{alpha * 0.36:.2f}" stroke="{b_esc}" stroke-width="{lw:.2f}" stroke-linejoin="round" />')
-            med_hw = hw * 0.54
-        else:
             if orient == "v":
-                rx0, rx1 = sorted((to_sx(sc - hw), to_sx(sc + hw)))
-                ry0, ry1 = sorted((to_sy(q3), to_sy(q1)))
+                cx = to_sx(sc)
+                out.append(f'  <line x1="{cx:.2f}" y1="{to_sy(wlo):.2f}" x2="{cx:.2f}" y2="{to_sy(q1):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
+                out.append(f'  <line x1="{cx:.2f}" y1="{to_sy(q3):.2f}" x2="{cx:.2f}" y2="{to_sy(whi):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
+                out.append(f'  <line x1="{to_sx(sc - cap_hw):.2f}" y1="{to_sy(wlo):.2f}" x2="{to_sx(sc + cap_hw):.2f}" y2="{to_sy(wlo):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
+                out.append(f'  <line x1="{to_sx(sc - cap_hw):.2f}" y1="{to_sy(whi):.2f}" x2="{to_sx(sc + cap_hw):.2f}" y2="{to_sy(whi):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
             else:
-                rx0, rx1 = sorted((to_sx(q1), to_sx(q3)))
-                ry0, ry1 = sorted((to_sy(sc + hw), to_sy(sc - hw)))
-            r_eff = min(rad_px, (rx1 - rx0) * 0.42, (ry1 - ry0) * 0.42)
-            out.append(
-                f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1 - rx0):.2f}" height="{max(1.0, ry1 - ry0):.2f}" '
-                f'rx="{max(0.0, r_eff):.1f}" fill="{b_esc}" fill-opacity="{alpha * 0.36:.2f}" stroke="{b_esc}" stroke-width="{lw:.2f}" />'
-            )
-            med_hw = hw
+                cy = to_sy(sc)
+                out.append(f'  <line x1="{to_sx(wlo):.2f}" y1="{cy:.2f}" x2="{to_sx(q1):.2f}" y2="{cy:.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
+                out.append(f'  <line x1="{to_sx(q3):.2f}" y1="{cy:.2f}" x2="{to_sx(whi):.2f}" y2="{cy:.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
+                out.append(f'  <line x1="{to_sx(wlo):.2f}" y1="{to_sy(sc - cap_hw):.2f}" x2="{to_sx(wlo):.2f}" y2="{to_sy(sc + cap_hw):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
+                out.append(f'  <line x1="{to_sx(whi):.2f}" y1="{to_sy(sc - cap_hw):.2f}" x2="{to_sx(whi):.2f}" y2="{to_sy(sc + cap_hw):.2f}" stroke="{b_esc}" stroke-opacity="0.85" stroke-width="{lw:.2f}" />')
 
-        med_hex = html.escape(_mix_hex(b_col, "#ffffff", 0.42))
-        if orient == "v":
-            out.append(f'  <line x1="{to_sx(sc - med_hw):.2f}" y1="{to_sy(med):.2f}" x2="{to_sx(sc + med_hw):.2f}" y2="{to_sy(med):.2f}" stroke="{med_hex}" stroke-width="{lw * 1.45:.2f}" stroke-linecap="round" />')
-        else:
-            out.append(f'  <line x1="{to_sx(med):.2f}" y1="{to_sy(sc - med_hw):.2f}" x2="{to_sx(med):.2f}" y2="{to_sy(sc + med_hw):.2f}" stroke="{med_hex}" stroke-width="{lw * 1.45:.2f}" stroke-linecap="round" />')
+            if notch:
+                pts_d = _notched_box_polygon_data(sc, hw, q1, med, q3, float(b["cilo"]), float(b["cihi"]), orient)
+                cmds = [f"M {to_sx(pts_d[0][0]):.2f} {to_sy(pts_d[0][1]):.2f}"] + [f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in pts_d[1:]]
+                out.append(f'  <path d="{" ".join(cmds)} Z" fill="{b_esc}" fill-opacity="{alpha * 0.36:.2f}" stroke="{b_esc}" stroke-width="{lw:.2f}" stroke-linejoin="round" />')
+                med_hw = hw * 0.54
+            else:
+                if orient == "v":
+                    rx0, rx1 = sorted((to_sx(sc - hw), to_sx(sc + hw)))
+                    ry0, ry1 = sorted((to_sy(q3), to_sy(q1)))
+                else:
+                    rx0, rx1 = sorted((to_sx(q1), to_sx(q3)))
+                    ry0, ry1 = sorted((to_sy(sc + hw), to_sy(sc - hw)))
+                r_eff = min(rad_px, (rx1 - rx0) * 0.42, (ry1 - ry0) * 0.42)
+                out.append(
+                    f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1 - rx0):.2f}" height="{max(1.0, ry1 - ry0):.2f}" '
+                    f'rx="{max(0.0, r_eff):.1f}" fill="{b_esc}" fill-opacity="{alpha * 0.36:.2f}" stroke="{b_esc}" stroke-width="{lw:.2f}" />'
+                )
+                med_hw = hw
 
-        if showmeans:
-            mx = to_sx(sc if orient == "v" else mean_v)
-            my = to_sy(mean_v if orient == "v" else sc)
-            out.append(f'  <polygon points="{mx:.2f},{my - 4.2:.2f} {mx + 4.2:.2f},{my:.2f} {mx:.2f},{my + 4.2:.2f} {mx - 4.2:.2f},{my:.2f}" fill="#ffffff" stroke="{b_esc}" stroke-width="1.3" />')
+            med_hex = html.escape(mix_hex(b_col, "#ffffff", 0.42))
+            if orient == "v":
+                out.append(f'  <line x1="{to_sx(sc - med_hw):.2f}" y1="{to_sy(med):.2f}" x2="{to_sx(sc + med_hw):.2f}" y2="{to_sy(med):.2f}" stroke="{med_hex}" stroke-width="{lw * 1.45:.2f}" stroke-linecap="round" />')
+            else:
+                out.append(f'  <line x1="{to_sx(med):.2f}" y1="{to_sy(sc - med_hw):.2f}" x2="{to_sx(med):.2f}" y2="{to_sy(sc + med_hw):.2f}" stroke="{med_hex}" stroke-width="{lw * 1.45:.2f}" stroke-linecap="round" />')
 
-        if showfliers and not showpoints:
-            for fv in b.get("fliers") or ():
-                fx_p = to_sx(sc if orient == "v" else float(fv))
-                fy_p = to_sy(float(fv) if orient == "v" else sc)
-                out.append(f'  <circle cx="{fx_p:.2f}" cy="{fy_p:.2f}" r="3.1" fill="{b_esc}" fill-opacity="0.25" stroke="{b_esc}" stroke-width="1.2" />')
+            if showmeans:
+                mx = to_sx(sc if orient == "v" else mean_v)
+                my = to_sy(mean_v if orient == "v" else sc)
+                out.append(f'  <polygon points="{mx:.2f},{my - 4.2:.2f} {mx + 4.2:.2f},{my:.2f} {mx:.2f},{my + 4.2:.2f} {mx - 4.2:.2f},{my:.2f}" fill="#ffffff" stroke="{b_esc}" stroke-width="1.3" />')
 
-        ic_id = b.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            ic_px = 18.0 * fscale
-            ix = to_sx(sc) if orient == "v" else (to_sx(whi) + ic_px * 0.72)
-            iy = (to_sy(whi) - ic_px * 0.72) if orient == "v" else to_sy(sc)
-            out.append(render_icon_svg_markup(icons_map[ic_id], ix, iy, ic_px, b_col))
+            if showfliers and not showpoints:
+                for fv in b.get("fliers") or ():
+                    fx_p = to_sx(sc if orient == "v" else float(fv))
+                    fy_p = to_sy(float(fv) if orient == "v" else sc)
+                    out.append(f'  <circle cx="{fx_p:.2f}" cy="{fy_p:.2f}" r="3.1" fill="{b_esc}" fill-opacity="0.25" stroke="{b_esc}" stroke-width="1.2" />')
 
-    if thresholds:
-        out.extend(render_thresholds_svg_overlays(thresholds, to_sx, to_sy, ax_x, ax_y, ax_w, ax_h, fam_esc, fscale))
+            ic_id = b.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                ic_px = 18.0 * frame.fscale
+                ix = to_sx(sc) if orient == "v" else (to_sx(whi) + ic_px * 0.72)
+                iy = (to_sy(whi) - ic_px * 0.72) if orient == "v" else to_sy(sc)
+                out.append(render_icon_svg_markup(icons_map[ic_id], ix, iy, ic_px, b_col))
+        return out
 
-    out.append(f'  <path d="M {ax_x:.1f} {ax_y:.1f} L {ax_x:.1f} {ax_y + ax_h:.1f} L {ax_x + ax_w:.1f} {ax_y + ax_h:.1f}" fill="none" stroke="{ink_hex}" stroke-opacity="0.36" stroke-width="1.2" />')
-    if orient == "v":
-        for yt in y_ticks:
-            out.append(f'  <text x="{ax_x - 7.0:.1f}" y="{to_sy(yt):.1f}" text-anchor="end" dominant-baseline="middle" fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(yt))}</text>')
-        for idx, b in enumerate(boxes):
-            sc = float(b.get("slot", idx))
-            out.append(f'  <text x="{to_sx(sc):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" text-anchor="middle" fill="{txt_hex}" font-family="{fam_esc}" font-size="{11.0 * fscale:.1f}" font-weight="600">{html.escape(str(b["label"]))}</text>')
-    else:
-        for xt in x_ticks:
-            out.append(f'  <text x="{to_sx(xt):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" text-anchor="middle" fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(xt))}</text>')
-        for idx, b in enumerate(boxes):
-            sc = float(n_cats - 1) - float(b.get("slot", idx))
-            out.append(f'  <text x="{ax_x - 7.0:.1f}" y="{to_sy(sc):.1f}" text-anchor="end" dominant-baseline="middle" fill="{txt_hex}" font-family="{fam_esc}" font-size="{11.0 * fscale:.1f}" font-weight="600">{html.escape(str(b["label"]))}</text>')
-    return out
+    return render_axis2d_svg_scaffold(
+        cell,
+        cs,
+        rx,
+        ry,
+        rw,
+        rh,
+        clip_prefix="fx_bp_area",
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        cat_ticks=cat_ticks,
+        grid_axes="y" if orient == "v" else "x",
+        draw_data=draw_data,
+    )
 
 
 def _render_boxplot_tui(

@@ -375,7 +375,6 @@ source = { editable = "." }
 dependencies = [
     { name = "pillow" },
     { name = "pywebview" },
-    { name = "ruff" },
     { name = "websockets" },
 ]
 
@@ -388,13 +387,13 @@ dev = [
     { name = "nbformat" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
+    { name = "ruff" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "pillow", specifier = ">=10.4.0" },
     { name = "pywebview", specifier = ">=5.0" },
-    { name = "ruff", specifier = ">=0.17.6" },
     { name = "websockets", specifier = ">=13.0" },
 ]
 
@@ -407,6 +406,7 @@ dev = [
     { name = "nbformat", specifier = ">=5.10.0" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", specifier = ">=0.24.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
 ]
 
 [[package]]

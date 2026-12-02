@@ -1,10 +1,11 @@
 """AI-optimized documentation, visual gallery & thumbnail generator (`python -m fluxio.ai_docs`)."""
 
 from __future__ import annotations
+import argparse
 import inspect
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -836,16 +837,22 @@ def generate_gallery_markdown() -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _build_visual_assets() -> list[Path]:
+def _build_visual_assets(
+    only: Sequence[str] | None = None,
+    skip_existing_media: bool = False,
+) -> list[Path]:
     """Render chart thumbnails and web-optimized docs banner into `docs/assets/`."""
     charts_assets_dir = _DOCS_DIR / "assets" / "charts"
     charts_assets_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
+    only_set = (
+        {s.strip().removesuffix(".md") for s in only if s.strip()} if only else None
+    )
 
     # Copy/downscale `.github/assets/banner.webp` to `docs/assets/banner.webp` for instant page load
     src_banner = _REPO_ROOT / ".github" / "assets" / "banner.webp"
     dst_banner = _DOCS_DIR / "assets" / "banner.webp"
-    if src_banner.exists() and not dst_banner.exists():
+    if only_set is None and src_banner.exists() and not dst_banner.exists():
         with Image.open(src_banner) as im:
             target_w = min(1600, im.width)
             target_h = int(round(im.height * (target_w / im.width)))
@@ -855,12 +862,30 @@ def _build_visual_assets() -> list[Path]:
         written.append(dst_banner)
 
     for entry in GALLERY_ENTRIES:
+        if only_set is not None and entry.slug not in only_set:
+            continue
         out_png = charts_assets_dir / f"{entry.slug}.png"
+        if skip_existing_media and out_png.exists() and only_set is None:
+            continue
         vis = entry.builder()
         vis.save(out_png, scale=1.5)
         written.append(out_png)
 
     # Extra tutorial static & seamless-loop animated GIF assets
+    if only_set is None and not skip_existing_media:
+        _build_tutorial_and_animated_assets(charts_assets_dir, written)
+
+    gallery_md_path = _DOCS_DIR / "charts" / "index.md"
+    gallery_md_path.parent.mkdir(parents=True, exist_ok=True)
+    gallery_md_path.write_text(generate_gallery_markdown(), encoding="utf-8")
+    written.append(gallery_md_path)
+    return written
+
+
+def _build_tutorial_and_animated_assets(
+    charts_assets_dir: Path,
+    written: list[Path],
+) -> None:
     import itertools
     import fluxio as fx
 
@@ -1187,12 +1212,6 @@ def _build_visual_assets() -> list[Path]:
             encoding="utf-8",
         )
 
-    gallery_md_path = _DOCS_DIR / "charts" / "index.md"
-    gallery_md_path.parent.mkdir(parents=True, exist_ok=True)
-    gallery_md_path.write_text(generate_gallery_markdown(), encoding="utf-8")
-    written.append(gallery_md_path)
-    return written
-
 
 def _one_line_doc(obj: Any) -> str:
     doc = inspect.getdoc(obj) or ""
@@ -1201,35 +1220,13 @@ def _one_line_doc(obj: Any) -> str:
 
 def _clean_type_str(ann: Any) -> str:
     text = ann if isinstance(ann, str) else getattr(ann, "__name__", repr(ann))
-    replacements = {
-        "fluxio.figure.Figure": "Figure",
-        "fluxio.figure.SubplotSlot": "SubplotSlot",
-        "fluxio.charts.base.Visual": "Visual",
-        "fluxio.charts.number.Number": "Number",
-        "fluxio.charts.plot.Plot": "Plot",
-        "fluxio.charts.scatter.Scatter": "Scatter",
-        "fluxio.charts.bar.Bar": "Bar",
-        "fluxio.charts.stem.Stem": "Stem",
-        "fluxio.charts.step.Step": "Step",
-        "fluxio.charts.hist.Hist": "Hist",
-        "fluxio.charts.hist2d.Hist2D": "Hist2D",
-        "fluxio.charts.hexbin.Hexbin": "Hexbin",
-        "fluxio.charts.boxplot.Boxplot": "Boxplot",
-        "fluxio.charts.violinplot.Violinplot": "Violinplot",
-        "fluxio.charts.errorbar.Errorbar": "Errorbar",
-        "fluxio.charts.eventplot.Eventplot": "Eventplot",
-        "fluxio.charts.ecdf.Ecdf": "Ecdf",
-        "fluxio.charts.pie.Pie": "Pie",
-        "fluxio.morph.MorphItem": "MorphItem",
-        "fluxio.protocol.NumberCell": "Number",
-        "fluxio.theme.Gradient": "Gradient",
-        "fluxio.theme.BackgroundImage": "BackgroundImage",
-        "pathlib._local.Path": "Path",
-        "pathlib.Path": "Path",
-        "int | float | collections.abc.Callable[[float], int | float] | collections.abc.Iterator[int | float]": "NumberSource",
-    }
-    for old, new in replacements.items():
-        text = text.replace(old, new)
+    text = text.replace("fluxio.protocol.NumberCell", "Number")
+    text = re.sub(r"\bfluxio\.(?:[A-Za-z0-9_]+\.)*", "", text)
+    text = text.replace("pathlib._local.Path", "Path").replace("pathlib.Path", "Path")
+    text = text.replace(
+        "int | float | collections.abc.Callable[[float], int | float] | collections.abc.Iterator[int | float]",
+        "NumberSource",
+    )
     text = re.sub(r"\bcollections\.abc\.", "", text)
     text = re.sub(r"\btyping\.", "", text)
     return text
@@ -1322,12 +1319,17 @@ def _format_class_stub(cls: type[Any]) -> list[str]:
     return lines
 
 
+_INTERNAL_STUB_FUNCS = frozenset(
+    {"render_spec_to_terminal", "resolve_cell_style", "resolve_theme"}
+)
+
+
 def generate_stub_pyi() -> str:
     """Introspect Fluxio's live public Python objects and emit a condensed, valid `.pyi` stub."""
     import fluxio as fx
 
     blocks: list[str] = [_STUB_HEADER.rstrip()]
-    classes = [
+    core_classes: list[type[Any]] = [
         fx.Gradient,
         fx.BackgroundImage,
         fx.Icon,
@@ -1341,54 +1343,25 @@ def generate_stub_pyi() -> str:
         fx.Polar2D,
         fx.Space3D,
         fx.Scene,
-        fx.Number,
-        fx.Plot,
-        fx.Scatter,
-        fx.Bar,
-        fx.Stem,
-        fx.Step,
-        fx.Hist,
-        fx.Hist2D,
-        fx.Hexbin,
-        fx.Boxplot,
-        fx.Violinplot,
-        fx.Errorbar,
-        fx.Eventplot,
-        fx.Ecdf,
-        fx.Pie,
-        fx.FigureStyle,
-        fx.SubplotSlot,
-        fx.Figure,
     ]
+    seen_cls = set(core_classes) | {fx.FigureStyle, fx.SubplotSlot, fx.Figure}
+    level3_classes: list[type[Any]] = []
+    for export_name in fx.__all__:
+        obj = getattr(fx, export_name, None)
+        if isinstance(obj, type) and issubclass(obj, fx.Visual) and obj not in seen_cls:
+            seen_cls.add(obj)
+            level3_classes.append(obj)
+    classes = [*core_classes, *level3_classes, fx.FigureStyle, fx.SubplotSlot, fx.Figure]
     for cls in classes:
         blocks.append("\n".join(_format_class_stub(cls)))
 
     fn_lines: list[str] = []
-    for fn_name in (
-        "plot",
-        "stackplot",
-        "fill",
-        "fill_between",
-        "fill_betweenx",
-        "barh",
-        "step",
-        "stairs",
-        "hist",
-        "hist2d",
-        "hexbin",
-        "boxplot",
-        "violinplot",
-        "errorbar",
-        "eventplot",
-        "ecdf",
-        "pie",
-        "show",
-        "save",
-        "print",
-        "llm_context",
-    ):
-        fn_obj = getattr(fx, fn_name)
-        fn_lines.extend(_format_func_stub(fn_name, fn_obj))
+    for export_name in fx.__all__:
+        if export_name in _INTERNAL_STUB_FUNCS:
+            continue
+        fn_obj = getattr(fx, export_name, None)
+        if inspect.isfunction(fn_obj):
+            fn_lines.extend(_format_func_stub(export_name, fn_obj))
     blocks.append("\n".join(fn_lines))
 
     return "\n\n".join(blocks).rstrip() + "\n"
@@ -1490,13 +1463,17 @@ def generate_llms_full_txt() -> str:
     return "\n\n".join(sections).rstrip() + "\n"
 
 
-def build_all_ai_docs() -> dict[str, Path]:
+def build_all_ai_docs(
+    *,
+    only: Sequence[str] | None = None,
+    skip_existing_media: bool = False,
+) -> dict[str, Path]:
     """Render gallery thumbnails + write `charts/index.md`, `fluxio.pyi`, `llms.txt`, and `llms-full.txt`."""
     _ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     _DOCS_DIR.mkdir(parents=True, exist_ok=True)
     (_DOCS_DIR / "charts").mkdir(parents=True, exist_ok=True)
 
-    _build_visual_assets()
+    _build_visual_assets(only=only, skip_existing_media=skip_existing_media)
 
     stub = generate_stub_pyi()
     llms = generate_llms_txt()
@@ -1559,7 +1536,20 @@ def llm_context(
 
 
 if __name__ == "__main__":
-    paths = build_all_ai_docs()
+    parser = argparse.ArgumentParser(description="Build Fluxio AI docs, .pyi stub, and gallery thumbnails.")
+    parser.add_argument(
+        "--only",
+        nargs="*",
+        default=None,
+        help="Only regenerate gallery thumbnails for the given chart slugs (skips tutorial GIFs).",
+    )
+    parser.add_argument(
+        "--skip-existing-media",
+        action="store_true",
+        help="Skip regenerating existing gallery PNGs and tutorial/animated media.",
+    )
+    args = parser.parse_args()
+    paths = build_all_ai_docs(only=args.only, skip_existing_media=args.skip_existing_media)
     for label, p in paths.items():
         if label.startswith("root_") or label == "docs_pyi":
             size_kb = p.stat().st_size / 1024

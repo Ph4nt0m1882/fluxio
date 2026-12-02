@@ -20,23 +20,22 @@ import html
 import math
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import ImageDraw
 
 from ..icon import (
     Icon,
     draw_icon_on_pillow,
     render_icon_svg_markup,
 )
-from ..theme import MONOSPACE_STACK, hex_to_rgb, resolve_cell_style
-from ..threshold import (
-    render_thresholds_pillow_fills,
-    render_thresholds_pillow_overlays,
-    render_thresholds_svg_fills,
-    render_thresholds_svg_overlays,
+from ..theme import resolve_cell_style
+from ._axis2d_render import (
+    Axis2DPillowFrame,
+    Axis2DSvgFrame,
+    render_axis2d_pillow_scaffold,
+    render_axis2d_svg_scaffold,
 )
 from .bar import (
     _expand_bar_icons,
-    _mix_hex,
     _normalize_bar_icon,
     normalize_bar_orientation,
 )
@@ -51,12 +50,7 @@ from .families import (
     pick_series_color,
     sample_field_colormap_hex,
 )
-from .plot import (
-    VALID_LINESTYLES,
-    _draw_dashed_polyline_pillow,
-    _pack_legend_rows,
-    _truncate_text_pillow,
-)
+from .plot import VALID_LINESTYLES, _draw_dashed_polyline_pillow
 from .scatter import _is_scalar_number
 
 
@@ -704,12 +698,15 @@ class Ecdf(Axis2D):
         compiled_th = [th.compile_spec(bx0, bx1, by0, by1) for th in self._thresholds]
 
         return {
-            "id": self.id,
-            "row": self.row,
-            "col": self.col,
-            "row_span": self.row_span,
-            "col_span": self.col_span,
+            **self.to_axis2d_base_dict(
+                theme_dict=theme_dict,
+                icons=icons_dict,
+                thresholds=compiled_th,
+                legend=eff_legend,
+                resolved_style=resolved,
+            ),
             "kind": "ecdf",
+            "color": None,
             "mode": self.mode,
             "complementary": self.complementary,
             "stat": self.stat,
@@ -723,28 +720,6 @@ class Ecdf(Axis2D):
             "alpha": self.alpha,
             "unit": self.unit,
             "precision": self.precision,
-            "label": self.label,
-            "xlabel": self.xlabel,
-            "ylabel": self.ylabel,
-            "xscale": self.xscale,
-            "yscale": self.yscale,
-            "xlim": list(self.xlim) if self.xlim else None,
-            "ylim": list(self.ylim) if self.ylim else None,
-            "xmin": self.xmin,
-            "xmax": self.xmax,
-            "xstep": self.xstep,
-            "ymin": self.ymin,
-            "ymax": self.ymax,
-            "ystep": self.ystep,
-            "grid": self.grid,
-            "legend": eff_legend,
-            "color": None,
-            "style": dict(self._style_overrides) if self._style_overrides else None,
-            "resolved_style": resolved,
-            "description": self.description,
-            "dynamic": self.is_dynamic,
-            "icons": icons_dict,
-            "thresholds": compiled_th,
             "series": series_now,
             "frames": frames,
         }
@@ -969,6 +944,20 @@ def _ecdf_band_polygon(
     return [*upper, *reversed(lower)]
 
 
+def _ecdf_legend_items(cell: Mapping[str, Any]) -> list[dict[str, Any]]:
+    series_list = list(cell.get("series") or ())
+    thresholds = cell.get("thresholds") or []
+    return [
+        {"label": sr.get("label", ""), "color": sr.get("color"), "linestyle": sr.get("linestyle", "solid")}
+        for sr in series_list
+        if str(sr.get("label", "")).strip()
+    ] + [
+        {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
+        for th in thresholds
+        if th.get("in_legend") and str(th.get("label", "")).strip()
+    ]
+
+
 def _render_ecdf_pillow(
     tdraw: ImageDraw.ImageDraw,
     cell: dict[str, Any],
@@ -981,11 +970,8 @@ def _render_ecdf_pillow(
     s: float,
     helpers: dict[str, Any],
 ) -> None:
-    load_font = helpers["load_font"]
     rgba = helpers["rgba"]
     icons_map: dict[str, Any] = helpers.get("icons") or cell.get("icons") or {}
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
     orient = str(cell.get("orientation", "v"))
     mode = str(cell.get("mode", "step"))
     stat = str(cell.get("stat", "proportion"))
@@ -998,229 +984,132 @@ def _render_ecdf_pillow(
     unit = str(cell.get("unit", ""))
     p_suffix = "%" if stat == "percent" else ""
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = fscale * card_ui
-
     series_list = list(cell.get("series") or ())
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-    leg_mode = normalize_legend_pos(cell.get("legend", "none"))
-
-    ink_hex = cs["reverse_ink"] if is_rev else cs["muted"]
-    ink_op = float(cs["muted_opacity"]) if is_rev else 0.85
-    txt_hex = cs["reverse_ink"] if is_rev else cs["text"]
-    txt_op = float(cs["text_opacity"])
-
-    f_hdr = load_font(int(round(14.0 * fscale * s)), bold=True, mono=is_mono)
-    f_leg = load_font(int(round(11.0 * fscale * s)), bold=False, mono=is_mono)
-    f_tick = load_font(int(round(11.0 * fscale * s)), bold=False, mono=is_mono)
-    f_axis = load_font(int(round(12.0 * fscale * s)), bold=True, mono=is_mono)
-
-    leg_items = [
-        {"label": sr.get("label", ""), "color": sr.get("color"), "linestyle": sr.get("linestyle", "solid")}
-        for sr in series_list
-        if str(sr.get("label", "")).strip()
-    ] + [
-        {"label": th.get("label", ""), "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")}
-        for th in thresholds
-        if th.get("in_legend") and str(th.get("label", "")).strip()
-    ]
-    show_leg = leg_mode != "none" and len(leg_items) > 0
-    eff_leg = leg_mode if show_leg else "none"
-    pad_x = 20.0 * s
-    leg_row_h = 18.0 * fscale * s
-    leg_rows = (
-        _pack_legend_rows(
-            leg_items,
-            cs,
-            is_rev,
-            cw - pad_x * 2.0,
-            lambda lbl: tdraw.textlength(lbl, font=f_leg),
-            19.0 * fscale * s,
-            16.0 * fscale * s,
-        )
-        if eff_leg != "none"
-        else []
-    )
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    leg_h = len(leg_rows) * leg_row_h + (6.0 * s if leg_rows else 0.0)
-    top_leg_y0 = (34.0 if has_header else 12.0) * fscale * s
-    top_pad = top_leg_y0 + (leg_h if eff_leg == "top" else 4.0 * s)
-    axes_bot_h = (42.0 if xlabel else 26.0) * fscale * s
-    bot_pad = axes_bot_h + (leg_h if eff_leg == "bottom" else 0.0)
-
-    if label:
-        fit_hdr = _truncate_text_pillow(tdraw, label, f_hdr, cw - pad_x * 2.0)
-        tdraw.text((pad_x, 13.0 * fscale * s), fit_hdr, fill=rgba(txt_hex, txt_op), font=f_hdr, anchor="lt")
-
+    leg_items = _ecdf_legend_items(cell)
     x0, x1, y0, y1 = compute_ecdf_bounds(cell)
-    eps_x = (x1 - x0) * 1e-6
-    eps_y = (y1 - y0) * 1e-6
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 5, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 5, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
-
-    x_suf = unit if orient == "v" else p_suffix
-    y_suf = p_suffix if orient == "v" else unit
-    max_left_w = max((tdraw.textlength(f"{format_tick_number(yt)}{y_suf}", font=f_tick) for yt in y_ticks), default=28.0 * s)
-
-    ax_x = max_left_w + (36.0 if ylabel else 18.0) * fscale * s
-    ax_y = top_pad
-    ax_w = max(40.0 * s, cw - ax_x - 18.0 * s)
-    ax_h = max(40.0 * s, ch - top_pad - bot_pad)
-
-    def to_lx(xv: float) -> float:
-        return ((xv - x0) / (x1 - x0)) * ax_w
-
-    def to_ly(yv: float) -> float:
-        return ax_h - ((yv - y0) / (y1 - y0)) * ax_h
-
-    if cell.get("grid", True):
-        g_col = rgba(ink_hex, 0.15)
-        for xt in x_ticks:
-            px = ax_x + to_lx(xt)
-            tdraw.line([(px, ax_y), (px, ax_y + ax_h)], fill=g_col, width=max(1, int(round(s))))
-        for yt in y_ticks:
-            py = ax_y + to_ly(yt)
-            tdraw.line([(ax_x, py), (ax_x + ax_w, py)], fill=g_col, width=max(1, int(round(s))))
-
-    pw_i = max(4, int(round(ax_w)))
-    ph_i = max(4, int(round(ax_h)))
-    plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
-    if thresholds:
-        plot_layer = render_thresholds_pillow_fills(plot_layer, thresholds, to_lx, to_ly, rgba)
-    pdraw = ImageDraw.Draw(plot_layer)
-
     d_left, d_right = (x0, x1) if orient == "v" else (y0, y1)
     scale_y = 100.0 if stat == "percent" else 1.0
 
-    for idx, sr in enumerate(series_list):
-        xs = [float(v) for v in (sr.get("x") or ())]
-        ys = [float(v) for v in (sr.get("y") or ())]
-        if not xs:
-            continue
-        s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        base_val = float(sr.get("base_val", 0.0))
-        ls = str(sr.get("linestyle", "solid"))
+    def draw_data(frame: Axis2DPillowFrame) -> None:
+        pdraw = frame.pdraw
+        to_lx, to_ly = frame.to_local_x, frame.to_local_y
 
-        # 1. Optional DKW Confidence Band
-        ci_lo = sr.get("ci_lo")
-        ci_hi = sr.get("ci_hi")
-        if isinstance(ci_lo, list) and isinstance(ci_hi, list) and len(ci_lo) == len(xs):
-            poly_dv = _ecdf_band_polygon(
-                xs,
-                [float(v) for v in ci_lo],
-                [float(v) for v in ci_hi],
-                float(sr.get("base_ci_lo", base_val)),
-                float(sr.get("base_ci_hi", base_val)),
-                d_left,
-                d_right,
-                orient,
-            )
-            if len(poly_dv) >= 3:
-                poly_px = [(to_lx(p[0]), to_ly(p[1])) for p in poly_dv]
-                pdraw.polygon(poly_px, fill=rgba(s_col, 0.16 * alpha))
+        for idx, sr in enumerate(series_list):
+            xs = [float(v) for v in (sr.get("x") or ())]
+            ys = [float(v) for v in (sr.get("y") or ())]
+            if not xs:
+                continue
+            s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            base_val = float(sr.get("base_val", 0.0))
+            ls = str(sr.get("linestyle", "solid"))
 
-        # 2. Optional area fill to 0
-        if fill_area and fill_alpha > 0.0:
-            step_pts = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
-            if orient == "v":
-                f_poly = [(to_lx(step_pts[0][0]), to_ly(0.0)), *[(to_lx(p[0]), to_ly(p[1])) for p in step_pts], (to_lx(step_pts[-1][0]), to_ly(0.0))]
-            else:
-                f_poly = [(to_lx(0.0), to_ly(step_pts[0][1])), *[(to_lx(p[0]), to_ly(p[1])) for p in step_pts], (to_lx(0.0), to_ly(step_pts[-1][1]))]
-            pdraw.polygon(f_poly, fill=rgba(s_col, fill_alpha * alpha))
+            ci_lo = sr.get("ci_lo")
+            ci_hi = sr.get("ci_hi")
+            if isinstance(ci_lo, list) and isinstance(ci_hi, list) and len(ci_lo) == len(xs):
+                poly_dv = _ecdf_band_polygon(
+                    xs,
+                    [float(v) for v in ci_lo],
+                    [float(v) for v in ci_hi],
+                    float(sr.get("base_ci_lo", base_val)),
+                    float(sr.get("base_ci_hi", base_val)),
+                    d_left,
+                    d_right,
+                    orient,
+                )
+                if len(poly_dv) >= 3:
+                    pdraw.polygon([(to_lx(p[0]), to_ly(p[1])) for p in poly_dv], fill=rgba(s_col, 0.16 * alpha))
 
-        # 3. Main ECDF Geometry: "step" (staircase) vs "segments" (points + horizontal traits)
-        line_c = rgba(s_col, alpha)
-        if mode == "step":
-            pts_dv = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
-            pts_px = [(to_lx(p[0]), to_ly(p[1])) for p in pts_dv]
-            if ls in ("dashed", "dotted"):
-                _draw_dashed_polyline_pillow(pdraw, pts_px, line_c, lw, ls, s)
-            else:
-                pdraw.line(pts_px, fill=line_c, width=lw, joint="curve")
-        else:
-            m_cnt = len(xs)
-            dot_r = max(1.8 * s, mk_base * s * (1.0 if m_cnt <= 45 else max(0.45, math.sqrt(45.0 / m_cnt))))
-            # Initial pre-sample baseline trait up to xs[0]
-            if d_left < xs[0]:
-                p0 = (to_lx(d_left), to_ly(base_val)) if orient == "v" else (to_lx(base_val), to_ly(d_left))
-                p1 = (to_lx(xs[0]), to_ly(base_val)) if orient == "v" else (to_lx(base_val), to_ly(xs[0]))
-                pdraw.line([p0, p1], fill=rgba(s_col, alpha * 0.52), width=max(1, int(round(lw * 0.85))))
-
-            # Horizontal plateaus + right-continuous filled points ●──────
-            for k_i, (xv, yv) in enumerate(zip(xs, ys)):
-                d_end = xs[k_i + 1] if k_i + 1 < m_cnt else max(d_right, xv)
+            if fill_area and fill_alpha > 0.0:
+                step_pts = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
                 if orient == "v":
-                    sx0, sy0 = to_lx(xv), to_ly(yv)
-                    sx1, sy1 = to_lx(d_end), sy0
+                    f_poly = [(to_lx(step_pts[0][0]), to_ly(0.0)), *[(to_lx(p[0]), to_ly(p[1])) for p in step_pts], (to_lx(step_pts[-1][0]), to_ly(0.0))]
                 else:
-                    sx0, sy0 = to_lx(yv), to_ly(xv)
-                    sx1, sy1 = sx0, to_ly(d_end)
-                pdraw.line([(sx0, sy0), (sx1, sy1)], fill=line_c, width=lw)
-                if open_rings and k_i + 1 < m_cnt:
+                    f_poly = [(to_lx(0.0), to_ly(step_pts[0][1])), *[(to_lx(p[0]), to_ly(p[1])) for p in step_pts], (to_lx(0.0), to_ly(step_pts[-1][1]))]
+                pdraw.polygon(f_poly, fill=rgba(s_col, fill_alpha * alpha))
+
+            line_c = rgba(s_col, alpha)
+            if mode == "step":
+                pts_dv = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
+                pts_px = [(to_lx(p[0]), to_ly(p[1])) for p in pts_dv]
+                if ls in ("dashed", "dotted"):
+                    _draw_dashed_polyline_pillow(pdraw, pts_px, line_c, lw, ls, s)
+                else:
+                    pdraw.line(pts_px, fill=line_c, width=lw, joint="curve")
+            else:
+                m_cnt = len(xs)
+                dot_r = max(1.8 * s, mk_base * s * (1.0 if m_cnt <= 45 else max(0.45, math.sqrt(45.0 / m_cnt))))
+                if d_left < xs[0]:
+                    p0 = (to_lx(d_left), to_ly(base_val)) if orient == "v" else (to_lx(base_val), to_ly(d_left))
+                    p1 = (to_lx(xs[0]), to_ly(base_val)) if orient == "v" else (to_lx(base_val), to_ly(xs[0]))
+                    pdraw.line([p0, p1], fill=rgba(s_col, alpha * 0.52), width=max(1, int(round(lw * 0.85))))
+
+                for k_i, (xv, yv) in enumerate(zip(xs, ys)):
+                    d_end = xs[k_i + 1] if k_i + 1 < m_cnt else max(d_right, xv)
+                    if orient == "v":
+                        sx0, sy0 = to_lx(xv), to_ly(yv)
+                        sx1, sy1 = to_lx(d_end), sy0
+                    else:
+                        sx0, sy0 = to_lx(yv), to_ly(xv)
+                        sx1, sy1 = sx0, to_ly(d_end)
+                    pdraw.line([(sx0, sy0), (sx1, sy1)], fill=line_c, width=lw)
+                    if open_rings and k_i + 1 < m_cnt:
+                        pdraw.ellipse(
+                            [sx1 - dot_r * 0.82, sy1 - dot_r * 0.82, sx1 + dot_r * 0.82, sy1 + dot_r * 0.82],
+                            fill=rgba("#0f172a", 0.9),
+                            outline=line_c,
+                            width=max(1, int(round(1.3 * s))),
+                        )
+
+                for xv, yv in zip(xs, ys):
+                    cx_d = to_lx(xv if orient == "v" else yv)
+                    cy_d = to_ly(yv if orient == "v" else xv)
                     pdraw.ellipse(
-                        [sx1 - dot_r * 0.82, sy1 - dot_r * 0.82, sx1 + dot_r * 0.82, sy1 + dot_r * 0.82],
-                        fill=rgba("#0f172a", 0.9),
-                        outline=line_c,
-                        width=max(1, int(round(1.3 * s))),
+                        [cx_d - dot_r, cy_d - dot_r, cx_d + dot_r, cy_d + dot_r],
+                        fill=line_c,
+                        outline=rgba("#0f172a", 0.88),
+                        width=max(1, int(round(1.2 * s))),
                     )
 
-            for xv, yv in zip(xs, ys):
-                cx_d = to_lx(xv if orient == "v" else yv)
-                cy_d = to_ly(yv if orient == "v" else xv)
-                pdraw.ellipse(
-                    [cx_d - dot_r, cy_d - dot_r, cx_d + dot_r, cy_d + dot_r],
-                    fill=line_c,
-                    outline=rgba("#0f172a", 0.88),
-                    width=max(1, int(round(1.2 * s))),
-                )
+        for idx, sr in enumerate(series_list):
+            xs = [float(v) for v in (sr.get("x") or ())]
+            if not xs:
+                continue
+            ic_id = sr.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+                med_d = float(sr.get("med_x", xs[len(xs) // 2]))
+                med_p = (0.5 * float(sr.get("n", 1))) if stat == "count" else (0.5 * scale_y)
+                ix = to_lx(med_d if orient == "v" else med_p)
+                iy = to_ly(med_p if orient == "v" else med_d)
+                draw_icon_on_pillow(frame.plot_layer, icons_map[ic_id], ix, iy, 8.2 * frame.fscale * s, s_col)
 
-        # 4. Defer fx.Icon Badges to top pass so later series bands never cover earlier icons
-
-    for idx, sr in enumerate(series_list):
-        xs = [float(v) for v in (sr.get("x") or ())]
-        if not xs:
-            continue
-        ic_id = sr.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-            med_d = float(sr.get("med_x", xs[len(xs) // 2]))
-            med_p = (0.5 * float(sr.get("n", 1))) if stat == "count" else (0.5 * scale_y)
-            ix = to_lx(med_d if orient == "v" else med_p)
-            iy = to_ly(med_p if orient == "v" else med_d)
-            draw_icon_on_pillow(plot_layer, icons_map[ic_id], ix, iy, 8.2 * fscale * s, s_col)
-
-    if thresholds:
-        render_thresholds_pillow_overlays(
-            plot_layer, thresholds, to_lx, to_ly, rgba, load_font, fscale, s, is_mono, _draw_dashed_polyline_pillow
-        )
-
-    tdraw._image.alpha_composite(plot_layer, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
-
-    sp_col = rgba(ink_hex, 0.36)
-    tdraw.line([(ax_x, ax_y), (ax_x, ax_y + ax_h), (ax_x + ax_w, ax_y + ax_h)], fill=sp_col, width=max(1, int(round(1.2 * s))))
-
-    for xt in x_ticks:
-        tdraw.text((ax_x + to_lx(xt), ax_y + ax_h + 7.0 * s), f"{format_tick_number(xt)}{x_suf}", fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
-    for yt in y_ticks:
-        tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(yt)), f"{format_tick_number(yt)}{y_suf}", fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
-
-    if xlabel:
-        tdraw.text((ax_x + ax_w * 0.5, ax_y + ax_h + 24.0 * fscale * s), xlabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mt")
-
-    if leg_rows:
-        base_leg_y = top_leg_y0 if eff_leg == "top" else (ax_y + ax_h + axes_bot_h)
-        sw_len, sw_gap, it_gap = 14.0 * fscale * s, 5.0 * fscale * s, 16.0 * fscale * s
-        for r_i, row_items in enumerate(leg_rows):
-            leg_cy = base_leg_y + (r_i + 0.5) * leg_row_h
-            cur_x = pad_x
-            for s_lbl, s_col, ls, item_w in row_items:
-                _draw_dashed_polyline_pillow(tdraw, [(cur_x, leg_cy), (cur_x + sw_len, leg_cy)], rgba(s_col, 1.0), max(1, int(round(2.4 * s))), ls, s)
-                tdraw.text((cur_x + sw_len + sw_gap, leg_cy), s_lbl, fill=rgba(txt_hex, min(1.0, txt_op * 0.92)), font=f_leg, anchor="lm")
-                cur_x += item_w + it_gap
+    render_axis2d_pillow_scaffold(
+        tdraw,
+        cell,
+        cs,
+        cw,
+        ch,
+        rw,
+        rh,
+        fscale,
+        s,
+        helpers,
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        legend_items=leg_items,
+        x_suffix=unit if orient == "v" else p_suffix,
+        y_suffix=p_suffix if orient == "v" else unit,
+        grid_axes="both",
+        draw_data=draw_data,
+    )
 
 
 def _render_ecdf_svg(
@@ -1231,9 +1120,6 @@ def _render_ecdf_svg(
     rw: float,
     rh: float,
 ) -> list[str]:
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
-    fam_esc = html.escape(MONOSPACE_STACK if is_mono else cs["font"], quote=True)
     orient = str(cell.get("orientation", "v"))
     mode = str(cell.get("mode", "step"))
     stat = str(cell.get("stat", "proportion"))
@@ -1247,160 +1133,130 @@ def _render_ecdf_svg(
     p_suffix = "%" if stat == "percent" else ""
     icons_map: dict[str, Any] = cell.get("icons") or {}
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = float(cs["font_scale"]) * card_ui
-
     series_list = list(cell.get("series") or ())
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-    ink_hex = html.escape(cs["reverse_ink"] if is_rev else cs["muted"])
-    txt_hex = html.escape(cs["reverse_ink"] if is_rev else cs["text"])
-
+    leg_items = _ecdf_legend_items(cell)
     x0, x1, y0, y1 = compute_ecdf_bounds(cell)
-    eps_x = (x1 - x0) * 1e-6
-    eps_y = (y1 - y0) * 1e-6
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 5, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 5, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
-
-    left_pad = (58.0 if ylabel else 48.0) * fscale
-    top_pad = (36.0 if has_header else 14.0) * fscale
-    bot_pad = (42.0 if xlabel else 26.0) * fscale
-    ax_x = rx + left_pad
-    ax_y = ry + top_pad
-    ax_w = max(40.0, rw - left_pad - 18.0)
-    ax_h = max(40.0, rh - top_pad - bot_pad)
-
-    def to_sx(xv: float) -> float:
-        return ax_x + ((xv - x0) / (x1 - x0)) * ax_w
-
-    def to_sy(yv: float) -> float:
-        return ax_y + ax_h - ((yv - y0) / (y1 - y0)) * ax_h
-
-    out: list[str] = []
-    if label:
-        out.append(
-            f'  <text x="{rx + 20.0:.1f}" y="{ry + 24.0 * fscale:.1f}" fill="{txt_hex}" '
-            f'font-family="{fam_esc}" font-size="{14.0 * fscale:.1f}" font-weight="700">{html.escape(label)}</text>'
-        )
-
-    if cell.get("grid", True):
-        for xt in x_ticks:
-            px = to_sx(xt)
-            out.append(f'  <line x1="{px:.2f}" y1="{ax_y:.2f}" x2="{px:.2f}" y2="{ax_y + ax_h:.2f}" stroke="{ink_hex}" stroke-opacity="0.15" stroke-width="1" />')
-        for yt in y_ticks:
-            py = to_sy(yt)
-            out.append(f'  <line x1="{ax_x:.2f}" y1="{py:.2f}" x2="{ax_x + ax_w:.2f}" y2="{py:.2f}" stroke="{ink_hex}" stroke-opacity="0.15" stroke-width="1" />')
-
-    if thresholds:
-        out.extend(render_thresholds_svg_fills(thresholds, to_sx, to_sy))
-
     d_left, d_right = (x0, x1) if orient == "v" else (y0, y1)
     scale_y = 100.0 if stat == "percent" else 1.0
 
-    for idx, sr in enumerate(series_list):
-        xs = [float(v) for v in (sr.get("x") or ())]
-        ys = [float(v) for v in (sr.get("y") or ())]
-        if not xs:
-            continue
-        s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        s_esc = html.escape(s_col)
-        base_val = float(sr.get("base_val", 0.0))
+    def draw_data(frame: Axis2DSvgFrame) -> list[str]:
+        out: list[str] = []
+        to_sx, to_sy = frame.to_svg_x, frame.to_svg_y
 
-        ci_lo = sr.get("ci_lo")
-        ci_hi = sr.get("ci_hi")
-        if isinstance(ci_lo, list) and isinstance(ci_hi, list) and len(ci_lo) == len(xs):
-            poly_dv = _ecdf_band_polygon(
-                xs,
-                [float(v) for v in ci_lo],
-                [float(v) for v in ci_hi],
-                float(sr.get("base_ci_lo", base_val)),
-                float(sr.get("base_ci_hi", base_val)),
-                d_left,
-                d_right,
-                orient,
-            )
-            if len(poly_dv) >= 3:
-                d_cmd = f"M {to_sx(poly_dv[0][0]):.2f} {to_sy(poly_dv[0][1]):.2f} " + " ".join(
-                    f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in poly_dv[1:]
-                ) + " Z"
-                out.append(f'  <path d="{d_cmd}" fill="{s_esc}" fill-opacity="{0.16 * alpha:.2f}" />')
-
-        if fill_area and fill_alpha > 0.0:
-            step_pts = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
-            if orient == "v":
-                f_pts = [(step_pts[0][0], 0.0), *step_pts, (step_pts[-1][0], 0.0)]
-            else:
-                f_pts = [(0.0, step_pts[0][1]), *step_pts, (0.0, step_pts[-1][1])]
-            f_cmd = f"M {to_sx(f_pts[0][0]):.2f} {to_sy(f_pts[0][1]):.2f} " + " ".join(
-                f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in f_pts[1:]
-            ) + " Z"
-            out.append(f'  <path d="{f_cmd}" fill="{s_esc}" fill-opacity="{fill_alpha * alpha:.2f}" />')
-
-        if mode == "step":
-            pts_dv = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
-            p_cmd = f"M {to_sx(pts_dv[0][0]):.2f} {to_sy(pts_dv[0][1]):.2f} " + " ".join(
-                f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in pts_dv[1:]
-            )
-            out.append(
-                f'  <path d="{p_cmd}" fill="none" stroke="{s_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linejoin="round" />'
-            )
-        else:
-            m_cnt = len(xs)
-            dot_r = max(1.8, mk_base * (1.0 if m_cnt <= 45 else max(0.45, math.sqrt(45.0 / m_cnt))))
-            if d_left < xs[0]:
-                p0 = (to_sx(d_left), to_sy(base_val)) if orient == "v" else (to_sx(base_val), to_sy(d_left))
-                p1 = (to_sx(xs[0]), to_sy(base_val)) if orient == "v" else (to_sx(base_val), to_sy(xs[0]))
-                out.append(
-                    f'  <line x1="{p0[0]:.2f}" y1="{p0[1]:.2f}" x2="{p1[0]:.2f}" y2="{p1[1]:.2f}" stroke="{s_esc}" stroke-opacity="{alpha * 0.52:.2f}" stroke-width="{lw * 0.85:.2f}" />'
-                )
-            for k_i, (xv, yv) in enumerate(zip(xs, ys)):
-                d_end = xs[k_i + 1] if k_i + 1 < m_cnt else max(d_right, xv)
-                sx0 = to_sx(xv if orient == "v" else yv)
-                sy0 = to_sy(yv if orient == "v" else xv)
-                sx1 = to_sx(d_end if orient == "v" else yv)
-                sy1 = to_sy(yv if orient == "v" else d_end)
-                out.append(
-                    f'  <line x1="{sx0:.2f}" y1="{sy0:.2f}" x2="{sx1:.2f}" y2="{sy1:.2f}" stroke="{s_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linecap="round" />'
-                )
-                if open_rings and k_i + 1 < m_cnt:
-                    out.append(
-                        f'  <circle cx="{sx1:.2f}" cy="{sy1:.2f}" r="{dot_r * 0.82:.2f}" fill="#0f172a" stroke="{s_esc}" stroke-width="1.3" />'
-                    )
-            for xv, yv in zip(xs, ys):
-                cx_d = to_sx(xv if orient == "v" else yv)
-                cy_d = to_sy(yv if orient == "v" else xv)
-                out.append(
-                    f'  <circle cx="{cx_d:.2f}" cy="{cy_d:.2f}" r="{dot_r:.2f}" fill="{s_esc}" fill-opacity="{alpha:.2f}" stroke="#0f172a" stroke-width="1.2" />'
-                )
-
-    for idx, sr in enumerate(series_list):
-        xs = [float(v) for v in (sr.get("x") or ())]
-        if not xs:
-            continue
-        ic_id = sr.get("icon_id")
-        if ic_id and ic_id in icons_map:
+        for idx, sr in enumerate(series_list):
+            xs = [float(v) for v in (sr.get("x") or ())]
+            ys = [float(v) for v in (sr.get("y") or ())]
+            if not xs:
+                continue
             s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-            med_d = float(sr.get("med_x", xs[len(xs) // 2]))
-            med_p = (0.5 * float(sr.get("n", 1))) if stat == "count" else (0.5 * scale_y)
-            ix = to_sx(med_d if orient == "v" else med_p)
-            iy = to_sy(med_p if orient == "v" else med_d)
-            out.append(render_icon_svg_markup(icons_map[ic_id], ix, iy, 8.2 * fscale, s_col))
+            s_esc = html.escape(s_col)
+            base_val = float(sr.get("base_val", 0.0))
 
-    if thresholds:
-        out.extend(render_thresholds_svg_overlays(thresholds, to_sx, to_sy, ax_x, ax_y, ax_w, ax_h, fam_esc, fscale))
+            ci_lo = sr.get("ci_lo")
+            ci_hi = sr.get("ci_hi")
+            if isinstance(ci_lo, list) and isinstance(ci_hi, list) and len(ci_lo) == len(xs):
+                poly_dv = _ecdf_band_polygon(
+                    xs,
+                    [float(v) for v in ci_lo],
+                    [float(v) for v in ci_hi],
+                    float(sr.get("base_ci_lo", base_val)),
+                    float(sr.get("base_ci_hi", base_val)),
+                    d_left,
+                    d_right,
+                    orient,
+                )
+                if len(poly_dv) >= 3:
+                    d_cmd = f"M {to_sx(poly_dv[0][0]):.2f} {to_sy(poly_dv[0][1]):.2f} " + " ".join(
+                        f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in poly_dv[1:]
+                    ) + " Z"
+                    out.append(f'  <path d="{d_cmd}" fill="{s_esc}" fill-opacity="{0.16 * alpha:.2f}" />')
 
-    x_suf = unit if orient == "v" else p_suffix
-    y_suf = p_suffix if orient == "v" else unit
-    out.append(f'  <path d="M {ax_x:.1f} {ax_y:.1f} L {ax_x:.1f} {ax_y + ax_h:.1f} L {ax_x + ax_w:.1f} {ax_y + ax_h:.1f}" fill="none" stroke="{ink_hex}" stroke-opacity="0.36" stroke-width="1.2" />')
-    for xt in x_ticks:
-        out.append(f'  <text x="{to_sx(xt):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" text-anchor="middle" fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(xt) + x_suf)}</text>')
-    for yt in y_ticks:
-        out.append(f'  <text x="{ax_x - 7.0:.1f}" y="{to_sy(yt):.1f}" text-anchor="end" dominant-baseline="middle" fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(yt) + y_suf)}</text>')
-    return out
+            if fill_area and fill_alpha > 0.0:
+                step_pts = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
+                if orient == "v":
+                    f_pts = [(step_pts[0][0], 0.0), *step_pts, (step_pts[-1][0], 0.0)]
+                else:
+                    f_pts = [(0.0, step_pts[0][1]), *step_pts, (0.0, step_pts[-1][1])]
+                f_cmd = f"M {to_sx(f_pts[0][0]):.2f} {to_sy(f_pts[0][1]):.2f} " + " ".join(
+                    f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in f_pts[1:]
+                ) + " Z"
+                out.append(f'  <path d="{f_cmd}" fill="{s_esc}" fill-opacity="{fill_alpha * alpha:.2f}" />')
+
+            if mode == "step":
+                pts_dv = _ecdf_step_vertices(xs, ys, base_val, d_left, d_right, orient)
+                p_cmd = f"M {to_sx(pts_dv[0][0]):.2f} {to_sy(pts_dv[0][1]):.2f} " + " ".join(
+                    f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in pts_dv[1:]
+                )
+                out.append(
+                    f'  <path d="{p_cmd}" fill="none" stroke="{s_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linejoin="round" />'
+                )
+            else:
+                m_cnt = len(xs)
+                dot_r = max(1.8, mk_base * (1.0 if m_cnt <= 45 else max(0.45, math.sqrt(45.0 / m_cnt))))
+                if d_left < xs[0]:
+                    p0 = (to_sx(d_left), to_sy(base_val)) if orient == "v" else (to_sx(base_val), to_sy(d_left))
+                    p1 = (to_sx(xs[0]), to_sy(base_val)) if orient == "v" else (to_sx(base_val), to_sy(xs[0]))
+                    out.append(
+                        f'  <line x1="{p0[0]:.2f}" y1="{p0[1]:.2f}" x2="{p1[0]:.2f}" y2="{p1[1]:.2f}" stroke="{s_esc}" stroke-opacity="{alpha * 0.52:.2f}" stroke-width="{lw * 0.85:.2f}" />'
+                    )
+                for k_i, (xv, yv) in enumerate(zip(xs, ys)):
+                    d_end = xs[k_i + 1] if k_i + 1 < m_cnt else max(d_right, xv)
+                    sx0 = to_sx(xv if orient == "v" else yv)
+                    sy0 = to_sy(yv if orient == "v" else xv)
+                    sx1 = to_sx(d_end if orient == "v" else yv)
+                    sy1 = to_sy(yv if orient == "v" else d_end)
+                    out.append(
+                        f'  <line x1="{sx0:.2f}" y1="{sy0:.2f}" x2="{sx1:.2f}" y2="{sy1:.2f}" stroke="{s_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linecap="round" />'
+                    )
+                    if open_rings and k_i + 1 < m_cnt:
+                        out.append(
+                            f'  <circle cx="{sx1:.2f}" cy="{sy1:.2f}" r="{dot_r * 0.82:.2f}" fill="#0f172a" stroke="{s_esc}" stroke-width="1.3" />'
+                        )
+                for xv, yv in zip(xs, ys):
+                    cx_d = to_sx(xv if orient == "v" else yv)
+                    cy_d = to_sy(yv if orient == "v" else xv)
+                    out.append(
+                        f'  <circle cx="{cx_d:.2f}" cy="{cy_d:.2f}" r="{dot_r:.2f}" fill="{s_esc}" fill-opacity="{alpha:.2f}" stroke="#0f172a" stroke-width="1.2" />'
+                    )
+
+        for idx, sr in enumerate(series_list):
+            xs = [float(v) for v in (sr.get("x") or ())]
+            if not xs:
+                continue
+            ic_id = sr.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                s_col = str(sr.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+                med_d = float(sr.get("med_x", xs[len(xs) // 2]))
+                med_p = (0.5 * float(sr.get("n", 1))) if stat == "count" else (0.5 * scale_y)
+                ix = to_sx(med_d if orient == "v" else med_p)
+                iy = to_sy(med_p if orient == "v" else med_d)
+                out.append(render_icon_svg_markup(icons_map[ic_id], ix, iy, 8.2 * frame.fscale, s_col))
+        return out
+
+    return render_axis2d_svg_scaffold(
+        cell,
+        cs,
+        rx,
+        ry,
+        rw,
+        rh,
+        clip_prefix="fx_ecdf_area",
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        legend_items=leg_items,
+        x_suffix=unit if orient == "v" else p_suffix,
+        y_suffix=p_suffix if orient == "v" else unit,
+        grid_axes="both",
+        draw_data=draw_data,
+    )
 
 
 def _render_ecdf_tui(

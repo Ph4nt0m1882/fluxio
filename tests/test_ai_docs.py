@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 import fluxio as fx
 from fluxio.ai_docs import (
+    _build_visual_assets,
     generate_llms_full_txt,
     generate_llms_txt,
     generate_stub_pyi,
@@ -60,51 +61,14 @@ def test_generated_pyi_stub_is_valid_python_and_covers_public_api():
         for node in tree.body
         if isinstance(node, (ast.ClassDef, ast.FunctionDef))
     }
-    for expected in (
-        "Figure",
-        "FigureStyle",
-        "SubplotSlot",
-        "Gradient",
-        "BackgroundImage",
-        "Icon",
-        "MorphItem",
-        "Threshold",
-        "Scatter",
-        "Bar",
-        "Stem",
-        "Step",
-        "Hist",
-        "Hist2D",
-        "Hexbin",
-        "Boxplot",
-        "Violinplot",
-        "Errorbar",
-        "Eventplot",
-        "Ecdf",
-        "Pie",
-        "plot",
-        "stackplot",
-        "fill",
-        "fill_between",
-        "fill_betweenx",
-        "barh",
-        "step",
-        "stairs",
-        "hist",
-        "hist2d",
-        "hexbin",
-        "boxplot",
-        "violinplot",
-        "errorbar",
-        "eventplot",
-        "ecdf",
-        "pie",
-        "show",
-        "save",
-        "print",
-        "llm_context",
-    ):
-        assert expected in defined_names
+    expected_names = {
+        name
+        for name in fx.__all__
+        if name not in {"NumberCell", "render_spec_to_terminal", "resolve_cell_style", "resolve_theme"}
+        and (isinstance(getattr(fx, name), type) or inspect.isfunction(getattr(fx, name)))
+    }
+    for expected in sorted(expected_names):
+        assert expected in defined_names, f"Missing public export '{expected}' in fluxio.pyi"
 
     # Every public method of Figure must appear in the .pyi stub
     fig_cls_node = next(
@@ -188,3 +152,12 @@ def test_mkdocs_strict_build_passes(tmp_path):
     # Verify Prev/Next footer navigation is rendered on inner pages
     plot_html = (tmp_path / "site" / "charts" / "plot" / "index.html").read_text(encoding="utf-8")
     assert "md-footer__link" in plot_html
+
+
+def test_incremental_ai_docs_only_mode():
+    written = _build_visual_assets(only=["ecdf"])
+    names = {p.name for p in written}
+    assert "ecdf.png" in names
+    assert "index.md" in names
+    assert "number.png" not in names
+    assert "number_anim.gif" not in names

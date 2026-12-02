@@ -1,0 +1,330 @@
+import type { GridRect } from "../layout";
+import {
+  formatNumberValue,
+  type CellSpec,
+  type IconSpec,
+} from "../protocol";
+import type { CellLayerCacheEntry } from "../renderer";
+import type { ResolvedCellStyle } from "../themes";
+import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
+import { renderBoxplotChart } from "./boxplot";
+import { renderEcdfChart } from "./ecdf";
+import { renderErrorbarChart } from "./errorbar";
+import { renderEventplotChart } from "./eventplot";
+import { isAnyField2DCameraAnimating } from "./field2d";
+import { isAnyHexIconZoomAnimating, renderHexbinChart } from "./hexbin";
+import { renderHistChart } from "./hist";
+import { renderHist2DChart } from "./hist2d";
+import { renderNumberChart } from "./number";
+import { isAnyPieAnimating, renderPieChart } from "./pie";
+import { renderPlotChart } from "./plot";
+import { renderScatterChart } from "./scatter";
+import { renderStemChart } from "./stem";
+import { renderStepChart } from "./step";
+import { renderViolinplotChart } from "./violinplot";
+
+export interface ChartRenderContext<C extends CellSpec = CellSpec> {
+  ctx: CanvasRenderingContext2D;
+  cell: C;
+  rect: GridRect;
+  cs: ResolvedCellStyle;
+  rawHover: number;
+  playing: boolean;
+  pointerWorld: { x: number; y: number } | null;
+  dpr: number;
+  cacheEntry: CellLayerCacheEntry | undefined;
+  iconsMap: Record<string, IconSpec>;
+}
+
+export interface ChartRegistryEntry<C extends CellSpec = CellSpec> {
+  render: (rc: ChartRenderContext<C>) => void;
+  applyOfflineFrame?: (cell: C, elapsedSec: number, fps: number) => void;
+  isAnimating?: () => boolean;
+}
+
+export type ChartRegistryMap = {
+  [K in CellSpec["kind"]]: ChartRegistryEntry<Extract<CellSpec, { kind: K }>>;
+};
+
+export const CHART_REGISTRY: ChartRegistryMap = {
+  number: {
+    render({ ctx, cell, rect, cs, rawHover, playing, dpr, cacheEntry }) {
+      if (cacheEntry && !cell.dynamic) {
+        const pad = 2;
+        const pw = Math.max(4, Math.ceil((rect.width + pad * 2) * dpr));
+        const ph = Math.max(4, Math.ceil((rect.height + pad * 2) * dpr));
+        const hStep = Math.round(rawHover * 40);
+        const key = `num|${pw}x${ph}|${dpr}|${hStep}|${cell.formatted}|${cell.unit}`;
+        if (cacheEntry.key !== key) {
+          cacheEntry.canvas.width = pw;
+          cacheEntry.canvas.height = ph;
+          const cctx = cacheEntry.canvas.getContext("2d");
+          if (cctx) {
+            cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            renderNumberChart(
+              cctx,
+              cell,
+              { id: rect.id, x: pad, y: pad, width: rect.width, height: rect.height },
+              cs,
+              rawHover,
+              playing,
+            );
+            cacheEntry.key = key;
+          }
+        }
+        ctx.drawImage(
+          cacheEntry.canvas,
+          rect.x - pad,
+          rect.y - pad,
+          pw / dpr,
+          ph / dpr,
+        );
+      } else {
+        renderNumberChart(ctx, cell, rect, cs, rawHover, playing);
+      }
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const idx = Math.floor(elapsedSec * fps) % cell.frames.length;
+      const val = cell.frames[idx]!;
+      cell.value = val;
+      cell.formatted = formatNumberValue(val, cell.precision, cell.prefix);
+    },
+  },
+  plot: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderPlotChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          s.x = fr.x;
+          s.y = fr.y;
+        }
+      }
+      for (const b of cell.bands) {
+        if (b.frames && b.frames.length > 0) {
+          const fr = b.frames[Math.floor(elapsedSec * fps) % b.frames.length]!;
+          b.c = fr.c;
+          b.v1 = fr.v1;
+          b.v2 = fr.v2;
+          if (fr.where !== undefined) b.where = fr.where;
+        }
+      }
+    },
+  },
+  scatter: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderScatterChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          s.x = fr.x;
+          s.y = fr.y;
+          if (fr.sizes) s.sizes = fr.sizes;
+          if (fr.colors) s.colors = fr.colors;
+          if (fr.markers) s.markers = fr.markers;
+        }
+      }
+    },
+  },
+  bar: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderBarChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          if (fr.categories) cell.categories = fr.categories;
+          s.values = fr.values;
+          if (fr.bases) s.bases = fr.bases;
+          if (fr.totals) s.totals = fr.totals;
+          if (fr.colors) s.colors = fr.colors;
+          if (fr.icons) s.icons = fr.icons;
+          if (fr.slots) s.slots = fr.slots;
+          if (fr.uids) s.uids = fr.uids;
+        }
+      }
+    },
+    isAnimating: isAnyBarRaceAnimating,
+  },
+  stem: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderStemChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          if (fr.categories) cell.categories = fr.categories;
+          s.x = fr.x;
+          s.y = fr.y;
+          if (fr.sizes) s.sizes = fr.sizes;
+          if (fr.colors) s.colors = fr.colors;
+          if (fr.markers) s.markers = fr.markers;
+        }
+      }
+    },
+  },
+  step: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderStepChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          s.x = fr.x;
+          s.y = fr.y;
+        }
+      }
+    },
+  },
+  hist2d: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderHist2DChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.x_edges = fr.x_edges;
+      cell.y_edges = fr.y_edges;
+      cell.grid_values = fr.grid_values;
+      cell.total_samples = fr.total_samples;
+    },
+    isAnimating: isAnyField2DCameraAnimating,
+  },
+  hist: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderHistChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          s.edges = fr.edges;
+          s.values = fr.values;
+          if (fr.kde_x) s.kde_x = fr.kde_x;
+          if (fr.kde_y) s.kde_y = fr.kde_y;
+          if (fr.colors) s.colors = fr.colors;
+          if (fr.slots) s.slots = fr.slots;
+          if (fr.uids) s.uids = fr.uids;
+        }
+      }
+    },
+  },
+  hexbin: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderHexbinChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.hex_rx = fr.hex_rx;
+      cell.hex_ry = fr.hex_ry;
+      cell.hex_bins = fr.hex_bins;
+      cell.total_samples = fr.total_samples;
+    },
+    isAnimating: () => isAnyField2DCameraAnimating() || isAnyHexIconZoomAnimating(),
+  },
+  boxplot: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderBoxplotChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.categories = fr.categories;
+      cell.boxes = fr.boxes;
+    },
+  },
+  violinplot: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderViolinplotChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.categories = fr.categories;
+      cell.violins = fr.violins;
+    },
+  },
+  errorbar: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderErrorbarChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const s of cell.series) {
+        if (s.frames && s.frames.length > 0) {
+          const fr = s.frames[Math.floor(elapsedSec * fps) % s.frames.length]!;
+          if (fr.categories) cell.categories = fr.categories;
+          s.x = fr.x;
+          s.y = fr.y;
+          if (fr.xerr_lo) s.xerr_lo = fr.xerr_lo;
+          if (fr.xerr_hi) s.xerr_hi = fr.xerr_hi;
+          if (fr.yerr_lo) s.yerr_lo = fr.yerr_lo;
+          if (fr.yerr_hi) s.yerr_hi = fr.yerr_hi;
+          if (fr.sizes) s.sizes = fr.sizes;
+          if (fr.colors) s.colors = fr.colors;
+          if (fr.markers) s.markers = fr.markers;
+        }
+      }
+    },
+  },
+  eventplot: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderEventplotChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.categories = fr.categories;
+      cell.lanes = fr.lanes;
+      cell.rate_x = fr.rate_x;
+      cell.rate_y = fr.rate_y;
+    },
+  },
+  ecdf: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderEcdfChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      cell.series = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+    },
+  },
+  pie: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderPieChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.total = fr.total;
+      cell.slices = fr.slices;
+    },
+    isAnimating: isAnyPieAnimating,
+  },
+};
+
+export function applyCellOfflineFrame(
+  cell: CellSpec,
+  elapsedSec: number,
+  fps: number,
+): void {
+  const entry = CHART_REGISTRY[cell.kind] as ChartRegistryEntry<CellSpec>;
+  entry.applyOfflineFrame?.(cell, elapsedSec, fps);
+}
+
+export function isAnyChartAnimating(): boolean {
+  for (const entry of Object.values(CHART_REGISTRY)) {
+    if (entry.isAnimating?.()) return true;
+  }
+  return false;
+}

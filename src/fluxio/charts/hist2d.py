@@ -5,35 +5,31 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Callable, Iterator, Mapping, Sequence
-import html
 import math
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import ImageDraw
 
-from ..theme import MONOSPACE_STACK, hex_to_rgb, resolve_cell_style
+from ..theme import resolve_cell_style
+from ._field2d_render import (
+    Field2DPillowFrame,
+    Field2DSvgFrame,
+    ansi_rgb_bg as _ansi_bg,
+    ansi_rgb_fg as _ansi_rgb_fg,
+    render_field2d_halfblock_tui,
+    render_field2d_pillow_scaffold,
+    render_field2d_svg_scaffold,
+)
 from .base import register_chart_renderers
-from .braille import _ansi_fg
 from .families import (
     Field2D,
-    compute_axis_ticks,
-    format_tick_number,
-    project_field_point_3d,
     sample_field_colormap_hex,
     sample_field_colormap_rgb,
     shade_rgb_hex,
 )
-from .plot import _truncate_text_pillow
+
 
 VALID_HIST2D_STATS = ("count", "density", "probability", "percent")
-
-
-def _ansi_rgb_fg(r: int, g: int, b: int) -> str:
-    return f"\x1b[38;2;{r};{g};{b}m"
-
-
-def _ansi_bg(r: int, g: int, b: int) -> str:
-    return f"\x1b[48;2;{r};{g};{b}m"
 
 
 def _to_float_seq(raw: Any) -> list[float]:
@@ -461,24 +457,20 @@ class Hist2D(Field2D):
             else None
         )
 
+        default_z = (
+            "Density"
+            if self.stat == "density"
+            else (
+                "Percent (%)"
+                if self.stat == "percent"
+                else ("Probability" if self.stat == "probability" else "Count")
+            )
+        )
         return {
-            "id": self.id,
-            "row": self.row,
-            "col": self.col,
-            "row_span": self.row_span,
-            "col_span": self.col_span,
+            **self.to_field2d_base_dict(theme_dict=theme_dict or {}, resolved_style=resolved),
             "kind": "hist2d",
-            "label": self.label,
-            "description": self.description,
-            "dynamic": self.is_dynamic,
             "color": None,
-            "style": dict(self._style_overrides) if self._style_overrides else None,
             "resolved_style": resolved,
-            "cmap": self.cmap,
-            "colorbar": self.colorbar,
-            "colorbar_label": self.colorbar_label,
-            "vmin": self.vmin,
-            "vmax": self.vmax,
             "cmin": self.cmin,
             "cmax": self.cmax,
             "show_empty": self.show_empty,
@@ -487,26 +479,7 @@ class Hist2D(Field2D):
             "unit": self.unit,
             "precision": self.precision,
             "alpha": self.alpha,
-            "allow_3d": self.allow_3d,
-            "view": self.view,
-            "elev": self.elev,
-            "azim": self.azim,
-            "zscale": self.zscale,
-            "xlabel": self.xlabel,
-            "ylabel": self.ylabel,
-            "zlabel": self.zlabel or (
-                "Density" if self.stat == "density"
-                else ("Percent (%)" if self.stat == "percent" else ("Probability" if self.stat == "probability" else "Count"))
-            ),
-            "xlim": [self.xmin, self.xmax] if (self.xmin is not None and self.xmax is not None) else None,
-            "ylim": [self.ymin, self.ymax] if (self.ymin is not None and self.ymax is not None) else None,
-            "xmin": self.xmin,
-            "xmax": self.xmax,
-            "xstep": self.xstep,
-            "ymin": self.ymin,
-            "ymax": self.ymax,
-            "ystep": self.ystep,
-            "grid": self.grid,
+            "zlabel": self.zlabel or default_z,
             **fr0,
             "frames": frames,
         }
@@ -660,46 +633,6 @@ def _render_hist2d_pillow(
     s: float,
     helpers: dict[str, Any],
 ) -> None:
-    load_font = helpers["load_font"]
-    rgba = helpers["rgba"]
-    variant = cs["variant"]
-    is_rev = variant == "reverse"
-    is_mono = variant == "text"
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = fscale * card_ui
-
-    label = str(cell.get("label", "")).strip()
-    is_dyn = bool(cell.get("dynamic"))
-    has_header = bool(label) or is_dyn
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-    zlabel = str(cell.get("zlabel", "")).strip()
-    cmap_name = str(cell.get("cmap", "viridis"))
-    show_cbar = bool(cell.get("colorbar", True))
-    view_mode = str(cell.get("view", "2d")).lower()
-    is_3d = bool(cell.get("allow_3d", True)) and view_mode == "3d"
-    elev = float(cell.get("elev", 38.0)) if is_3d else 90.0
-    azim = float(cell.get("azim", -52.0)) if is_3d else -90.0
-    zscale = float(cell.get("zscale", 1.0))
-
-    ink_hex = cs["reverse_ink"] if is_rev else cs["muted"]
-    ink_op = float(cs["muted_opacity"]) if is_rev else 0.85
-    txt_hex = cs["reverse_ink"] if is_rev else cs["text"]
-    txt_op = float(cs["text_opacity"])
-
-    f_hdr = load_font(int(round(14.0 * fscale * s)), bold=True, mono=is_mono)
-    f_tick = load_font(int(round(10.5 * fscale * s)), bold=False, mono=is_mono)
-    f_axis = load_font(int(round(11.5 * fscale * s)), bold=True, mono=is_mono)
-
-    pad_x = 20.0 * s
-    top_pad = (38.0 if has_header else 16.0) * fscale * s
-    bot_pad = ((40.0 if xlabel else 26.0) if not is_3d else 24.0) * fscale * s
-
-    if label:
-        fit = _truncate_text_pillow(tdraw, label, f_hdr, cw - pad_x * 2.0)
-        tdraw.text((pad_x, 13.0 * fscale * s), fit, fill=rgba(txt_hex, txt_op), font=f_hdr, anchor="lt")
-
     x_edges = [float(v) for v in (cell.get("x_edges") or [0.0, 1.0])]
     y_edges = [float(v) for v in (cell.get("y_edges") or [0.0, 1.0])]
     grid_vals = cell.get("grid_values") or [[0.0]]
@@ -709,50 +642,18 @@ def _render_hist2d_pillow(
     show_empty = bool(cell.get("show_empty", False))
     gap_f = float(cell.get("gap", 0.0))
     alpha = float(cell.get("alpha", 0.96))
-
-    x_min = float(cell["xmin"]) if cell.get("xmin") is not None else x_edges[0]
-    x_max = float(cell["xmax"]) if cell.get("xmax") is not None else x_edges[-1]
-    y_min = float(cell["ymin"]) if cell.get("ymin") is not None else y_edges[0]
-    y_max = float(cell["ymax"]) if cell.get("ymax") is not None else y_edges[-1]
-    if x_max <= x_min:
-        x_max = x_min + 1.0
-    if y_max <= y_min:
-        y_max = y_min + 1.0
-
-    eps_x = (x_max - x_min) * 1e-6
-    eps_y = (y_max - y_min) * 1e-6
-    eps_z = (vmax - vmin) * 1e-6
-    x_ticks = [t for t in compute_axis_ticks(x_min, x_max, 5, step=cell.get("xstep")) if x_min - eps_x <= t <= x_max + eps_x]
-    y_ticks = [t for t in compute_axis_ticks(y_min, y_max, 5, step=cell.get("ystep")) if y_min - eps_y <= t <= y_max + eps_y]
-    z_ticks = [t for t in compute_axis_ticks(vmin, vmax, 4) if vmin - eps_z <= t <= vmax + eps_z]
-    if not z_ticks or (vmax - z_ticks[-1]) > 0.22 * (vmax - vmin):
-        z_ticks.append(round(vmax, 4))
-
-    max_yt_w = max((tdraw.textlength(format_tick_number(t), font=f_tick) for t in y_ticks), default=18.0 * s)
-    max_zt_w = max((tdraw.textlength(format_tick_number(t), font=f_tick) for t in z_ticks), default=18.0 * s)
-    left_pad = (max_yt_w + (34.0 if ylabel else 18.0) * fscale * s) if not is_3d else 24.0 * fscale * s
-    cbar_reserve = (22.0 * fscale * s + max_zt_w + 18.0 * s) if show_cbar else 16.0 * s
-
-    ax_x = left_pad
-    ax_y = top_pad
-    ax_w = max(40.0 * s, cw - left_pad - cbar_reserve)
-    ax_h = max(40.0 * s, ch - top_pad - bot_pad)
-
     nx = max(1, len(x_edges) - 1)
     ny = max(1, len(y_edges) - 1)
+    v_span = vmax - vmin if abs(vmax - vmin) > 1e-12 else 1.0
 
-    if not is_3d:
-        # Subtle 2D plot floor
-        tdraw.rectangle(
-            [ax_x, ax_y, ax_x + ax_w, ax_y + ax_h],
-            fill=rgba("#090d16" if not is_rev else cs["reverse_ink"], 0.34 if not is_rev else 0.08),
-        )
+    def draw_2d(frame: Field2DPillowFrame) -> None:
+        assert frame.pdraw is not None
+        pdraw = frame.pdraw
         for iy in range(ny):
             if iy >= len(grid_vals):
                 break
-            y0, y1 = y_edges[iy], y_edges[iy + 1]
-            py1 = ax_y + ax_h - ((y0 - y_min) / (y_max - y_min)) * ax_h
-            py0 = ax_y + ax_h - ((y1 - y_min) / (y_max - y_min)) * ax_h
+            py1 = frame.to_local_y(y_edges[iy])
+            py0 = frame.to_local_y(y_edges[iy + 1])
             gh = (py1 - py0) * gap_f * 0.5
             for ix in range(nx):
                 if ix >= len(grid_vals[iy]):
@@ -760,76 +661,37 @@ def _render_hist2d_pillow(
                 val = float(grid_vals[iy][ix])
                 if not _bin_visible(val, cmin, cmax, show_empty):
                     continue
-                x0, x1 = x_edges[ix], x_edges[ix + 1]
-                px0 = ax_x + ((x0 - x_min) / (x_max - x_min)) * ax_w
-                px1 = ax_x + ((x1 - x_min) / (x_max - x_min)) * ax_w
+                px0 = frame.to_local_x(x_edges[ix])
+                px1 = frame.to_local_x(x_edges[ix + 1])
                 gw = (px1 - px0) * gap_f * 0.5
-                t_col = (val - vmin) / (vmax - vmin)
-                col_hex = sample_field_colormap_hex(t_col, cmap_name)
-                tdraw.rectangle(
+                col_hex = sample_field_colormap_hex((val - vmin) / v_span, frame.cmap_name)
+                pdraw.rectangle(
                     [px0 + gw, py0 + gh, max(px0 + gw + 0.8, px1 - gw), max(py0 + gh + 0.8, py1 - gh)],
-                    fill=rgba(col_hex, alpha),
+                    fill=frame.rgba(col_hex, alpha),
                 )
-
         if cell.get("grid"):
-            g_col = rgba(ink_hex, 0.18)
-            for xt in x_ticks:
-                px = ax_x + ((xt - x_min) / (x_max - x_min)) * ax_w
-                tdraw.line([(px, ax_y), (px, ax_y + ax_h)], fill=g_col, width=max(1, int(round(s))))
-            for yt in y_ticks:
-                py = ax_y + ax_h - ((yt - y_min) / (y_max - y_min)) * ax_h
-                tdraw.line([(ax_x, py), (ax_x + ax_w, py)], fill=g_col, width=max(1, int(round(s))))
+            g_col = frame.rgba(frame.ink_hex, 0.18)
+            for xt in frame.x_ticks:
+                px = frame.to_local_x(xt)
+                pdraw.line([(px, 0.0), (px, frame.ax_h)], fill=g_col, width=max(1, int(round(s))))
+            for yt in frame.y_ticks:
+                py = frame.to_local_y(yt)
+                pdraw.line([(0.0, py), (frame.ax_w, py)], fill=g_col, width=max(1, int(round(s))))
 
-        # 2D L-spine & ticks
-        sp_col = rgba(ink_hex, 0.38)
-        tdraw.line([(ax_x, ax_y), (ax_x, ax_y + ax_h), (ax_x + ax_w, ax_y + ax_h)], fill=sp_col, width=max(1, int(round(1.2 * s))))
-        for xt in x_ticks:
-            px = ax_x + ((xt - x_min) / (x_max - x_min)) * ax_w
-            tdraw.text((px, ax_y + ax_h + 6.0 * s), format_tick_number(xt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
-        for yt in y_ticks:
-            py = ax_y + ax_h - ((yt - y_min) / (y_max - y_min)) * ax_h
-            tdraw.text((ax_x - 7.0 * s, py), format_tick_number(yt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
-        if xlabel:
-            tdraw.text((ax_x + ax_w * 0.5, ax_y + ax_h + 23.0 * fscale * s), xlabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mt")
-        if ylabel:
-            yl_im = Image.new("RGBA", (int(max(20, ax_h)), int(round(20 * fscale * s))), (0, 0, 0, 0))
-            ImageDraw.Draw(yl_im).text((yl_im.width * 0.5, yl_im.height * 0.5), ylabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mm")
-            rot = yl_im.rotate(90, expand=True)
-            tdraw._image.alpha_composite(rot, dest=(max(2, int(round(ax_x - max_yt_w - 24.0 * fscale * s))), int(round(ax_y + (ax_h - rot.height) * 0.5))))  # type: ignore[attr-defined]
-    else:
-        # --- 3D Extruded Prisms (Exact O(Nx * Ny) Back-to-Front Painter's Traversal) ---
-        def proj(u: float, v: float, hn: float) -> tuple[float, float]:
-            return project_field_point_3d(u, v, hn, ax_x, ax_y, ax_w, ax_h, elev, azim, zscale)
-
-        # Base floor quad + subtle reference grid
-        floor_pts = [proj(-0.5, -0.5, 0.0), proj(0.5, -0.5, 0.0), proj(0.5, 0.5, 0.0), proj(-0.5, 0.5, 0.0)]
-        tdraw.polygon(floor_pts, fill=rgba("#090d16", 0.42), outline=rgba(ink_hex, 0.35))
-        for g_u in (-0.25, 0.0, 0.25):
-            tdraw.line([proj(g_u, -0.5, 0.0), proj(g_u, 0.5, 0.0)], fill=rgba(ink_hex, 0.15), width=max(1, int(round(s))))
-            tdraw.line([proj(-0.5, g_u, 0.0), proj(0.5, g_u, 0.0)], fill=rgba(ink_hex, 0.15), width=max(1, int(round(s))))
-
-        phi = math.radians(azim + 90.0)
+    def draw_3d(frame: Field2DPillowFrame) -> None:
+        phi = math.radians(frame.azim + 90.0)
         sin_p, cos_p = math.sin(phi), math.cos(phi)
         ix_order = range(nx - 1, -1, -1) if sin_p >= 0 else range(nx)
         iy_order = range(ny - 1, -1, -1) if cos_p >= 0 else range(ny)
-
-        # Vertical Z reference post on back-left corner
-        zx_u = -0.5 if cos_p >= 0 else 0.5
-        zy_v = 0.5 if sin_p >= 0 else -0.5
-        tdraw.line([proj(zx_u, zy_v, 0.0), proj(zx_u, zy_v, 1.0)], fill=rgba(ink_hex, 0.42), width=max(1, int(round(1.2 * s))))
-        for zt in z_ticks:
-            zn = max(0.0, min(1.0, (zt - vmin) / (vmax - vmin)))
-            zp = proj(zx_u, zy_v, zn)
-            tdraw.text((zp[0] - 6.0 * s, zp[1]), format_tick_number(zt), fill=rgba(ink_hex, ink_op * 0.9), font=f_tick, anchor="rm")
-
+        x_span = frame.x_max - frame.x_min or 1.0
+        y_span = frame.y_max - frame.y_min or 1.0
         eff_gap = max(gap_f, 0.06)
-        rim_col = rgba("#090d16", 0.55)
+        rim_col = frame.rgba("#090d16", 0.55)
         for iy in iy_order:
             if iy >= len(grid_vals):
                 continue
-            y0, y1 = y_edges[iy], y_edges[iy + 1]
-            v0_r = (y0 - y_min) / (y_max - y_min) - 0.5
-            v1_r = (y1 - y_min) / (y_max - y_min) - 0.5
+            v0_r = (y_edges[iy] - frame.y_min) / y_span - 0.5
+            v1_r = (y_edges[iy + 1] - frame.y_min) / y_span - 0.5
             dv = (v1_r - v0_r) * eff_gap * 0.5
             v0, v1 = v0_r + dv, v1_r - dv
             for ix in ix_order:
@@ -838,58 +700,44 @@ def _render_hist2d_pillow(
                 val = float(grid_vals[iy][ix])
                 if not _bin_visible(val, cmin, cmax, show_empty):
                     continue
-                x0, x1 = x_edges[ix], x_edges[ix + 1]
-                u0_r = (x0 - x_min) / (x_max - x_min) - 0.5
-                u1_r = (x1 - x_min) / (x_max - x_min) - 0.5
+                u0_r = (x_edges[ix] - frame.x_min) / x_span - 0.5
+                u1_r = (x_edges[ix + 1] - frame.x_min) / x_span - 0.5
                 du = (u1_r - u0_r) * eff_gap * 0.5
                 u0, u1 = u0_r + du, u1_r - du
-
-                hn = max(0.0, min(1.0, (val - vmin) / (vmax - vmin)))
-                rgb_top = sample_field_colormap_rgb((val - vmin) / (vmax - vmin), cmap_name)
-                col_top = rgba(shade_rgb_hex(rgb_top, 1.0), alpha)
-                col_u = rgba(shade_rgb_hex(rgb_top, 0.76), alpha)
-                col_v = rgba(shade_rgb_hex(rgb_top, 0.54), alpha)
+                hn = max(0.0, min(1.0, (val - vmin) / v_span))
+                rgb_top = sample_field_colormap_rgb((val - vmin) / v_span, frame.cmap_name)
+                col_top = frame.rgba(shade_rgb_hex(rgb_top, 1.0), alpha)
+                col_u = frame.rgba(shade_rgb_hex(rgb_top, 0.76), alpha)
+                col_v = frame.rgba(shade_rgb_hex(rgb_top, 0.54), alpha)
 
                 if hn > 1e-4:
                     uf = u0 if sin_p >= 0 else u1
-                    wall_u = [proj(uf, v0, 0.0), proj(uf, v1, 0.0), proj(uf, v1, hn), proj(uf, v0, hn)]
+                    wall_u = [frame.proj(uf, v0, 0.0), frame.proj(uf, v1, 0.0), frame.proj(uf, v1, hn), frame.proj(uf, v0, hn)]
                     tdraw.polygon(wall_u, fill=col_u, outline=rim_col)
-
                     vf = v0 if cos_p >= 0 else v1
-                    wall_v = [proj(u0, vf, 0.0), proj(u1, vf, 0.0), proj(u1, vf, hn), proj(u0, vf, hn)]
+                    wall_v = [frame.proj(u0, vf, 0.0), frame.proj(u1, vf, 0.0), frame.proj(u1, vf, hn), frame.proj(u0, vf, hn)]
                     tdraw.polygon(wall_v, fill=col_v, outline=rim_col)
 
-                top_quad = [proj(u0, v0, hn), proj(u1, v0, hn), proj(u1, v1, hn), proj(u0, v1, hn)]
+                top_quad = [frame.proj(u0, v0, hn), frame.proj(u1, v0, hn), frame.proj(u1, v1, hn), frame.proj(u0, v1, hn)]
                 tdraw.polygon(top_quad, fill=col_top, outline=rim_col)
 
-        # Floor X / Y axis labels in 3D
-        if xlabel:
-            xp = proj(0.0, -0.58 if cos_p >= 0 else 0.58, 0.0)
-            tdraw.text(xp, xlabel, fill=rgba(ink_hex, ink_op), font=f_axis, anchor="mt")
-        if ylabel:
-            yp = proj(0.58 if sin_p < 0 else -0.58, 0.0, 0.0)
-            tdraw.text(yp, ylabel, fill=rgba(ink_hex, ink_op), font=f_axis, anchor="mt")
-        if zlabel:
-            ztop = proj(zx_u, zy_v, 1.08)
-            tdraw.text(ztop, zlabel, fill=rgba(ink_hex, ink_op), font=f_axis, anchor="mb")
-
-    # Vertical Colorbar
-    if show_cbar:
-        cb_x = ax_x + ax_w + 12.0 * fscale * s
-        cb_w = 11.0 * fscale * s
-        cb_y = ax_y + 4.0 * s
-        cb_h = max(30.0 * s, ax_h - 8.0 * s)
-        n_steps = 48
-        for i in range(n_steps):
-            t_c = 1.0 - (i + 0.5) / n_steps
-            sy0 = cb_y + (i / n_steps) * cb_h
-            sy1 = cb_y + ((i + 1) / n_steps) * cb_h + 0.8
-            tdraw.rectangle([cb_x, sy0, cb_x + cb_w, sy1], fill=rgba(sample_field_colormap_hex(t_c, cmap_name), 1.0))
-        tdraw.rectangle([cb_x, cb_y, cb_x + cb_w, cb_y + cb_h], outline=rgba(ink_hex, 0.38), width=max(1, int(round(s))))
-        for zt in z_ticks:
-            zn = (zt - vmin) / (vmax - vmin)
-            zy = cb_y + cb_h - zn * cb_h
-            tdraw.text((cb_x + cb_w + 5.0 * s, zy), format_tick_number(zt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="lm")
+    render_field2d_pillow_scaffold(
+        tdraw,
+        cell,
+        cs,
+        cw,
+        ch,
+        rw,
+        rh,
+        fscale,
+        s,
+        helpers,
+        vmin=vmin,
+        vmax=vmax,
+        draw_2d=draw_2d,
+        draw_3d=draw_3d,
+        draw_3d_xy_grid=True,
+    )
 
 
 def _render_hist2d_svg(
@@ -900,29 +748,6 @@ def _render_hist2d_svg(
     rw: float,
     rh: float,
 ) -> list[str]:
-    variant = cs["variant"]
-    is_rev = variant == "reverse"
-    is_mono = variant == "text"
-    fam_esc = html.escape(MONOSPACE_STACK if is_mono else cs["font"], quote=True)
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = float(cs["font_scale"]) * card_ui
-
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-    zlabel = str(cell.get("zlabel", "")).strip()
-    cmap_name = str(cell.get("cmap", "viridis"))
-    show_cbar = bool(cell.get("colorbar", True))
-    is_3d = bool(cell.get("allow_3d", True)) and str(cell.get("view", "2d")).lower() == "3d"
-    elev = float(cell.get("elev", 38.0)) if is_3d else 90.0
-    azim = float(cell.get("azim", -52.0)) if is_3d else -90.0
-    zscale = float(cell.get("zscale", 1.0))
-
-    ink_hex = html.escape(cs["reverse_ink"] if is_rev else cs["muted"])
-    txt_hex = html.escape(cs["reverse_ink"] if is_rev else cs["text"])
-
     x_edges = [float(v) for v in (cell.get("x_edges") or [0.0, 1.0])]
     y_edges = [float(v) for v in (cell.get("y_edges") or [0.0, 1.0])]
     grid_vals = cell.get("grid_values") or [[0.0]]
@@ -932,53 +757,17 @@ def _render_hist2d_svg(
     show_empty = bool(cell.get("show_empty", False))
     gap_f = float(cell.get("gap", 0.0))
     alpha = float(cell.get("alpha", 0.96))
-
-    x_min = float(cell["xmin"]) if cell.get("xmin") is not None else x_edges[0]
-    x_max = float(cell["xmax"]) if cell.get("xmax") is not None else x_edges[-1]
-    y_min = float(cell["ymin"]) if cell.get("ymin") is not None else y_edges[0]
-    y_max = float(cell["ymax"]) if cell.get("ymax") is not None else y_edges[-1]
-    if x_max <= x_min:
-        x_max = x_min + 1.0
-    if y_max <= y_min:
-        y_max = y_min + 1.0
-
-    eps_x = (x_max - x_min) * 1e-6
-    eps_y = (y_max - y_min) * 1e-6
-    eps_z = (vmax - vmin) * 1e-6
-    x_ticks = [t for t in compute_axis_ticks(x_min, x_max, 5, step=cell.get("xstep")) if x_min - eps_x <= t <= x_max + eps_x]
-    y_ticks = [t for t in compute_axis_ticks(y_min, y_max, 5, step=cell.get("ystep")) if y_min - eps_y <= t <= y_max + eps_y]
-    z_ticks = [t for t in compute_axis_ticks(vmin, vmax, 4) if vmin - eps_z <= t <= vmax + eps_z]
-    if not z_ticks or (vmax - z_ticks[-1]) > 0.22 * (vmax - vmin):
-        z_ticks.append(round(vmax, 4))
-
-    left_pad = (56.0 if ylabel else 42.0) * fscale if not is_3d else 24.0 * fscale
-    cbar_reserve = 58.0 * fscale if show_cbar else 16.0
-    top_pad = (38.0 if has_header else 16.0) * fscale
-    bot_pad = ((40.0 if xlabel else 26.0) if not is_3d else 24.0) * fscale
-
-    ax_x = rx + left_pad
-    ax_y = ry + top_pad
-    ax_w = max(40.0, rw - left_pad - cbar_reserve)
-    ax_h = max(40.0, rh - top_pad - bot_pad)
-
-    out: list[str] = []
-    if label:
-        out.append(
-            f'  <text x="{rx + 20.0:.1f}" y="{ry + 13.0 * fscale + 11.0 * fscale:.1f}" '
-            f'fill="{txt_hex}" font-family="{fam_esc}" font-size="{14.0 * fscale:.1f}" font-weight="700">{html.escape(label)}</text>'
-        )
-
     nx = max(1, len(x_edges) - 1)
     ny = max(1, len(y_edges) - 1)
+    v_span = vmax - vmin if abs(vmax - vmin) > 1e-12 else 1.0
 
-    if not is_3d:
-        out.append(f'  <rect x="{ax_x:.2f}" y="{ax_y:.2f}" width="{ax_w:.2f}" height="{ax_h:.2f}" fill="#090d16" fill-opacity="0.34" />')
+    def draw_2d(frame: Field2DSvgFrame) -> list[str]:
+        out: list[str] = []
         for iy in range(ny):
             if iy >= len(grid_vals):
                 break
-            y0, y1 = y_edges[iy], y_edges[iy + 1]
-            py1 = ax_y + ax_h - ((y0 - y_min) / (y_max - y_min)) * ax_h
-            py0 = ax_y + ax_h - ((y1 - y_min) / (y_max - y_min)) * ax_h
+            py1 = frame.to_svg_y(y_edges[iy])
+            py0 = frame.to_svg_y(y_edges[iy + 1])
             gh = (py1 - py0) * gap_f * 0.5
             for ix in range(nx):
                 if ix >= len(grid_vals[iy]):
@@ -986,57 +775,32 @@ def _render_hist2d_svg(
                 val = float(grid_vals[iy][ix])
                 if not _bin_visible(val, cmin, cmax, show_empty):
                     continue
-                x0, x1 = x_edges[ix], x_edges[ix + 1]
-                px0 = ax_x + ((x0 - x_min) / (x_max - x_min)) * ax_w
-                px1 = ax_x + ((x1 - x_min) / (x_max - x_min)) * ax_w
+                px0 = frame.to_svg_x(x_edges[ix])
+                px1 = frame.to_svg_x(x_edges[ix + 1])
                 gw = (px1 - px0) * gap_f * 0.5
-                col_hex = sample_field_colormap_hex((val - vmin) / (vmax - vmin), cmap_name)
+                col_hex = sample_field_colormap_hex((val - vmin) / v_span, frame.cmap_name)
                 out.append(
                     f'  <rect x="{px0 + gw:.2f}" y="{py0 + gh:.2f}" '
                     f'width="{max(0.6, px1 - px0 - gw * 2):.2f}" height="{max(0.6, py1 - py0 - gh * 2):.2f}" '
                     f'fill="{col_hex}" fill-opacity="{alpha:.2f}" />'
                 )
-        out.append(
-            f'  <path d="M {ax_x:.1f} {ax_y:.1f} L {ax_x:.1f} {ax_y + ax_h:.1f} L {ax_x + ax_w:.1f} {ax_y + ax_h:.1f}" '
-            f'fill="none" stroke="{ink_hex}" stroke-opacity="0.38" stroke-width="1.2" />'
-        )
-        for xt in x_ticks:
-            px = ax_x + ((xt - x_min) / (x_max - x_min)) * ax_w
-            out.append(
-                f'  <text x="{px:.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" text-anchor="middle" '
-                f'fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(xt))}</text>'
-            )
-        for yt in y_ticks:
-            py = ax_y + ax_h - ((yt - y_min) / (y_max - y_min)) * ax_h
-            out.append(
-                f'  <text x="{ax_x - 7.0:.1f}" y="{py:.1f}" text-anchor="end" dominant-baseline="middle" '
-                f'fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(yt))}</text>'
-            )
-        if xlabel:
-            out.append(
-                f'  <text x="{ax_x + ax_w * 0.5:.1f}" y="{ax_y + ax_h + 31.0 * fscale:.1f}" text-anchor="middle" '
-                f'fill="{ink_hex}" font-family="{fam_esc}" font-size="{11.5 * fscale:.1f}" font-weight="600">{html.escape(xlabel)}</text>'
-            )
-    else:
-        def proj(u: float, v: float, hn: float) -> tuple[float, float]:
-            return project_field_point_3d(u, v, hn, ax_x, ax_y, ax_w, ax_h, elev, azim, zscale)
+        return out
 
-        fl = [proj(-0.5, -0.5, 0.0), proj(0.5, -0.5, 0.0), proj(0.5, 0.5, 0.0), proj(-0.5, 0.5, 0.0)]
-        fl_pts = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in fl)
-        out.append(f'  <polygon points="{fl_pts}" fill="#090d16" fill-opacity="0.42" stroke="{ink_hex}" stroke-opacity="0.35" stroke-width="1" />')
-
-        phi = math.radians(azim + 90.0)
+    def draw_3d(frame: Field2DSvgFrame) -> list[str]:
+        out: list[str] = []
+        phi = math.radians(frame.azim + 90.0)
         sin_p, cos_p = math.sin(phi), math.cos(phi)
         ix_order = range(nx - 1, -1, -1) if sin_p >= 0 else range(nx)
         iy_order = range(ny - 1, -1, -1) if cos_p >= 0 else range(ny)
+        x_span = frame.x_max - frame.x_min or 1.0
+        y_span = frame.y_max - frame.y_min or 1.0
         eff_gap = max(gap_f, 0.06)
 
         for iy in iy_order:
             if iy >= len(grid_vals):
                 continue
-            y0, y1 = y_edges[iy], y_edges[iy + 1]
-            v0_r = (y0 - y_min) / (y_max - y_min) - 0.5
-            v1_r = (y1 - y_min) / (y_max - y_min) - 0.5
+            v0_r = (y_edges[iy] - frame.y_min) / y_span - 0.5
+            v1_r = (y_edges[iy + 1] - frame.y_min) / y_span - 0.5
             dv = (v1_r - v0_r) * eff_gap * 0.5
             v0, v1 = v0_r + dv, v1_r - dv
             for ix in ix_order:
@@ -1045,59 +809,40 @@ def _render_hist2d_svg(
                 val = float(grid_vals[iy][ix])
                 if not _bin_visible(val, cmin, cmax, show_empty):
                     continue
-                x0, x1 = x_edges[ix], x_edges[ix + 1]
-                u0_r = (x0 - x_min) / (x_max - x_min) - 0.5
-                u1_r = (x1 - x_min) / (x_max - x_min) - 0.5
+                u0_r = (x_edges[ix] - frame.x_min) / x_span - 0.5
+                u1_r = (x_edges[ix + 1] - frame.x_min) / x_span - 0.5
                 du = (u1_r - u0_r) * eff_gap * 0.5
                 u0, u1 = u0_r + du, u1_r - du
-
-                hn = max(0.0, min(1.0, (val - vmin) / (vmax - vmin)))
-                rgb_top = sample_field_colormap_rgb((val - vmin) / (vmax - vmin), cmap_name)
+                hn = max(0.0, min(1.0, (val - vmin) / v_span))
+                rgb_top = sample_field_colormap_rgb((val - vmin) / v_span, frame.cmap_name)
                 c_top = shade_rgb_hex(rgb_top, 1.0)
                 c_u = shade_rgb_hex(rgb_top, 0.76)
                 c_v = shade_rgb_hex(rgb_top, 0.54)
-
                 if hn > 1e-4:
                     uf = u0 if sin_p >= 0 else u1
-                    wu = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in (proj(uf, v0, 0.0), proj(uf, v1, 0.0), proj(uf, v1, hn), proj(uf, v0, hn)))
+                    wu = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in (frame.proj(uf, v0, 0.0), frame.proj(uf, v1, 0.0), frame.proj(uf, v1, hn), frame.proj(uf, v0, hn)))
                     out.append(f'  <polygon points="{wu}" fill="{c_u}" fill-opacity="{alpha:.2f}" stroke="#090d16" stroke-opacity="0.5" stroke-width="0.6" />')
                     vf = v0 if cos_p >= 0 else v1
-                    wv = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in (proj(u0, vf, 0.0), proj(u1, vf, 0.0), proj(u1, vf, hn), proj(u0, vf, hn)))
+                    wv = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in (frame.proj(u0, vf, 0.0), frame.proj(u1, vf, 0.0), frame.proj(u1, vf, hn), frame.proj(u0, vf, hn)))
                     out.append(f'  <polygon points="{wv}" fill="{c_v}" fill-opacity="{alpha:.2f}" stroke="#090d16" stroke-opacity="0.5" stroke-width="0.6" />')
-
-                tq = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in (proj(u0, v0, hn), proj(u1, v0, hn), proj(u1, v1, hn), proj(u0, v1, hn)))
+                tq = " ".join(f"{p[0]:.2f},{p[1]:.2f}" for p in (frame.proj(u0, v0, hn), frame.proj(u1, v0, hn), frame.proj(u1, v1, hn), frame.proj(u0, v1, hn)))
                 out.append(f'  <polygon points="{tq}" fill="{c_top}" fill-opacity="{alpha:.2f}" stroke="#090d16" stroke-opacity="0.5" stroke-width="0.6" />')
+        return out
 
-        if zlabel:
-            zx_u = -0.5 if cos_p >= 0 else 0.5
-            zy_v = 0.5 if sin_p >= 0 else -0.5
-            zp = proj(zx_u, zy_v, 1.08)
-            out.append(
-                f'  <text x="{zp[0]:.1f}" y="{zp[1]:.1f}" text-anchor="middle" '
-                f'fill="{ink_hex}" font-family="{fam_esc}" font-size="{11.0 * fscale:.1f}" font-weight="600">{html.escape(zlabel)}</text>'
-            )
-
-    if show_cbar:
-        cb_x = ax_x + ax_w + 12.0 * fscale
-        cb_w = 10.0 * fscale
-        cb_y = ax_y + 4.0
-        cb_h = max(30.0, ax_h - 8.0)
-        grad_id = f"cb_{html.escape(str(cell.get('id', 'h2d')))}"
-        stops_svg = []
-        for k in range(9):
-            frac = k / 8.0
-            col_s = sample_field_colormap_hex(1.0 - frac, cmap_name)
-            stops_svg.append(f'<stop offset="{frac * 100:.1f}%" stop-color="{col_s}" />')
-        out.append(f'  <defs><linearGradient id="{grad_id}" x1="0" y1="0" x2="0" y2="1">{"".join(stops_svg)}</linearGradient></defs>')
-        out.append(f'  <rect x="{cb_x:.1f}" y="{cb_y:.1f}" width="{cb_w:.1f}" height="{cb_h:.1f}" rx="2" fill="url(#{grad_id})" stroke="{ink_hex}" stroke-opacity="0.35" />')
-        for zt in z_ticks:
-            zn = (zt - vmin) / (vmax - vmin)
-            zy = cb_y + cb_h - zn * cb_h
-            out.append(
-                f'  <text x="{cb_x + cb_w + 5.0:.1f}" y="{zy:.1f}" dominant-baseline="middle" '
-                f'fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.0 * fscale:.1f}">{html.escape(format_tick_number(zt))}</text>'
-            )
-    return out
+    return render_field2d_svg_scaffold(
+        cell,
+        cs,
+        rx,
+        ry,
+        rw,
+        rh,
+        vmin=vmin,
+        vmax=vmax,
+        cbar_prefix="cb",
+        draw_2d=draw_2d,
+        draw_3d=draw_3d,
+        draw_3d_xy_grid=True,
+    )
 
 
 def _render_hist2d_tui(
@@ -1107,22 +852,6 @@ def _render_hist2d_tui(
     colors: dict[str, str],
     helpers: dict[str, Any],
 ) -> list[str]:
-    ansi = bool(helpers.get("ansi", True))
-    cs = cell.get("resolved_style") or {"text": "#f8fafc", "muted": "#94a3b8"}
-    lines: list[str] = []
-    label = str(cell.get("label", "")).strip()
-    view_mode = str(cell.get("view", "2d")).upper()
-    cmap_name = str(cell.get("cmap", "viridis"))
-    rst = "\x1b[0m" if ansi else ""
-
-    if label:
-        badge = f" [{view_mode}]" if cell.get("allow_3d", True) else ""
-        hdr = f" {label}{badge}"[:inner_w]
-        if ansi:
-            lines.append(f"{_ansi_fg(cs['text'], True, bold=True)}{hdr:<{inner_w}}{rst}")
-        else:
-            lines.append(f"{hdr:<{inner_w}}")
-
     x_edges = [float(v) for v in (cell.get("x_edges") or [0.0, 1.0])]
     y_edges = [float(v) for v in (cell.get("y_edges") or [0.0, 1.0])]
     grid_vals = cell.get("grid_values") or [[0.0]]
@@ -1130,66 +859,30 @@ def _render_hist2d_tui(
     cmin = float(cell["cmin"]) if cell.get("cmin") is not None else None
     cmax = float(cell["cmax"]) if cell.get("cmax") is not None else None
     show_empty = bool(cell.get("show_empty", False))
-
     nx = max(1, len(x_edges) - 1)
     ny = max(1, len(y_edges) - 1)
-    yl_w = 7
-    plot_w = max(8, inner_w - yl_w - 2)
-    avail_rows = max(3, inner_h - len(lines) - 2)
 
-    if ansi:
-        # Half-block 2x vertical sub-pixel TrueColor heatmap (`▀` fg=top, bg=bottom)
-        pix_h = avail_rows * 2
-        m_seq = _ansi_fg(cs["muted"], True)
-        bg_empty = (12, 17, 29)
-        for r_char in range(avail_rows):
-            py_top = r_char * 2
-            py_bot = r_char * 2 + 1
-            iy_top = max(0, min(ny - 1, ny - 1 - int(py_top * ny / pix_h)))
-            iy_bot = max(0, min(ny - 1, ny - 1 - int(py_bot * ny / pix_h)))
-            yv_lbl = y_edges[-1] - (r_char / max(1, avail_rows - 1)) * (y_edges[-1] - y_edges[0])
-            y_str = f"{format_tick_number(yv_lbl):>{yl_w - 1}}│" if r_char in (0, avail_rows // 2, avail_rows - 1) else f"{'':>{yl_w - 1}}│"
-            row_buf = [f"{m_seq}{y_str}{rst}"]
-            for cx in range(plot_w):
-                ix = max(0, min(nx - 1, int(cx * nx / plot_w)))
-                vt = float(grid_vals[iy_top][ix])
-                vb = float(grid_vals[iy_bot][ix])
-                ct = sample_field_colormap_rgb((vt - vmin) / (vmax - vmin), cmap_name) if _bin_visible(vt, cmin, cmax, show_empty) else bg_empty
-                cb = sample_field_colormap_rgb((vb - vmin) / (vmax - vmin), cmap_name) if _bin_visible(vb, cmin, cmax, show_empty) else bg_empty
-                row_buf.append(f"{_ansi_rgb_fg(*ct)}{_ansi_bg(*cb)}▀")
-            row_buf.append(rst)
-            lines.append("".join(row_buf))
-    else:
-        shades = " ·░▒▓█"
-        for r_char in range(avail_rows):
-            iy = max(0, min(ny - 1, ny - 1 - int(r_char * ny / avail_rows)))
-            yv_lbl = y_edges[-1] - (r_char / max(1, avail_rows - 1)) * (y_edges[-1] - y_edges[0])
-            y_str = f"{format_tick_number(yv_lbl):>{yl_w - 1}}│" if r_char in (0, avail_rows // 2, avail_rows - 1) else f"{'':>{yl_w - 1}}│"
-            chars = []
-            for cx in range(plot_w):
-                ix = max(0, min(nx - 1, int(cx * nx / plot_w)))
-                v = float(grid_vals[iy][ix])
-                if not _bin_visible(v, cmin, cmax, show_empty):
-                    chars.append(" ")
-                else:
-                    si = max(1, min(len(shades) - 1, int(round(((v - vmin) / (vmax - vmin)) * (len(shades) - 1)))))
-                    chars.append(shades[si])
-            lines.append(f"{y_str}{''.join(chars)}"[:inner_w].ljust(inner_w))
+    def sample_uv(xv: float, yv: float) -> float | None:
+        ix = max(0, min(nx - 1, bisect_right(x_edges, xv) - 1))
+        iy = max(0, min(ny - 1, bisect_right(y_edges, yv) - 1))
+        if iy >= len(grid_vals) or ix >= len(grid_vals[iy]):
+            return None
+        val = float(grid_vals[iy][ix])
+        return val if _bin_visible(val, cmin, cmax, show_empty) else None
 
-    # X axis + compact colorbar footer
-    x0_s = format_tick_number(x_edges[0])
-    x1_s = format_tick_number(x_edges[-1])
-    cb_s = f"[{format_tick_number(vmin)}..{format_tick_number(vmax)}]"
-    foot_space = max(1, plot_w - len(x0_s) - len(x1_s) - len(cb_s))
-    foot = f"{'':>{yl_w}}{x0_s}{' ' * (foot_space // 2)}{cb_s}{' ' * (foot_space - foot_space // 2)}{x1_s}"[:inner_w]
-    if ansi:
-        lines.append(f"{_ansi_fg(cs['muted'], True)}{foot:<{inner_w}}{rst}")
-    else:
-        lines.append(f"{foot:<{inner_w}}")
-
-    while len(lines) < inner_h:
-        lines.append(" " * inner_w)
-    return lines[:inner_h]
+    return render_field2d_halfblock_tui(
+        cell,
+        inner_w,
+        inner_h,
+        helpers,
+        x_min=x_edges[0],
+        x_max=x_edges[-1],
+        y_min=y_edges[0],
+        y_max=y_edges[-1],
+        vmin=vmin,
+        vmax=vmax,
+        sample_uv=sample_uv,
+    )
 
 
 register_chart_renderers(

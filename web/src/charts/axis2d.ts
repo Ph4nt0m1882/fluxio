@@ -1262,3 +1262,313 @@ export function renderAxis2DThresholdOverlays(
 
   ctx.restore();
 }
+
+export function lightenHex(hex: string, u: number): string {
+  const s = hex.trim().replace(/^#/, "");
+  if (s.length < 6) return "#f8fafc";
+  const r = parseInt(s.slice(0, 2), 16) || 56;
+  const g = parseInt(s.slice(2, 4), 16) || 189;
+  const b = parseInt(s.slice(4, 6), 16) || 248;
+  const mix = (c: number) => Math.min(255, Math.round(c + (255 - c) * u));
+  return `#${mix(r).toString(16).padStart(2, "0")}${mix(g).toString(16).padStart(2, "0")}${mix(b).toString(16).padStart(2, "0")}`;
+}
+
+export interface KeyValueTooltipOptions {
+  anchorX: number;
+  anchorY: number;
+  offsetX?: number;
+  accentColor: string;
+  title: string;
+  rows: Array<[string, string]>;
+  highlightRowIndex?: number;
+  font: string;
+  alpha: number;
+}
+
+export function renderKeyValueTooltip(
+  ctx: CanvasRenderingContext2D,
+  area: PlotArea,
+  opts: KeyValueTooltipOptions,
+): void {
+  if (opts.alpha <= 0.01) return;
+  const offsetX = opts.offsetX ?? 14;
+  ctx.save();
+  ctx.font = `700 11.5px ${opts.font}`;
+  let maxW = ctx.measureText(opts.title).width;
+  ctx.font = `500 10.5px ${MONOSPACE_STACK}`;
+  for (const [k, v] of opts.rows) {
+    maxW = Math.max(maxW, ctx.measureText(`${k}:  ${v}`).width);
+  }
+
+  const boxW = maxW + 24;
+  const boxH = 26 + opts.rows.length * 15;
+  let tx = opts.anchorX + offsetX;
+  if (tx + boxW > area.x + area.width - 4) tx = opts.anchorX - boxW - offsetX;
+  tx = Math.max(area.x + 4, tx);
+  const ty = Math.max(
+    area.y + 4,
+    Math.min(area.y + area.height - boxH - 4, opts.anchorY - boxH * 0.5),
+  );
+
+  ctx.globalAlpha = opts.alpha;
+  ctx.beginPath();
+  addRoundedRectSubpath(ctx, tx, ty, boxW, boxH, 8);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = rgbaString(opts.accentColor, 0.88);
+  ctx.stroke();
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = `700 11.5px ${opts.font}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(opts.title, tx + 11, ty + 7);
+
+  ctx.font = `500 10.5px ${MONOSPACE_STACK}`;
+  opts.rows.forEach(([k, v], rIdx) => {
+    const ryLine = ty + 24 + rIdx * 15;
+    ctx.fillStyle = "#94a3b8";
+    ctx.textAlign = "left";
+    ctx.fillText(k, tx + 11, ryLine);
+    ctx.fillStyle =
+      opts.highlightRowIndex === rIdx
+        ? lightenHex(opts.accentColor, 0.35)
+        : "#f8fafc";
+    ctx.textAlign = "right";
+    ctx.fillText(v, tx + boxW - 11, ryLine);
+  });
+  ctx.restore();
+}
+
+export interface CategoryTickSpec {
+  pos: number;
+  label: string;
+  color?: string;
+  bold?: boolean;
+}
+
+export interface OrientedAxis2DScaffoldOptions {
+  label: string;
+  dynamic: boolean;
+  playing: boolean;
+  xlabel: string;
+  ylabel: string;
+  grid: boolean;
+  bounds: AxisBounds;
+  orient: "v" | "h";
+  xstep?: number | null;
+  ystep?: number | null;
+  xSuffix?: string;
+  ySuffix?: string;
+  gridAxes?: "both" | "x" | "y";
+  catTicks?: CategoryTickSpec[] | null;
+  legendItems?: LegendItemInput[];
+  legendPosition?: LegendPosition | boolean;
+}
+
+export function renderOrientedAxis2DScaffold(
+  ctx: CanvasRenderingContext2D,
+  rect: GridRect,
+  cs: ResolvedCellStyle,
+  opts: OrientedAxis2DScaffoldOptions,
+): Axis2DLayout {
+  const s = cs.font_scale * computeCardUiScale(rect.width, rect.height);
+  const isRev = cs.variant === "reverse";
+  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
+  const isV = opts.orient === "v";
+  const hasTitle = opts.label.trim().length > 0;
+  const hasHeader = hasTitle || opts.dynamic;
+  const legItems = opts.legendItems ?? [];
+  const normLeg = normalizeLegendPosition(opts.legendPosition ?? false);
+  const hasLabels = legItems.some((i) => i.label.trim().length > 0);
+  const effLeg: LegendPosition = hasLabels ? normLeg : "none";
+
+  const padX = 20 * s;
+  const legendRows =
+    effLeg !== "none"
+      ? packLegendRows(ctx, legItems, cs, rect.width - padX * 2, s)
+      : [];
+  const legendRowHeight = 18 * s;
+  const legH = legendRows.length * legendRowHeight + (legendRows.length > 0 ? 6 * s : 0);
+  const topLegY0 = (hasHeader ? 34 : 12) * s;
+  const topPad =
+    effLeg === "top" && legendRows.length > 0
+      ? topLegY0 + legH
+      : (hasHeader ? 36 : 14) * s;
+  const axesBotH = (opts.xlabel ? 42 : 26) * s;
+  const bottomPad =
+    effLeg === "bottom" && legendRows.length > 0 ? axesBotH + legH : axesBotH;
+
+  const epsX = (opts.bounds.xMax - opts.bounds.xMin) * 1e-6;
+  const epsY = (opts.bounds.yMax - opts.bounds.yMin) * 1e-6;
+  const xTicks = computeAxisTicks(
+    opts.bounds.xMin,
+    opts.bounds.xMax,
+    5,
+    opts.xstep,
+  ).filter((t) => t >= opts.bounds.xMin - epsX && t <= opts.bounds.xMax + epsX);
+  const yTicks = computeAxisTicks(
+    opts.bounds.yMin,
+    opts.bounds.yMax,
+    5,
+    opts.ystep,
+  ).filter((t) => t >= opts.bounds.yMin - epsY && t <= opts.bounds.yMax + epsY);
+
+  const tickFontPx = Math.max(10, Math.round(11 * s));
+  const catFontPx = Math.max(10, Math.round(11.5 * s));
+  const xSuf = opts.xSuffix ?? "";
+  const ySuf = opts.ySuffix ?? "";
+  const cats = opts.catTicks ?? null;
+  const isHorizCat = !isV && cats !== null;
+
+  ctx.save();
+  let maxLeftW = 24 * s;
+  if (isHorizCat && cats) {
+    ctx.font = `600 ${catFontPx}px ${font}`;
+    for (const c of cats) {
+      maxLeftW = Math.max(maxLeftW, Math.min(118 * s, ctx.measureText(c.label).width));
+    }
+  } else {
+    ctx.font = `500 ${tickFontPx}px ${font}`;
+    for (const yt of yTicks) {
+      maxLeftW = Math.max(maxLeftW, ctx.measureText(`${formatTickNumber(yt)}${ySuf}`).width);
+    }
+  }
+  ctx.restore();
+
+  const leftPad = maxLeftW + (opts.ylabel ? 36 : 18) * s;
+  const area: PlotArea = {
+    x: rect.x + leftPad,
+    y: rect.y + topPad,
+    width: Math.max(40, rect.width - leftPad - 18 * s),
+    height: Math.max(40, rect.height - topPad - bottomPad),
+  };
+
+  const layout: Axis2DLayout = {
+    area,
+    bounds: opts.bounds,
+    xTicks,
+    yTicks,
+    maxYTickWidth: maxLeftW,
+    effFontScale: s,
+    legendPosition: effLeg,
+    legendRows,
+    legendBaseY:
+      effLeg === "bottom" ? area.y + area.height + axesBotH : rect.y + topLegY0,
+    legendRowHeight,
+  };
+
+  renderAxis2DHeaderAndLegend(
+    ctx,
+    rect,
+    cs,
+    layout,
+    opts.label,
+    opts.dynamic,
+    opts.playing,
+  );
+
+  const inkBase = isRev ? cs.reverse_ink : cs.muted;
+  const txtBase = isRev ? cs.reverse_ink : cs.text;
+  const gAxes = opts.gridAxes ?? "both";
+  ctx.save();
+  if (opts.grid) {
+    ctx.beginPath();
+    ctx.strokeStyle = rgbaString(inkBase, 0.15);
+    ctx.lineWidth = 1;
+    if (gAxes === "both" || gAxes === "y") {
+      for (const yt of yTicks) {
+        const py = dataToCanvasY(yt, area, opts.bounds);
+        ctx.moveTo(area.x, py);
+        ctx.lineTo(area.x + area.width, py);
+      }
+    }
+    if (gAxes === "both" || gAxes === "x") {
+      for (const xt of xTicks) {
+        const px = dataToCanvasX(xt, area, opts.bounds);
+        ctx.moveTo(px, area.y);
+        ctx.lineTo(px, area.y + area.height);
+      }
+    }
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.strokeStyle = rgbaString(inkBase, 0.35);
+  ctx.lineWidth = 1.15;
+  ctx.moveTo(area.x, area.y);
+  ctx.lineTo(area.x, area.y + area.height);
+  ctx.lineTo(area.x + area.width, area.y + area.height);
+  ctx.stroke();
+
+  if (isHorizCat && cats) {
+    ctx.font = `600 ${catFontPx}px ${font}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const c of cats) {
+      ctx.fillStyle = c.color ?? rgbaString(txtBase, 0.92);
+      const fit = truncateCanvasText(ctx, c.label, maxLeftW + 4 * s);
+      ctx.fillText(fit, area.x - 8 * s, dataToCanvasY(c.pos, area, opts.bounds));
+    }
+  } else {
+    ctx.font = `500 ${tickFontPx}px ${font}`;
+    ctx.fillStyle = rgbaString(inkBase, 0.85);
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const yt of yTicks) {
+      ctx.fillText(
+        `${formatTickNumber(yt)}${ySuf}`,
+        area.x - 8 * s,
+        dataToCanvasY(yt, area, opts.bounds),
+      );
+    }
+  }
+
+  if (isV && cats !== null) {
+    ctx.font = `600 ${catFontPx}px ${font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const slotPxW = area.width / Math.max(1, cats.length);
+    for (const c of cats) {
+      ctx.fillStyle = c.color ?? rgbaString(txtBase, 0.92);
+      const fit = truncateCanvasText(ctx, c.label, Math.max(28 * s, slotPxW - 6 * s));
+      ctx.fillText(fit, dataToCanvasX(c.pos, area, opts.bounds), area.y + area.height + 7 * s);
+    }
+  } else {
+    ctx.font = `500 ${tickFontPx}px ${font}`;
+    ctx.fillStyle = rgbaString(inkBase, 0.85);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (const xt of xTicks) {
+      ctx.fillText(
+        `${formatTickNumber(xt)}${xSuf}`,
+        dataToCanvasX(xt, area, opts.bounds),
+        area.y + area.height + 7 * s,
+      );
+    }
+  }
+
+  const axisLabelFontPx = Math.max(10, Math.round(11.5 * s));
+  ctx.font = `600 ${axisLabelFontPx}px ${font}`;
+  ctx.fillStyle = rgbaString(inkBase, 0.92);
+  if (opts.xlabel) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(opts.xlabel, area.x + area.width * 0.5, area.y + area.height + 24 * s);
+  }
+  if (opts.ylabel) {
+    const lyX = Math.max(rect.x + 12 * s, area.x - maxLeftW - 22 * s);
+    const lyY = area.y + area.height * 0.5;
+    ctx.save();
+    ctx.translate(lyX, lyY);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(opts.ylabel, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  return layout;
+}

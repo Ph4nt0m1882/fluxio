@@ -144,12 +144,16 @@ When two or more agents implement charts in parallel, **central hotspot files an
 
 1. **Class & Figure API (`src/fluxio/charts/<chart>.py`, `src/fluxio/figure.py`, `web/src/protocol.ts`)**
    - Subclass the appropriate Level-2 family (`Indicator`, `Axis2D`, `Field2D`, `Polar2D`, `Space3D`, or `Scene`).
-     - *Upcoming family reminders*: `ecdf()` -> `Axis2D` (empirical step CDF / `complementary=True` survival + optional DKW confidence band); `pie()` -> **`Polar2D`** (first chart of `Polar2D`, supporting donut `wedge_width` / `inner_radius`, `fx.Icon`, and `.get_data()` + `.switch()`); Section 3 (`imshow`, `pcolormesh`, `contour`, `quiver`, ...) -> **`Field2D`**.
+     - *Upcoming family reminders*: Section 3 grids (`imshow`, `pcolormesh`, `contour`, `quiver`, ...) -> **`Field2D`**.
+   - Reuse shared helpers instead of duplicating boilerplate:
+     - Shared Python utils (`_common.py`: `mix_hex`, `lighten_hex`, `normalize_orientation`, `normalize_sort_order`, `expand_icon_refs`, `expand_palette_colors`, `DynamicSourceBuffer`) and base serialization (`to_axis2d_base_dict`, `to_field2d_base_dict`, `to_polar2d_base_dict` in `families.py`).
+     - In `src/fluxio/figure.py`, wire single-class charts with a 1-line `_make_figure_chart_method(MyChart, "<chart>", superpose_attr="...")` call; `SubplotSlot.<chart>` forwarders are auto-bound by `_bind_subplot_slot_chart_methods(...)` (never duplicate signatures across `Figure` and `SubplotSlot`).
+     - In `web/src/protocol.ts`, spread `...parseAxis2DBaseFields(...)` / `...parseField2DBaseFields(...)` / `...parseBaseCellFields(...)`.
    - Support standalone usage (`fx.<Chart>(...).show()`), functional alias (`fx.<chart>(...)`), AND grid placement (`fig.<chart>(...)`, `fig[r, c].<chart>(...)`, `fig[r, c] = fx.<Chart>(...)`).
    - Support cascading `.style(...)`, static data, `f(t)` callables, and Python generators (`yield`), plus `fx.Icon`, `.threshold(...)`, and `.get_data()`/`.switch(...)` where applicable.
 2. **All 3 Synchronized Renderers**
-   - TypeScript `<canvas>` module (`web/src/charts/<chart>.ts`) -> `corepack pnpm build`.
-   - Headless Pillow + SVG + Terminal ANSI/Unicode renderers registered via `register_chart_renderers`.
+   - TypeScript `<canvas>` module (`web/src/charts/<chart>.ts`): reuse `renderOrientedAxis2DScaffold`, `renderKeyValueTooltip`, `lightenHex` (`web/src/charts/axis2d.ts`), or `field2d.ts` helpers; register the new `kind` once in `CHART_REGISTRY` (`web/src/charts/registry.ts`) -> `corepack pnpm build`.
+   - Headless Pillow + SVG + Terminal renderers: reuse `render_axis2d_pillow_scaffold` / `render_axis2d_svg_scaffold` (`_axis2d_render.py`) or `render_field2d_pillow_scaffold` / `render_field2d_svg_scaffold` / `render_field2d_halfblock_tui` (`_field2d_render.py`) and register via `register_chart_renderers`.
 3. **Documentation, Showcase Notebook & Verification**
    - Create `docs/charts/<chart>.md` + `mkdocs.yml` entry + pre-executed `examples/all_examples/<chart>.ipynb`.
-   - Run `uv run python -m fluxio.ai_docs`, **visually inspect `docs/assets/charts/<chart>.png` via `read_file`**, ensure `uv run mkdocs build --strict`, `uv run pytest -v`, and `corepack pnpm test` pass 100%, and wait for user approval before committing.
+   - Iterate fast with `uv run python -m fluxio.ai_docs --only <chart>`, **visually inspect `docs/assets/charts/<chart>.png` via `read_file`**, then run a full `uv run python -m fluxio.ai_docs` and ensure `uv run mkdocs build --strict`, `uv run pytest -v`, and `corepack pnpm test` pass 100%, and wait for user approval before committing.

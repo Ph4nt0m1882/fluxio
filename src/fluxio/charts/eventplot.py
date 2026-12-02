@@ -18,7 +18,7 @@ import html
 import math
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import ImageDraw
 
 from ..icon import (
     Icon,
@@ -27,16 +27,16 @@ from ..icon import (
     terminal_display_width,
 )
 from ..morph import MorphItem, MorphTimeline, resolve_switch_state
-from ..theme import MONOSPACE_STACK, resolve_cell_style
-from ..threshold import (
-    render_thresholds_pillow_fills,
-    render_thresholds_pillow_overlays,
-    render_thresholds_svg_fills,
-    render_thresholds_svg_overlays,
+from ..theme import resolve_cell_style
+from ._axis2d_render import (
+    Axis2DPillowFrame,
+    Axis2DSvgFrame,
+    render_axis2d_pillow_scaffold,
+    render_axis2d_svg_scaffold,
 )
+from ._common import mix_hex
 from .bar import (
     _expand_bar_icons,
-    _mix_hex,
     _normalize_bar_icon,
     normalize_bar_orientation,
     normalize_bar_sort,
@@ -52,7 +52,6 @@ from .families import (
     pick_series_color,
     sample_field_colormap_hex,
 )
-from .plot import _draw_dashed_polyline_pillow, _truncate_text_pillow
 from .scatter import _is_scalar_number
 
 
@@ -739,12 +738,14 @@ class Eventplot(Axis2D):
         compiled_th = [th.compile_spec(bx0, bx1, by0, by1) for th in self._thresholds]
 
         return {
-            "id": self.id,
-            "row": self.row,
-            "col": self.col,
-            "row_span": self.row_span,
-            "col_span": self.col_span,
+            **self.to_axis2d_base_dict(
+                theme_dict=theme_dict,
+                icons=icons_dict,
+                thresholds=compiled_th,
+                resolved_style=resolved,
+            ),
             "kind": "eventplot",
+            "color": None,
             "orientation": self.orientation,
             "track": self.track,
             "rate": self.rate,
@@ -753,28 +754,6 @@ class Eventplot(Axis2D):
             "alpha": self.alpha,
             "unit": self.unit,
             "precision": self.precision,
-            "label": self.label,
-            "xlabel": self.xlabel,
-            "ylabel": self.ylabel,
-            "xscale": self.xscale,
-            "yscale": self.yscale,
-            "xlim": list(self.xlim) if self.xlim else None,
-            "ylim": list(self.ylim) if self.ylim else None,
-            "xmin": self.xmin,
-            "xmax": self.xmax,
-            "xstep": self.xstep,
-            "ymin": self.ymin,
-            "ymax": self.ymax,
-            "ystep": self.ystep,
-            "grid": self.grid,
-            "legend": normalize_legend_pos(self.legend),
-            "color": None,
-            "style": dict(self._style_overrides) if self._style_overrides else None,
-            "resolved_style": resolved,
-            "description": self.description,
-            "dynamic": self.is_dynamic,
-            "icons": icons_dict,
-            "thresholds": compiled_th,
             "categories": cats,
             "lanes": lanes,
             "rate_x": rate_x,
@@ -955,6 +934,22 @@ def compute_eventplot_bounds(
     return (x0, x1, y0, y1)
 
 
+def _eventplot_cat_ticks(
+    lanes: Sequence[Mapping[str, Any]],
+    orient: str,
+    show_rate: bool,
+    rate_x: Sequence[Any],
+) -> list[tuple[float, str]]:
+    n_lanes = len(lanes)
+    ticks = [
+        (float(n_lanes - 1) - float(ln.get("slot", idx)) if orient == "h" else float(ln.get("slot", idx)), str(ln["label"]))
+        for idx, ln in enumerate(lanes)
+    ]
+    if show_rate and rate_x and n_lanes >= 1:
+        ticks.append((float(n_lanes - 1) + 0.80, "RATE"))
+    return ticks
+
+
 def _render_eventplot_pillow(
     tdraw: ImageDraw.ImageDraw,
     cell: dict[str, Any],
@@ -967,11 +962,8 @@ def _render_eventplot_pillow(
     s: float,
     helpers: dict[str, Any],
 ) -> None:
-    load_font = helpers["load_font"]
     rgba = helpers["rgba"]
     icons_map: dict[str, Any] = helpers.get("icons") or cell.get("icons") or {}
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
     orient = str(cell.get("orientation", "h"))
     show_track = bool(cell.get("track", True))
     show_rate = bool(cell.get("rate", False))
@@ -979,212 +971,120 @@ def _render_eventplot_pillow(
     alpha = float(cell.get("alpha", 0.90))
     unit = str(cell.get("unit", ""))
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = fscale * card_ui
-
     lanes = list(cell.get("lanes") or ())
     n_lanes = len(lanes)
     rate_x = list(cell.get("rate_x") or ())
     rate_y = list(cell.get("rate_y") or ())
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-
-    ink_hex = cs["reverse_ink"] if is_rev else cs["muted"]
-    ink_op = float(cs["muted_opacity"]) if is_rev else 0.85
-    txt_hex = cs["reverse_ink"] if is_rev else cs["text"]
-    txt_op = float(cs["text_opacity"])
-
-    f_hdr = load_font(int(round(14.0 * fscale * s)), bold=True, mono=is_mono)
-    f_tick = load_font(int(round(11.0 * fscale * s)), bold=False, mono=is_mono)
-    f_cat = load_font(int(round(11.5 * fscale * s)), bold=True, mono=is_mono)
-    f_rate = load_font(int(round(9.5 * fscale * s)), bold=True, mono=True)
-    f_axis = load_font(int(round(12.0 * fscale * s)), bold=True, mono=is_mono)
-
-    pad_x = 20.0 * s
-    if label:
-        fit_hdr = _truncate_text_pillow(tdraw, label, f_hdr, cw - pad_x * 2.0)
-        tdraw.text((pad_x, 13.0 * fscale * s), fit_hdr, fill=rgba(txt_hex, txt_op), font=f_hdr, anchor="lt")
-
     x0, x1, y0, y1 = compute_eventplot_bounds(cell)
-    eps_x = (x1 - x0) * 1e-6
-    eps_y = (y1 - y0) * 1e-6
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 6, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 6, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
+    cat_ticks = _eventplot_cat_ticks(lanes, orient, show_rate, rate_x)
 
-    if orient == "h":
-        max_left_w = min(
-            118.0 * fscale * s,
-            max((tdraw.textlength(str(ln["label"]), font=f_cat) for ln in lanes), default=32.0 * s),
-        )
-    else:
-        max_left_w = max(
-            (tdraw.textlength(f"{format_tick_number(t)}{unit}", font=f_tick) for t in y_ticks),
-            default=26.0 * s,
-        )
+    def draw_data(frame: Axis2DPillowFrame) -> None:
+        pdraw = frame.pdraw
+        to_lx, to_ly = frame.to_local_x, frame.to_local_y
 
-    top_pad = (36.0 if has_header else 14.0) * fscale * s
-    bot_pad = (42.0 if xlabel else 26.0) * fscale * s
-    ax_x = max_left_w + (36.0 if ylabel else 18.0) * fscale * s
-    ax_y = top_pad
-    ax_w = max(40.0 * s, cw - ax_x - 18.0 * s)
-    ax_h = max(40.0 * s, ch - top_pad - bot_pad)
-
-    def to_lx(xv: float) -> float:
-        return ((xv - x0) / (x1 - x0)) * ax_w
-
-    def to_ly(yv: float) -> float:
-        return ax_h - ((yv - y0) / (y1 - y0)) * ax_h
-
-    if cell.get("grid", True):
-        g_col = rgba(ink_hex, 0.14)
-        if orient == "h":
-            for xt in x_ticks:
-                px = ax_x + to_lx(xt)
-                tdraw.line([(px, ax_y), (px, ax_y + ax_h)], fill=g_col, width=max(1, int(round(s))))
-        else:
-            for yt in y_ticks:
-                py = ax_y + to_ly(yt)
-                tdraw.line([(ax_x, py), (ax_x + ax_w, py)], fill=g_col, width=max(1, int(round(s))))
-
-    pw_i = max(4, int(round(ax_w)))
-    ph_i = max(4, int(round(ax_h)))
-    plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
-    if thresholds:
-        plot_layer = render_thresholds_pillow_fills(plot_layer, thresholds, to_lx, to_ly, rgba)
-    pdraw = ImageDraw.Draw(plot_layer)
-
-    # 1. Optional pooled Burst-Rate Envelope in dedicated header/side strip
-    if show_rate and len(rate_x) >= 2 and len(rate_x) == len(rate_y) and n_lanes >= 1:
-        r_base = float(n_lanes - 1) + 0.44
-        r_amp = 0.78
-        rate_hex = cs["accent"]
-        if orient == "h":
-            base_py = to_ly(r_base)
-            pdraw.line([(0.0, base_py), (ax_w, base_py)], fill=rgba(ink_hex, 0.22), width=max(1, int(round(s))))
-            curve_pts = [(to_lx(float(rxv)), to_ly(r_base + float(ryv) * r_amp)) for rxv, ryv in zip(rate_x, rate_y)]
-            poly_pts = [(curve_pts[0][0], base_py), *curve_pts, (curve_pts[-1][0], base_py)]
-            pdraw.polygon(poly_pts, fill=rgba(rate_hex, 0.22))
-            pdraw.line(curve_pts, fill=rgba(_mix_hex(rate_hex, "#ffffff", 0.18), 0.92), width=max(2, int(round(1.8 * s))))
-        else:
-            base_px = to_lx(r_base)
-            pdraw.line([(base_px, 0.0), (base_px, ax_h)], fill=rgba(ink_hex, 0.22), width=max(1, int(round(s))))
-            curve_pts = [(to_lx(r_base + float(ryv) * r_amp), to_ly(float(rxv))) for rxv, ryv in zip(rate_x, rate_y)]
-            poly_pts = [(base_px, curve_pts[0][1]), *curve_pts, (base_px, curve_pts[-1][1])]
-            pdraw.polygon(poly_pts, fill=rgba(rate_hex, 0.22))
-            pdraw.line(curve_pts, fill=rgba(_mix_hex(rate_hex, "#ffffff", 0.18), 0.92), width=max(2, int(round(1.8 * s))))
-
-    has_any_icons = any(bool(ln.get("icon_id") and ln.get("icon_id") in icons_map) for ln in lanes)
-    ic_pad_px = 29.0 * fscale * s if has_any_icons else 6.0 * s
-
-    # 2. Parallel Lanes (subtle track rails + raster event ticks + optional lane Icon)
-    for idx, ln in enumerate(lanes):
-        ln_col = str(ln.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        raw_slot = float(ln.get("slot", idx))
-        sc = float(n_lanes - 1) - raw_slot if orient == "h" else raw_slot
-        hw = float(ln.get("linelength", 0.68)) * 0.5
-        ev_cols = ln.get("event_colors")
-
-        if show_track:
-            rail_hw = hw * 0.78
+        if show_rate and len(rate_x) >= 2 and len(rate_x) == len(rate_y) and n_lanes >= 1:
+            r_base = float(n_lanes - 1) + 0.44
+            r_amp = 0.78
+            rate_hex = cs["accent"]
             if orient == "h":
-                ry0, ry1 = sorted((to_ly(sc + rail_hw), to_ly(sc - rail_hw)))
-                rx0_r, rx1_r = ic_pad_px, max(ic_pad_px + 4.0, ax_w - 6.0 * s)
-                rad_r = int(min(6.0 * s, max(1.0, (ry1 - ry0) * 0.45)))
-                pdraw.rounded_rectangle(
-                    [rx0_r, ry0, rx1_r, max(ry0 + 1.0, ry1)],
-                    radius=rad_r,
-                    fill=rgba(ink_hex, 0.06),
-                    outline=rgba(ink_hex, 0.13),
-                    width=max(1, int(round(0.9 * s))),
-                )
+                base_py = to_ly(r_base)
+                pdraw.line([(0.0, base_py), (frame.ax_w, base_py)], fill=rgba(frame.ink_hex, 0.22), width=max(1, int(round(s))))
+                curve_pts = [(to_lx(float(rxv)), to_ly(r_base + float(ryv) * r_amp)) for rxv, ryv in zip(rate_x, rate_y)]
+                poly_pts = [(curve_pts[0][0], base_py), *curve_pts, (curve_pts[-1][0], base_py)]
+                pdraw.polygon(poly_pts, fill=rgba(rate_hex, 0.22))
+                pdraw.line(curve_pts, fill=rgba(mix_hex(rate_hex, "#ffffff", 0.18), 0.92), width=max(2, int(round(1.8 * s))))
             else:
-                rx0_r, rx1_r = sorted((to_lx(sc - rail_hw), to_lx(sc + rail_hw)))
-                ry0, ry1 = ic_pad_px, max(ic_pad_px + 4.0, ax_h - 6.0 * s)
-                rad_r = int(min(6.0 * s, max(1.0, (rx1_r - rx0_r) * 0.45)))
-                pdraw.rounded_rectangle(
-                    [rx0_r, ry0, max(rx0_r + 1.0, rx1_r), ry1],
-                    radius=rad_r,
-                    fill=rgba(ink_hex, 0.06),
-                    outline=rgba(ink_hex, 0.13),
-                    width=max(1, int(round(0.9 * s))),
-                )
+                base_px = to_lx(r_base)
+                pdraw.line([(base_px, 0.0), (base_px, frame.ax_h)], fill=rgba(frame.ink_hex, 0.22), width=max(1, int(round(s))))
+                curve_pts = [(to_lx(r_base + float(ryv) * r_amp), to_ly(float(rxv))) for rxv, ryv in zip(rate_x, rate_y)]
+                poly_pts = [(base_px, curve_pts[0][1]), *curve_pts, (base_px, curve_pts[-1][1])]
+                pdraw.polygon(poly_pts, fill=rgba(rate_hex, 0.22))
+                pdraw.line(curve_pts, fill=rgba(mix_hex(rate_hex, "#ffffff", 0.18), 0.92), width=max(2, int(round(1.8 * s))))
 
-        for ev_i, pv in enumerate(ln.get("positions") or ()):
-            c_ev = (
-                str(ev_cols[ev_i])
-                if (isinstance(ev_cols, list) and ev_i < len(ev_cols) and ev_cols[ev_i])
-                else ln_col
-            )
-            t_col = rgba(c_ev, alpha)
-            if orient == "h":
-                px = to_lx(float(pv))
-                py0 = to_ly(sc + hw)
-                py1 = to_ly(sc - hw)
-                pdraw.line([(px, py0), (px, py1)], fill=t_col, width=lw)
-            else:
-                py = to_ly(float(pv))
-                px0 = to_lx(sc - hw)
-                px1 = to_lx(sc + hw)
-                pdraw.line([(px0, py), (px1, py)], fill=t_col, width=lw)
+        has_any_icons = any(bool(ln.get("icon_id") and ln.get("icon_id") in icons_map) for ln in lanes)
+        ic_pad_px = 29.0 * frame.fscale * s if has_any_icons else 6.0 * s
 
-        ic_id = ln.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            ic_rad = 8.2 * fscale * s
-            if orient == "h":
-                draw_icon_on_pillow(plot_layer, icons_map[ic_id], 15.0 * fscale * s, to_ly(sc), ic_rad, ln_col)
-            else:
-                draw_icon_on_pillow(plot_layer, icons_map[ic_id], to_lx(sc), 15.0 * fscale * s, ic_rad, ln_col)
-
-    if thresholds:
-        render_thresholds_pillow_overlays(
-            plot_layer, thresholds, to_lx, to_ly, rgba, load_font, fscale, s, is_mono, _draw_dashed_polyline_pillow
-        )
-
-    tdraw._image.alpha_composite(plot_layer, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
-
-    sp_col = rgba(ink_hex, 0.36)
-    tdraw.line([(ax_x, ax_y), (ax_x, ax_y + ax_h), (ax_x + ax_w, ax_y + ax_h)], fill=sp_col, width=max(1, int(round(1.2 * s))))
-
-    if orient == "h":
-        for xt in x_ticks:
-            tdraw.text(
-                (ax_x + to_lx(xt), ax_y + ax_h + 7.0 * s),
-                f"{format_tick_number(xt)}{unit}",
-                fill=rgba(ink_hex, ink_op),
-                font=f_tick,
-                anchor="mt",
-            )
         for idx, ln in enumerate(lanes):
-            sc = float(n_lanes - 1) - float(ln.get("slot", idx))
-            fit_c = _truncate_text_pillow(tdraw, str(ln["label"]), f_cat, max_left_w + 4.0 * s)
-            tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(sc)), fit_c, fill=rgba(txt_hex, 0.92), font=f_cat, anchor="rm")
-        if show_rate and rate_x and n_lanes >= 1:
-            r_mid = float(n_lanes - 1) + 0.80
-            tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(r_mid)), "RATE", fill=rgba(cs["accent"], 0.85), font=f_rate, anchor="rm")
-    else:
-        for yt in y_ticks:
-            tdraw.text(
-                (ax_x - 8.0 * s, ax_y + to_ly(yt)),
-                f"{format_tick_number(yt)}{unit}",
-                fill=rgba(ink_hex, ink_op),
-                font=f_tick,
-                anchor="rm",
-            )
-        slot_px_w = ax_w / max(1, n_lanes + (1 if show_rate else 0))
-        for idx, ln in enumerate(lanes):
-            sc = float(ln.get("slot", idx))
-            fit_c = _truncate_text_pillow(tdraw, str(ln["label"]), f_cat, max(28.0 * s, slot_px_w - 6.0 * s))
-            tdraw.text((ax_x + to_lx(sc), ax_y + ax_h + 7.0 * s), fit_c, fill=rgba(txt_hex, 0.92), font=f_cat, anchor="mt")
-        if show_rate and rate_x and n_lanes >= 1:
-            r_mid = float(n_lanes - 1) + 0.80
-            tdraw.text((ax_x + to_lx(r_mid), ax_y + ax_h + 7.0 * s), "RATE", fill=rgba(cs["accent"], 0.85), font=f_rate, anchor="mt")
+            ln_col = str(ln.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            raw_slot = float(ln.get("slot", idx))
+            sc = float(n_lanes - 1) - raw_slot if orient == "h" else raw_slot
+            hw = float(ln.get("linelength", 0.68)) * 0.5
+            ev_cols = ln.get("event_colors")
 
-    if xlabel:
-        tdraw.text((ax_x + ax_w * 0.5, ax_y + ax_h + 24.0 * fscale * s), xlabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mt")
+            if show_track:
+                rail_hw = hw * 0.78
+                if orient == "h":
+                    ry0, ry1 = sorted((to_ly(sc + rail_hw), to_ly(sc - rail_hw)))
+                    rx0_r, rx1_r = ic_pad_px, max(ic_pad_px + 4.0, frame.ax_w - 6.0 * s)
+                    rad_r = int(min(6.0 * s, max(1.0, (ry1 - ry0) * 0.45)))
+                    pdraw.rounded_rectangle(
+                        [rx0_r, ry0, rx1_r, max(ry0 + 1.0, ry1)],
+                        radius=rad_r,
+                        fill=rgba(frame.ink_hex, 0.06),
+                        outline=rgba(frame.ink_hex, 0.13),
+                        width=max(1, int(round(0.9 * s))),
+                    )
+                else:
+                    rx0_r, rx1_r = sorted((to_lx(sc - rail_hw), to_lx(sc + rail_hw)))
+                    ry0, ry1 = ic_pad_px, max(ic_pad_px + 4.0, frame.ax_h - 6.0 * s)
+                    rad_r = int(min(6.0 * s, max(1.0, (rx1_r - rx0_r) * 0.45)))
+                    pdraw.rounded_rectangle(
+                        [rx0_r, ry0, max(rx0_r + 1.0, rx1_r), ry1],
+                        radius=rad_r,
+                        fill=rgba(frame.ink_hex, 0.06),
+                        outline=rgba(frame.ink_hex, 0.13),
+                        width=max(1, int(round(0.9 * s))),
+                    )
+
+            for ev_i, pv in enumerate(ln.get("positions") or ()):
+                c_ev = (
+                    str(ev_cols[ev_i])
+                    if (isinstance(ev_cols, list) and ev_i < len(ev_cols) and ev_cols[ev_i])
+                    else ln_col
+                )
+                t_col = rgba(c_ev, alpha)
+                if orient == "h":
+                    px = to_lx(float(pv))
+                    pdraw.line([(px, to_ly(sc + hw)), (px, to_ly(sc - hw))], fill=t_col, width=lw)
+                else:
+                    py = to_ly(float(pv))
+                    pdraw.line([(to_lx(sc - hw), py), (to_lx(sc + hw), py)], fill=t_col, width=lw)
+
+            ic_id = ln.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                ic_rad = 8.2 * frame.fscale * s
+                if orient == "h":
+                    draw_icon_on_pillow(frame.plot_layer, icons_map[ic_id], 15.0 * frame.fscale * s, to_ly(sc), ic_rad, ln_col)
+                else:
+                    draw_icon_on_pillow(frame.plot_layer, icons_map[ic_id], to_lx(sc), 15.0 * frame.fscale * s, ic_rad, ln_col)
+
+    render_axis2d_pillow_scaffold(
+        tdraw,
+        cell,
+        cs,
+        cw,
+        ch,
+        rw,
+        rh,
+        fscale,
+        s,
+        helpers,
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        cat_ticks=cat_ticks,
+        x_suffix=unit if orient == "h" else "",
+        y_suffix=unit if orient == "v" else "",
+        grid_axes="x" if orient == "h" else "y",
+        draw_data=draw_data,
+    )
 
 
 def _render_eventplot_svg(
@@ -1195,9 +1095,6 @@ def _render_eventplot_svg(
     rw: float,
     rh: float,
 ) -> list[str]:
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
-    fam_esc = html.escape(MONOSPACE_STACK if is_mono else cs["font"], quote=True)
     orient = str(cell.get("orientation", "h"))
     show_track = bool(cell.get("track", True))
     show_rate = bool(cell.get("rate", False))
@@ -1205,159 +1102,119 @@ def _render_eventplot_svg(
     alpha = float(cell.get("alpha", 0.90))
     unit = str(cell.get("unit", ""))
     icons_map: dict[str, Any] = cell.get("icons") or {}
-
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = float(cs["font_scale"]) * card_ui
+    acc_hex = html.escape(cs["accent"])
 
     lanes = list(cell.get("lanes") or ())
     n_lanes = len(lanes)
     rate_x = list(cell.get("rate_x") or ())
     rate_y = list(cell.get("rate_y") or ())
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-    ink_hex = html.escape(cs["reverse_ink"] if is_rev else cs["muted"])
-    txt_hex = html.escape(cs["reverse_ink"] if is_rev else cs["text"])
-    acc_hex = html.escape(cs["accent"])
-
     x0, x1, y0, y1 = compute_eventplot_bounds(cell)
-    eps_x = (x1 - x0) * 1e-6
-    eps_y = (y1 - y0) * 1e-6
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 6, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 6, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
+    cat_ticks = _eventplot_cat_ticks(lanes, orient, show_rate, rate_x)
 
-    left_pad = (82.0 if orient == "h" else (58.0 if ylabel else 46.0)) * fscale
-    top_pad = (36.0 if has_header else 14.0) * fscale
-    bot_pad = (42.0 if xlabel else 26.0) * fscale
-    ax_x = rx + left_pad
-    ax_y = ry + top_pad
-    ax_w = max(40.0, rw - left_pad - 18.0)
-    ax_h = max(40.0, rh - top_pad - bot_pad)
+    def draw_data(frame: Axis2DSvgFrame) -> list[str]:
+        out: list[str] = []
+        to_sx, to_sy = frame.to_svg_x, frame.to_svg_y
 
-    def to_sx(xv: float) -> float:
-        return ax_x + ((xv - x0) / (x1 - x0)) * ax_w
-
-    def to_sy(yv: float) -> float:
-        return ax_y + ax_h - ((yv - y0) / (y1 - y0)) * ax_h
-
-    out: list[str] = []
-    if label:
-        out.append(
-            f'  <text x="{rx + 20.0:.1f}" y="{ry + 24.0 * fscale:.1f}" fill="{txt_hex}" '
-            f'font-family="{fam_esc}" font-size="{14.0 * fscale:.1f}" font-weight="700">{html.escape(label)}</text>'
-        )
-
-    if cell.get("grid", True):
-        if orient == "h":
-            for xt in x_ticks:
-                px = to_sx(xt)
-                out.append(f'  <line x1="{px:.2f}" y1="{ax_y:.2f}" x2="{px:.2f}" y2="{ax_y + ax_h:.2f}" stroke="{ink_hex}" stroke-opacity="0.14" stroke-width="1" />')
-        else:
-            for yt in y_ticks:
-                py = to_sy(yt)
-                out.append(f'  <line x1="{ax_x:.2f}" y1="{py:.2f}" x2="{ax_x + ax_w:.2f}" y2="{py:.2f}" stroke="{ink_hex}" stroke-opacity="0.14" stroke-width="1" />')
-
-    if thresholds:
-        out.extend(render_thresholds_svg_fills(thresholds, to_sx, to_sy))
-
-    if show_rate and len(rate_x) >= 2 and len(rate_x) == len(rate_y) and n_lanes >= 1:
-        r_base = float(n_lanes - 1) + 0.44
-        r_amp = 0.78
-        if orient == "h":
-            base_sy = to_sy(r_base)
-            pts = [(to_sx(float(rxv)), to_sy(r_base + float(ryv) * r_amp)) for rxv, ryv in zip(rate_x, rate_y)]
-            area_d = f"M {pts[0][0]:.2f} {base_sy:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts) + f" L {pts[-1][0]:.2f} {base_sy:.2f} Z"
-            line_d = f"M {pts[0][0]:.2f} {pts[0][1]:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts[1:])
-            out.append(f'  <line x1="{ax_x:.2f}" y1="{base_sy:.2f}" x2="{ax_x + ax_w:.2f}" y2="{base_sy:.2f}" stroke="{ink_hex}" stroke-opacity="0.22" stroke-width="1" />')
-            out.append(f'  <path d="{area_d}" fill="{acc_hex}" fill-opacity="0.22" />')
-            out.append(f'  <path d="{line_d}" fill="none" stroke="{acc_hex}" stroke-width="1.8" stroke-linecap="round" />')
-        else:
-            base_sx = to_sx(r_base)
-            pts = [(to_sx(r_base + float(ryv) * r_amp), to_sy(float(rxv))) for rxv, ryv in zip(rate_x, rate_y)]
-            area_d = f"M {base_sx:.2f} {pts[0][1]:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts) + f" L {base_sx:.2f} {pts[-1][1]:.2f} Z"
-            line_d = f"M {pts[0][0]:.2f} {pts[0][1]:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts[1:])
-            out.append(f'  <line x1="{base_sx:.2f}" y1="{ax_y:.2f}" x2="{base_sx:.2f}" y2="{ax_y + ax_h:.2f}" stroke="{ink_hex}" stroke-opacity="0.22" stroke-width="1" />')
-            out.append(f'  <path d="{area_d}" fill="{acc_hex}" fill-opacity="0.22" />')
-            out.append(f'  <path d="{line_d}" fill="none" stroke="{acc_hex}" stroke-width="1.8" stroke-linecap="round" />')
-
-    has_any_icons = any(bool(ln.get("icon_id") and ln.get("icon_id") in icons_map) for ln in lanes)
-    ic_pad = 29.0 * fscale if has_any_icons else 6.0
-
-    for idx, ln in enumerate(lanes):
-        ln_col = str(ln.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        raw_slot = float(ln.get("slot", idx))
-        sc = float(n_lanes - 1) - raw_slot if orient == "h" else raw_slot
-        hw = float(ln.get("linelength", 0.68)) * 0.5
-        ev_cols = ln.get("event_colors")
-
-        if show_track:
-            rail_hw = hw * 0.78
+        if show_rate and len(rate_x) >= 2 and len(rate_x) == len(rate_y) and n_lanes >= 1:
+            r_base = float(n_lanes - 1) + 0.44
+            r_amp = 0.78
             if orient == "h":
-                ry0, ry1 = sorted((to_sy(sc + rail_hw), to_sy(sc - rail_hw)))
-                rx0_r, rx1_r = ax_x + ic_pad, max(ax_x + ic_pad + 4.0, ax_x + ax_w - 6.0)
-                out.append(
-                    f'  <rect x="{rx0_r:.2f}" y="{ry0:.2f}" width="{rx1_r - rx0_r:.2f}" height="{max(1.0, ry1 - ry0):.2f}" '
-                    f'rx="{min(6.0, (ry1 - ry0) * 0.45):.1f}" fill="{ink_hex}" fill-opacity="0.06" stroke="{ink_hex}" stroke-opacity="0.13" stroke-width="0.9" />'
-                )
+                base_sy = to_sy(r_base)
+                pts = [(to_sx(float(rxv)), to_sy(r_base + float(ryv) * r_amp)) for rxv, ryv in zip(rate_x, rate_y)]
+                area_d = f"M {pts[0][0]:.2f} {base_sy:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts) + f" L {pts[-1][0]:.2f} {base_sy:.2f} Z"
+                line_d = f"M {pts[0][0]:.2f} {pts[0][1]:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts[1:])
+                out.append(f'  <line x1="{frame.ax_x:.2f}" y1="{base_sy:.2f}" x2="{frame.ax_x + frame.ax_w:.2f}" y2="{base_sy:.2f}" stroke="{frame.ink_hex}" stroke-opacity="0.22" stroke-width="1" />')
+                out.append(f'  <path d="{area_d}" fill="{acc_hex}" fill-opacity="0.22" />')
+                out.append(f'  <path d="{line_d}" fill="none" stroke="{acc_hex}" stroke-width="1.8" stroke-linecap="round" />')
             else:
-                rx0_r, rx1_r = sorted((to_sx(sc - rail_hw), to_sx(sc + rail_hw)))
-                ry0, ry1 = ax_y + ic_pad, max(ax_y + ic_pad + 4.0, ax_y + ax_h - 6.0)
-                out.append(
-                    f'  <rect x="{rx0_r:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1_r - rx0_r):.2f}" height="{ry1 - ry0:.2f}" '
-                    f'rx="{min(6.0, (rx1_r - rx0_r) * 0.45):.1f}" fill="{ink_hex}" fill-opacity="0.06" stroke="{ink_hex}" stroke-opacity="0.13" stroke-width="0.9" />'
-                )
+                base_sx = to_sx(r_base)
+                pts = [(to_sx(r_base + float(ryv) * r_amp), to_sy(float(rxv))) for rxv, ryv in zip(rate_x, rate_y)]
+                area_d = f"M {base_sx:.2f} {pts[0][1]:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts) + f" L {base_sx:.2f} {pts[-1][1]:.2f} Z"
+                line_d = f"M {pts[0][0]:.2f} {pts[0][1]:.2f} " + " ".join(f"L {p[0]:.2f} {p[1]:.2f}" for p in pts[1:])
+                out.append(f'  <line x1="{base_sx:.2f}" y1="{frame.ax_y:.2f}" x2="{base_sx:.2f}" y2="{frame.ax_y + frame.ax_h:.2f}" stroke="{frame.ink_hex}" stroke-opacity="0.22" stroke-width="1" />')
+                out.append(f'  <path d="{area_d}" fill="{acc_hex}" fill-opacity="0.22" />')
+                out.append(f'  <path d="{line_d}" fill="none" stroke="{acc_hex}" stroke-width="1.8" stroke-linecap="round" />')
 
-        for ev_i, pv in enumerate(ln.get("positions") or ()):
-            c_ev = (
-                str(ev_cols[ev_i])
-                if (isinstance(ev_cols, list) and ev_i < len(ev_cols) and ev_cols[ev_i])
-                else ln_col
-            )
-            c_esc = html.escape(c_ev)
-            if orient == "h":
-                px = to_sx(float(pv))
-                out.append(
-                    f'  <line x1="{px:.2f}" y1="{to_sy(sc + hw):.2f}" x2="{px:.2f}" y2="{to_sy(sc - hw):.2f}" '
-                    f'stroke="{c_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linecap="round" />'
-                )
-            else:
-                py = to_sy(float(pv))
-                out.append(
-                    f'  <line x1="{to_sx(sc - hw):.2f}" y1="{py:.2f}" x2="{to_sx(sc + hw):.2f}" y2="{py:.2f}" '
-                    f'stroke="{c_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linecap="round" />'
-                )
+        has_any_icons = any(bool(ln.get("icon_id") and ln.get("icon_id") in icons_map) for ln in lanes)
+        ic_pad = 29.0 * frame.fscale if has_any_icons else 6.0
 
-        ic_id = ln.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            ic_rad = 8.2 * fscale
-            if orient == "h":
-                out.append(render_icon_svg_markup(icons_map[ic_id], ax_x + 15.0 * fscale, to_sy(sc), ic_rad, ln_col))
-            else:
-                out.append(render_icon_svg_markup(icons_map[ic_id], to_sx(sc), ax_y + 15.0 * fscale, ic_rad, ln_col))
-
-    if thresholds:
-        out.extend(render_thresholds_svg_overlays(thresholds, to_sx, to_sy, ax_x, ax_y, ax_w, ax_h, fam_esc, fscale))
-
-    out.append(f'  <path d="M {ax_x:.1f} {ax_y:.1f} L {ax_x:.1f} {ax_y + ax_h:.1f} L {ax_x + ax_w:.1f} {ax_y + ax_h:.1f}" fill="none" stroke="{ink_hex}" stroke-opacity="0.36" stroke-width="1.2" />')
-    if orient == "h":
-        for xt in x_ticks:
-            out.append(f'  <text x="{to_sx(xt):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" text-anchor="middle" fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(xt) + unit)}</text>')
         for idx, ln in enumerate(lanes):
-            sc = float(n_lanes - 1) - float(ln.get("slot", idx))
-            out.append(f'  <text x="{ax_x - 7.0:.1f}" y="{to_sy(sc):.1f}" text-anchor="end" dominant-baseline="middle" fill="{txt_hex}" font-family="{fam_esc}" font-size="{11.0 * fscale:.1f}" font-weight="600">{html.escape(str(ln["label"]))}</text>')
-        if show_rate and rate_x and n_lanes >= 1:
-            r_mid = float(n_lanes - 1) + 0.80
-            out.append(f'  <text x="{ax_x - 7.0:.1f}" y="{to_sy(r_mid):.1f}" text-anchor="end" dominant-baseline="middle" fill="{acc_hex}" font-family="{fam_esc}" font-size="{9.5 * fscale:.1f}" font-weight="700">RATE</text>')
-    else:
-        for yt in y_ticks:
-            out.append(f'  <text x="{ax_x - 7.0:.1f}" y="{to_sy(yt):.1f}" text-anchor="end" dominant-baseline="middle" fill="{ink_hex}" font-family="{fam_esc}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(yt) + unit)}</text>')
-        for idx, ln in enumerate(lanes):
-            sc = float(ln.get("slot", idx))
-            out.append(f'  <text x="{to_sx(sc):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" text-anchor="middle" fill="{txt_hex}" font-family="{fam_esc}" font-size="{11.0 * fscale:.1f}" font-weight="600">{html.escape(str(ln["label"]))}</text>')
-    return out
+            ln_col = str(ln.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            raw_slot = float(ln.get("slot", idx))
+            sc = float(n_lanes - 1) - raw_slot if orient == "h" else raw_slot
+            hw = float(ln.get("linelength", 0.68)) * 0.5
+            ev_cols = ln.get("event_colors")
+
+            if show_track:
+                rail_hw = hw * 0.78
+                if orient == "h":
+                    ry0, ry1 = sorted((to_sy(sc + rail_hw), to_sy(sc - rail_hw)))
+                    rx0_r, rx1_r = frame.ax_x + ic_pad, max(frame.ax_x + ic_pad + 4.0, frame.ax_x + frame.ax_w - 6.0)
+                    out.append(
+                        f'  <rect x="{rx0_r:.2f}" y="{ry0:.2f}" width="{rx1_r - rx0_r:.2f}" height="{max(1.0, ry1 - ry0):.2f}" '
+                        f'rx="{min(6.0, (ry1 - ry0) * 0.45):.1f}" fill="{frame.ink_hex}" fill-opacity="0.06" stroke="{frame.ink_hex}" stroke-opacity="0.13" stroke-width="0.9" />'
+                    )
+                else:
+                    rx0_r, rx1_r = sorted((to_sx(sc - rail_hw), to_sx(sc + rail_hw)))
+                    ry0, ry1 = frame.ax_y + ic_pad, max(frame.ax_y + ic_pad + 4.0, frame.ax_y + frame.ax_h - 6.0)
+                    out.append(
+                        f'  <rect x="{rx0_r:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1_r - rx0_r):.2f}" height="{ry1 - ry0:.2f}" '
+                        f'rx="{min(6.0, (rx1_r - rx0_r) * 0.45):.1f}" fill="{frame.ink_hex}" fill-opacity="0.06" stroke="{frame.ink_hex}" stroke-opacity="0.13" stroke-width="0.9" />'
+                    )
+
+            for ev_i, pv in enumerate(ln.get("positions") or ()):
+                c_ev = (
+                    str(ev_cols[ev_i])
+                    if (isinstance(ev_cols, list) and ev_i < len(ev_cols) and ev_cols[ev_i])
+                    else ln_col
+                )
+                c_esc = html.escape(c_ev)
+                if orient == "h":
+                    px = to_sx(float(pv))
+                    out.append(
+                        f'  <line x1="{px:.2f}" y1="{to_sy(sc + hw):.2f}" x2="{px:.2f}" y2="{to_sy(sc - hw):.2f}" '
+                        f'stroke="{c_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linecap="round" />'
+                    )
+                else:
+                    py = to_sy(float(pv))
+                    out.append(
+                        f'  <line x1="{to_sx(sc - hw):.2f}" y1="{py:.2f}" x2="{to_sx(sc + hw):.2f}" y2="{py:.2f}" '
+                        f'stroke="{c_esc}" stroke-opacity="{alpha:.2f}" stroke-width="{lw:.2f}" stroke-linecap="round" />'
+                    )
+
+            ic_id = ln.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                ic_rad = 8.2 * frame.fscale
+                if orient == "h":
+                    out.append(render_icon_svg_markup(icons_map[ic_id], frame.ax_x + 15.0 * frame.fscale, to_sy(sc), ic_rad, ln_col))
+                else:
+                    out.append(render_icon_svg_markup(icons_map[ic_id], to_sx(sc), frame.ax_y + 15.0 * frame.fscale, ic_rad, ln_col))
+        return out
+
+    return render_axis2d_svg_scaffold(
+        cell,
+        cs,
+        rx,
+        ry,
+        rw,
+        rh,
+        clip_prefix="fx_ep_area",
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        cat_ticks=cat_ticks,
+        x_suffix=unit if orient == "h" else "",
+        y_suffix=unit if orient == "v" else "",
+        grid_axes="x" if orient == "h" else "y",
+        draw_data=draw_data,
+    )
 
 
 _SPARK_BLOCKS = " ▁▂▃▄▅▆▇█"

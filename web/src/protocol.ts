@@ -12,6 +12,62 @@ export interface ToolbarSpec {
   fullscreen: boolean;
 }
 
+export interface BaseCellFields {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  label: string;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+}
+
+export interface Axis2DBaseFields extends BaseCellFields {
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  thresholds: ThresholdSpec[];
+}
+
+export interface Field2DBaseFields extends BaseCellFields {
+  cmap: string;
+  colorbar: boolean;
+  colorbar_label: string;
+  vmin: number | null;
+  vmax: number | null;
+  allow_3d: boolean;
+  view: Field2DViewMode;
+  elev: number;
+  azim: number;
+  zscale: number;
+  xlabel: string;
+  ylabel: string;
+  zlabel: string;
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+}
+
 export interface NumberCellSpec {
   id: string;
   row: number;
@@ -1267,6 +1323,90 @@ function parseThresholdsArray(raw: unknown): ThresholdSpec[] {
     });
 }
 
+function parseBaseCellFields(
+  item: Record<string, unknown>,
+  idx: number,
+  styleObj: CellStyleOverride | null,
+): BaseCellFields {
+  return {
+    id: String(item.id ?? `cell_${idx}`),
+    row: Math.max(0, Number(item.row ?? 0)),
+    col: Math.max(0, Number(item.col ?? 0)),
+    row_span: Math.max(1, Number(item.row_span ?? 1)),
+    col_span: Math.max(1, Number(item.col_span ?? 1)),
+    label: String(item.label ?? ""),
+    color: typeof item.color === "string" ? item.color : null,
+    style: styleObj,
+    description: String(item.description ?? ""),
+    dynamic: Boolean(item.dynamic ?? false),
+  };
+}
+
+function parseAxis2DBaseFields(
+  item: Record<string, unknown>,
+  idx: number,
+  styleObj: CellStyleOverride | null,
+  legendFallback?: unknown,
+): Axis2DBaseFields {
+  return {
+    ...parseBaseCellFields(item, idx, styleObj),
+    xlabel: String(item.xlabel ?? ""),
+    ylabel: String(item.ylabel ?? ""),
+    xscale: item.xscale === "log" ? "log" : "linear",
+    yscale: item.yscale === "log" ? "log" : "linear",
+    xlim: parseTuple2(item.xlim),
+    ylim: parseTuple2(item.ylim),
+    xmin: parseOptFiniteNumber(item.xmin),
+    xmax: parseOptFiniteNumber(item.xmax),
+    xstep: parseOptFiniteNumber(item.xstep),
+    ymin: parseOptFiniteNumber(item.ymin),
+    ymax: parseOptFiniteNumber(item.ymax),
+    ystep: parseOptFiniteNumber(item.ystep),
+    grid: Boolean(item.grid ?? true),
+    legend: normalizeLegendPosition(
+      legendFallback !== undefined ? (item.legend ?? legendFallback) : item.legend,
+    ),
+    thresholds: parseThresholdsArray(item.thresholds),
+  };
+}
+
+function parseField2DBaseFields(
+  item: Record<string, unknown>,
+  idx: number,
+  styleObj: CellStyleOverride | null,
+): Field2DBaseFields {
+  const allow_3d = Boolean(item.allow_3d ?? true);
+  const view: Field2DViewMode =
+    allow_3d && String(item.view ?? "2d").trim().toLowerCase() === "3d"
+      ? "3d"
+      : "2d";
+  return {
+    ...parseBaseCellFields(item, idx, styleObj),
+    cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
+    colorbar: Boolean(item.colorbar ?? true),
+    colorbar_label: String(item.colorbar_label ?? ""),
+    vmin: parseOptFiniteNumber(item.vmin),
+    vmax: parseOptFiniteNumber(item.vmax),
+    allow_3d,
+    view,
+    elev: Math.max(8, Math.min(89.5, Number(item.elev ?? 38))),
+    azim: Number(item.azim ?? -52),
+    zscale: Math.max(0.1, Number(item.zscale ?? 1)),
+    xlabel: String(item.xlabel ?? ""),
+    ylabel: String(item.ylabel ?? ""),
+    zlabel: String(item.zlabel ?? "Count"),
+    xlim: parseTuple2(item.xlim),
+    ylim: parseTuple2(item.ylim),
+    xmin: parseOptFiniteNumber(item.xmin),
+    xmax: parseOptFiniteNumber(item.xmax),
+    xstep: parseOptFiniteNumber(item.xstep),
+    ymin: parseOptFiniteNumber(item.ymin),
+    ymax: parseOptFiniteNumber(item.ymax),
+    ystep: parseOptFiniteNumber(item.ystep),
+    grid: Boolean(item.grid ?? false),
+  };
+}
+
 export function parseFigureSpec(raw: unknown): FigureSpec {
   if (!raw || typeof raw !== "object") {
     throw new Error("Invalid Fluxio FigureSpec: expected object");
@@ -1357,35 +1497,11 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       });
 
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "plot",
         stack: normalizePlotStack(item.stack),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
-        thresholds: parseThresholdsArray(item.thresholds),
         bands,
         series,
       };
@@ -1436,34 +1552,10 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
 
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "scatter",
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
         merge_overlaps: Boolean(item.merge_overlaps ?? true),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -1567,11 +1659,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
 
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "bar",
         orientation,
         mode,
@@ -1584,27 +1672,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         show_values: Boolean(item.show_values ?? false),
         unit: String(item.unit ?? (mode === "percent" ? "%" : "")),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -1674,11 +1742,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       });
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "stem",
         orientation,
         baseline: Number(item.baseline ?? 0),
@@ -1687,27 +1751,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         show_values: Boolean(item.show_values ?? false),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -1768,36 +1812,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       });
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "step",
         orientation,
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -1827,22 +1847,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           ? rawStat
           : "count";
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseField2DBaseFields(item, idx, styleObj),
         kind: "hist2d",
-        label: String(item.label ?? ""),
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
-        colorbar: Boolean(item.colorbar ?? true),
-        colorbar_label: String(item.colorbar_label ?? ""),
-        vmin: parseOptFiniteNumber(item.vmin),
-        vmax: parseOptFiniteNumber(item.vmax),
         cmin: parseOptFiniteNumber(item.cmin),
         cmax: parseOptFiniteNumber(item.cmax),
         show_empty: Boolean(item.show_empty ?? false),
@@ -1851,23 +1857,6 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
         alpha: Math.max(0.05, Math.min(1, Number(item.alpha ?? 0.96))),
-        allow_3d: allow3d,
-        view,
-        elev: Math.max(8, Math.min(89.5, Number(item.elev ?? 38))),
-        azim: Number(item.azim ?? -52),
-        zscale: Math.max(0.1, Number(item.zscale ?? 1)),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        zlabel: String(item.zlabel ?? "Count"),
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? false),
         x_edges: Array.isArray(item.x_edges) ? item.x_edges.map((n) => Number(n)) : [0, 1],
         y_edges: Array.isArray(item.y_edges) ? item.y_edges.map((n) => Number(n)) : [0, 1],
         grid_values: parseH2DGrid(item.grid_values),
@@ -1932,11 +1921,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         };
       });
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "hist",
         histtype,
         orientation,
@@ -1951,26 +1936,6 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         linewidth: Math.max(0.8, Number(item.linewidth ?? 2)),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -2018,22 +1983,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           : "count";
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseField2DBaseFields(item, idx, styleObj),
         kind: "hexbin",
-        label: String(item.label ?? ""),
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
-        colorbar: Boolean(item.colorbar ?? true),
-        colorbar_label: String(item.colorbar_label ?? ""),
-        vmin: parseOptFiniteNumber(item.vmin),
-        vmax: parseOptFiniteNumber(item.vmax),
         mincnt: Math.max(0, Number(item.mincnt ?? 1)),
         show_empty: Boolean(item.show_empty ?? false),
         gap: Math.max(0, Math.min(0.35, Number(item.gap ?? 0.03))),
@@ -2045,23 +1996,6 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
         alpha: Math.max(0.05, Math.min(1, Number(item.alpha ?? 0.96))),
-        allow_3d: allow3d,
-        view,
-        elev: Math.max(8, Math.min(89.5, Number(item.elev ?? 38))),
-        azim: Number(item.azim ?? -52),
-        zscale: Math.max(0.1, Number(item.zscale ?? 1)),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        zlabel: String(item.zlabel ?? "Count"),
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? false),
         icons: cellIcons,
         x_domain: parseTuple2(item.x_domain) ?? [0, 1],
         y_domain: parseTuple2(item.y_domain) ?? [0, 1],
@@ -2133,11 +2067,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       const boxes = parseBoxes(item.boxes);
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "boxplot",
         orientation,
         notch: Boolean(item.notch ?? false),
@@ -2153,27 +2083,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.86))),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         categories: Array.isArray(item.categories)
           ? item.categories.map((c) => String(c))
           : boxes.map((b) => b.label),
@@ -2262,11 +2172,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       const cellIcons = parseIconsRecord(item.icons);
       const split = Boolean(item.split ?? false);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj, split ? "top" : false),
         kind: "violinplot",
         orientation,
         inner,
@@ -2281,27 +2187,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.78))),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend ?? (split ? "top" : false)),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         categories: Array.isArray(item.categories)
           ? item.categories.map((c) => String(c))
           : violins.map((v) => v.label),
@@ -2388,36 +2274,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       });
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "errorbar",
         categories,
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
       };
     }
@@ -2472,11 +2334,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       const lanes = parseLanes(item.lanes);
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(item, idx, styleObj),
         kind: "eventplot",
         orientation,
         track: Boolean(item.track ?? true),
@@ -2486,27 +2344,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.9))),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         categories: Array.isArray(item.categories)
           ? item.categories.map((c) => String(c))
           : lanes.map((l) => l.label),
@@ -2566,11 +2404,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       const series = parseEcdfSeriesList(item.series);
       const cellIcons = parseIconsRecord(item.icons);
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseAxis2DBaseFields(
+          item,
+          idx,
+          styleObj,
+          series.length > 1 ? "top" : "none",
+        ),
         kind: "ecdf",
         mode,
         complementary: Boolean(item.complementary ?? false),
@@ -2585,27 +2424,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        xlabel: String(item.xlabel ?? ""),
-        ylabel: String(item.ylabel ?? ""),
-        xscale: item.xscale === "log" ? "log" : "linear",
-        yscale: item.yscale === "log" ? "log" : "linear",
-        xlim: parseTuple2(item.xlim),
-        ylim: parseTuple2(item.ylim),
-        xmin: parseOptFiniteNumber(item.xmin),
-        xmax: parseOptFiniteNumber(item.xmax),
-        xstep: parseOptFiniteNumber(item.xstep),
-        ymin: parseOptFiniteNumber(item.ymin),
-        ymax: parseOptFiniteNumber(item.ymax),
-        ystep: parseOptFiniteNumber(item.ystep),
-        grid: Boolean(item.grid ?? true),
-        legend: normalizeLegendPosition(item.legend ?? (series.length > 1 ? "top" : "none")),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
-        thresholds: parseThresholdsArray(item.thresholds),
         series,
         frames: Array.isArray(item.frames) ? item.frames.map(parseEcdfSeriesList) : null,
       };
@@ -2731,11 +2550,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         typeof cvRaw === "string" || typeof cvRaw === "boolean" ? cvRaw : null;
 
       return {
-        id: String(item.id ?? `cell_${idx}`),
-        row: Math.max(0, Number(item.row ?? 0)),
-        col: Math.max(0, Number(item.col ?? 0)),
-        row_span: Math.max(1, Number(item.row_span ?? 1)),
-        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        ...parseBaseCellFields(item, idx, styleObj),
         kind: "pie",
         inner_radius: Math.max(0, Math.min(0.88, Number(item.inner_radius ?? 0))),
         start_angle: startAngle,
@@ -2758,11 +2573,6 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.88))),
         unit: String(item.unit ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
-        label: String(item.label ?? ""),
-        color: typeof item.color === "string" ? item.color : null,
-        style: styleObj,
-        description: String(item.description ?? ""),
-        dynamic: Boolean(item.dynamic ?? false),
         icons: cellIcons,
         total:
           typeof item.total === "number" && Number.isFinite(item.total)
@@ -2778,13 +2588,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       typeof item.precision === "number" ? item.precision : null;
     const prefix = String(item.prefix ?? "");
     return {
-      id: String(item.id ?? `cell_${idx}`),
-      row: Math.max(0, Number(item.row ?? 0)),
-      col: Math.max(0, Number(item.col ?? 0)),
-      row_span: Math.max(1, Number(item.row_span ?? 1)),
-      col_span: Math.max(1, Number(item.col_span ?? 1)),
+      ...parseBaseCellFields(item, idx, styleObj),
       kind: "number",
-      label: String(item.label ?? ""),
       value: val,
       formatted:
         typeof item.formatted === "string"
@@ -2793,10 +2598,6 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       unit: String(item.unit ?? ""),
       precision,
       prefix,
-      color: typeof item.color === "string" ? item.color : null,
-      style: styleObj,
-      description: String(item.description ?? ""),
-      dynamic: Boolean(item.dynamic ?? false),
       frames: Array.isArray(item.frames)
         ? item.frames.map((n) => Number(n))
         : null,
@@ -2805,20 +2606,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
 
   const icons = parseIconsRecord(obj.icons);
   for (const c of cells) {
-    if (
-      (c.kind === "scatter" ||
-        c.kind === "bar" ||
-        c.kind === "stem" ||
-        c.kind === "step" ||
-        c.kind === "hexbin" ||
-        c.kind === "boxplot" ||
-        c.kind === "violinplot" ||
-        c.kind === "errorbar" ||
-        c.kind === "eventplot" ||
-        c.kind === "ecdf" ||
-        c.kind === "pie") &&
-      c.icons
-    ) {
+    if ("icons" in c && c.icons) {
       Object.assign(icons, c.icons);
     }
     if ("thresholds" in c) {

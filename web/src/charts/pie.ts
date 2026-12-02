@@ -16,6 +16,7 @@ import {
 } from "../themes";
 import {
   clearStickyHoverTarget,
+  lightenHex,
   pickSeriesColor,
   resolveStickyHoverTarget,
   truncateCanvasText,
@@ -159,16 +160,6 @@ export function stepPieAnimationState(
     total,
     animating,
   };
-}
-
-function lightenHex(hex: string, u: number): string {
-  const s = hex.trim().replace(/^#/, "");
-  if (s.length < 6) return "#f8fafc";
-  const r = parseInt(s.slice(0, 2), 16) || 56;
-  const g = parseInt(s.slice(2, 4), 16) || 189;
-  const b = parseInt(s.slice(4, 6), 16) || 248;
-  const mix = (c: number) => Math.min(255, Math.round(c + (255 - c) * u));
-  return `#${mix(r).toString(16).padStart(2, "0")}${mix(g).toString(16).padStart(2, "0")}${mix(b).toString(16).padStart(2, "0")}`;
 }
 
 function polarToCanvas(

@@ -1,5 +1,3 @@
-import { isAnyBarRaceAnimating } from "./charts/bar";
-import { isAnyPieAnimating } from "./charts/pie";
 import {
   hitTestField2DToggle,
   isAnyField2DCameraAnimating,
@@ -8,6 +6,10 @@ import {
   toggleField2DCamera,
 } from "./charts/field2d";
 import { isAnyHexIconZoomAnimating } from "./charts/hexbin";
+import {
+  applyCellOfflineFrame,
+  isAnyChartAnimating,
+} from "./charts/registry";
 import { preloadIcons } from "./icons";
 import {
   createInitialViewport,
@@ -20,8 +22,8 @@ import {
 } from "./layout";
 import {
   applyTickMessage,
-  formatNumberValue,
   parseFigureSpec,
+  type Field2DBaseFields,
   type FigureSpec,
   type ServerMessage,
 } from "./protocol";
@@ -330,8 +332,8 @@ export class FluxioViewer {
 
     const has3DCamera = (
       c: FigureSpec["cells"][number] | undefined,
-    ): c is Extract<FigureSpec["cells"][number], { kind: "hist2d" | "hexbin" }> =>
-      Boolean(c && (c.kind === "hist2d" || c.kind === "hexbin") && c.allow_3d);
+    ): c is Extract<FigureSpec["cells"][number], Field2DBaseFields> =>
+      Boolean(c && "allow_3d" in c && c.allow_3d);
 
     this.canvas.addEventListener("contextmenu", (e) => {
       const rect = this.canvas.getBoundingClientRect();
@@ -625,168 +627,7 @@ export class FluxioViewer {
     if (this.wsConnected) return;
     for (const cell of this.spec.cells) {
       if (!cell.dynamic) continue;
-      if (cell.kind === "number" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const val = cell.frames[idx]!;
-        cell.value = val;
-        cell.formatted = formatNumberValue(val, cell.precision, cell.prefix);
-      } else if (cell.kind === "plot") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            s.x = fr.x;
-            s.y = fr.y;
-          }
-        }
-        for (const b of cell.bands) {
-          if (b.frames && b.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % b.frames.length;
-            const fr = b.frames[idx]!;
-            b.c = fr.c;
-            b.v1 = fr.v1;
-            b.v2 = fr.v2;
-            if (fr.where !== undefined) b.where = fr.where;
-          }
-        }
-      } else if (cell.kind === "scatter") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            s.x = fr.x;
-            s.y = fr.y;
-            if (fr.sizes) s.sizes = fr.sizes;
-            if (fr.colors) s.colors = fr.colors;
-            if (fr.markers) s.markers = fr.markers;
-          }
-        }
-      } else if (cell.kind === "bar") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            if (fr.categories) cell.categories = fr.categories;
-            s.values = fr.values;
-            if (fr.bases) s.bases = fr.bases;
-            if (fr.totals) s.totals = fr.totals;
-            if (fr.colors) s.colors = fr.colors;
-            if (fr.icons) s.icons = fr.icons;
-            if (fr.slots) s.slots = fr.slots;
-            if (fr.uids) s.uids = fr.uids;
-          }
-        }
-      } else if (cell.kind === "stem") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            if (fr.categories) cell.categories = fr.categories;
-            s.x = fr.x;
-            s.y = fr.y;
-            if (fr.sizes) s.sizes = fr.sizes;
-            if (fr.colors) s.colors = fr.colors;
-            if (fr.markers) s.markers = fr.markers;
-          }
-        }
-      } else if (cell.kind === "step") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            s.x = fr.x;
-            s.y = fr.y;
-          }
-        }
-      } else if (cell.kind === "hist2d" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const fr = cell.frames[idx]!;
-        cell.x_edges = fr.x_edges;
-        cell.y_edges = fr.y_edges;
-        cell.grid_values = fr.grid_values;
-        cell.total_samples = fr.total_samples;
-      } else if (cell.kind === "hist") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            s.edges = fr.edges;
-            s.values = fr.values;
-            if (fr.kde_x) s.kde_x = fr.kde_x;
-            if (fr.kde_y) s.kde_y = fr.kde_y;
-            if (fr.colors) s.colors = fr.colors;
-            if (fr.slots) s.slots = fr.slots;
-            if (fr.uids) s.uids = fr.uids;
-          }
-        }
-      } else if (cell.kind === "hexbin" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const fr = cell.frames[idx]!;
-        cell.x_domain = fr.x_domain;
-        cell.y_domain = fr.y_domain;
-        cell.hex_rx = fr.hex_rx;
-        cell.hex_ry = fr.hex_ry;
-        cell.hex_bins = fr.hex_bins;
-        cell.total_samples = fr.total_samples;
-      } else if (cell.kind === "boxplot" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const fr = cell.frames[idx]!;
-        cell.categories = fr.categories;
-        cell.boxes = fr.boxes;
-      } else if (cell.kind === "violinplot" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const fr = cell.frames[idx]!;
-        cell.categories = fr.categories;
-        cell.violins = fr.violins;
-      } else if (cell.kind === "errorbar") {
-        for (const s of cell.series) {
-          if (s.frames && s.frames.length > 0) {
-            const idx =
-              Math.floor(elapsedSec * this.spec.fps) % s.frames.length;
-            const fr = s.frames[idx]!;
-            if (fr.categories) cell.categories = fr.categories;
-            s.x = fr.x;
-            s.y = fr.y;
-            if (fr.xerr_lo) s.xerr_lo = fr.xerr_lo;
-            if (fr.xerr_hi) s.xerr_hi = fr.xerr_hi;
-            if (fr.yerr_lo) s.yerr_lo = fr.yerr_lo;
-            if (fr.yerr_hi) s.yerr_hi = fr.yerr_hi;
-            if (fr.sizes) s.sizes = fr.sizes;
-            if (fr.colors) s.colors = fr.colors;
-            if (fr.markers) s.markers = fr.markers;
-          }
-        }
-      } else if (cell.kind === "eventplot" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const fr = cell.frames[idx]!;
-        cell.categories = fr.categories;
-        cell.lanes = fr.lanes;
-        cell.rate_x = fr.rate_x;
-        cell.rate_y = fr.rate_y;
-      } else if (cell.kind === "ecdf" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        cell.series = cell.frames[idx]!;
-      } else if (cell.kind === "pie" && cell.frames && cell.frames.length > 0) {
-        const idx =
-          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
-        const fr = cell.frames[idx]!;
-        cell.total = fr.total;
-        cell.slices = fr.slices;
-      }
+      applyCellOfflineFrame(cell, elapsedSec, this.spec.fps);
     }
   }
 
@@ -844,10 +685,7 @@ export class FluxioViewer {
         this.hoverAnimating ||
         offlineAnimating ||
         this.dirty ||
-        isAnyBarRaceAnimating() ||
-        isAnyPieAnimating() ||
-        isAnyField2DCameraAnimating() ||
-        isAnyHexIconZoomAnimating()
+        isAnyChartAnimating()
       ) {
         this.rafId = window.requestAnimationFrame(step);
       }

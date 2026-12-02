@@ -33,6 +33,7 @@ import {
   computeAxisTicks,
   computeNiceTicks,
   findNearestPlotPoint,
+  lightenHex,
   resolveStickyHoverTarget,
 } from "../src/charts/axis2d";
 import {
@@ -52,6 +53,7 @@ import {
 } from "../src/charts/field2d";
 import { computeHistBounds } from "../src/charts/hist";
 import { stepHexIconZoom, resetHexIconZoomState } from "../src/charts/hexbin";
+import { CHART_REGISTRY, applyCellOfflineFrame } from "../src/charts/registry";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -1848,5 +1850,44 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     expect(cur.shares[0]).toBeCloseTo(0.2, 2);
     expect(cur.shares[1]).toBeCloseTo(0.4, 2);
     expect(cur.shares[2]).toBeCloseTo(0.4, 2);
+  });
+
+  it("exposes exhaustive CHART_REGISTRY, offline frame dispatch, and lightenHex helper", () => {
+    const expectedKinds = [
+      "number",
+      "plot",
+      "scatter",
+      "bar",
+      "stem",
+      "step",
+      "hist2d",
+      "hist",
+      "hexbin",
+      "boxplot",
+      "violinplot",
+      "errorbar",
+      "eventplot",
+      "ecdf",
+      "pie",
+    ];
+    expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
+    expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
+    expect(lightenHex("#38bdf8", 0)).toBe("#38bdf8");
+
+    const fig = parseFigureSpec({
+      fps: 10,
+      cells: [
+        {
+          id: "n0",
+          kind: "number",
+          value: 10,
+          dynamic: true,
+          frames: [10, 42],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    applyCellOfflineFrame(cell, 0.15, fig.fps);
+    expect(cell.kind === "number" && cell.value).toBe(42);
   });
 });

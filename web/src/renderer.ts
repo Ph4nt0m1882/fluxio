@@ -1,22 +1,9 @@
 import { computeGridRects, type GridRect, type Viewport } from "./layout";
 import type { CellSpec, FigureSpec, IconSpec } from "./protocol";
 import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
-import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
-import { renderBoxplotChart } from "./charts/boxplot";
-import { renderEcdfChart } from "./charts/ecdf";
-import { renderErrorbarChart } from "./charts/errorbar";
-import { renderEventplotChart } from "./charts/eventplot";
-import { renderHexbinChart } from "./charts/hexbin";
-import { renderHistChart } from "./charts/hist";
-import { renderHist2DChart } from "./charts/hist2d";
-import { renderNumberChart } from "./charts/number";
-import { renderPieChart } from "./charts/pie";
-import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
-import { renderScatterChart } from "./charts/scatter";
-import { renderStemChart } from "./charts/stem";
-import { renderStepChart } from "./charts/step";
-import { renderViolinplotChart } from "./charts/violinplot";
+import { type PlotCacheMeta } from "./charts/plot";
+import { CHART_REGISTRY, type ChartRegistryEntry } from "./charts/registry";
 
 export { buildTaperedAccentSvgPath };
 
@@ -56,237 +43,19 @@ function renderSingleCell(
   cacheEntry: CellLayerCacheEntry | undefined,
   iconsMap: Record<string, IconSpec>,
 ): void {
-  switch (cell.kind) {
-    case "number": {
-      if (cacheEntry && !cell.dynamic) {
-        const pad = 2;
-        const pw = Math.max(4, Math.ceil((rect.width + pad * 2) * dpr));
-        const ph = Math.max(4, Math.ceil((rect.height + pad * 2) * dpr));
-        const hStep = Math.round(rawHover * 40);
-        const key = `num|${pw}x${ph}|${dpr}|${hStep}|${cell.formatted}|${cell.unit}`;
-        if (cacheEntry.key !== key) {
-          cacheEntry.canvas.width = pw;
-          cacheEntry.canvas.height = ph;
-          const cctx = cacheEntry.canvas.getContext("2d");
-          if (cctx) {
-            cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            const localRect: GridRect = {
-              id: rect.id,
-              x: pad,
-              y: pad,
-              width: rect.width,
-              height: rect.height,
-            };
-            renderNumberChart(cctx, cell, localRect, cs, rawHover, playing);
-            cacheEntry.key = key;
-          }
-        }
-        ctx.drawImage(
-          cacheEntry.canvas,
-          rect.x - pad,
-          rect.y - pad,
-          pw / dpr,
-          ph / dpr,
-        );
-      } else {
-        renderNumberChart(ctx, cell, rect, cs, rawHover, playing);
-      }
-      break;
-    }
-    case "plot":
-      renderPlotChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-      );
-      break;
-    case "scatter":
-      renderScatterChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "bar":
-      renderBarChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "stem":
-      renderStemChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "step":
-      renderStepChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "hist2d":
-      renderHist2DChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-      );
-      break;
-    case "hist":
-      renderHistChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-      );
-      break;
-    case "hexbin":
-      renderHexbinChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "boxplot":
-      renderBoxplotChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "violinplot":
-      renderViolinplotChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "errorbar":
-      renderErrorbarChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "eventplot":
-      renderEventplotChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "ecdf":
-      renderEcdfChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-    case "pie":
-      renderPieChart(
-        ctx,
-        cell,
-        rect,
-        cs,
-        rawHover,
-        playing,
-        pointerWorld,
-        dpr,
-        cacheEntry,
-        iconsMap,
-      );
-      break;
-  }
+  const entry = CHART_REGISTRY[cell.kind] as ChartRegistryEntry<CellSpec> | undefined;
+  entry?.render({
+    ctx,
+    cell,
+    rect,
+    cs,
+    rawHover,
+    playing,
+    pointerWorld,
+    dpr,
+    cacheEntry,
+    iconsMap,
+  });
 }
 
 /** Crisp Material-inspired monochrome SVG icons (zero OS emoji inconsistency). */

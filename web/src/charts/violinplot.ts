@@ -16,19 +16,17 @@ import {
 } from "../themes";
 import {
   clearStickyHoverTarget,
-  computeAxisTicks,
   dataToCanvasX,
   dataToCanvasY,
-  formatTickNumber,
-  packLegendRows,
+  lightenHex,
   pickSeriesColor,
-  renderAxis2DHeaderAndLegend,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
+  renderKeyValueTooltip,
+  renderOrientedAxis2DScaffold,
   resolveStickyHoverTarget,
-  truncateCanvasText,
-  type Axis2DLayout,
   type AxisBounds,
+  type CategoryTickSpec,
   type LegendItemInput,
   type PlotArea,
 } from "./axis2d";
@@ -37,16 +35,6 @@ import {
   computeCardUiScale,
   renderCardSurfaceAndFrame,
 } from "./base";
-
-function lightenHex(hex: string, u: number): string {
-  const s = hex.trim().replace(/^#/, "");
-  if (s.length < 6) return "#f8fafc";
-  const r = parseInt(s.slice(0, 2), 16) || 56;
-  const g = parseInt(s.slice(2, 4), 16) || 189;
-  const b = parseInt(s.slice(4, 6), 16) || 248;
-  const mix = (c: number) => Math.min(255, Math.round(c + (255 - c) * u));
-  return `#${mix(r).toString(16).padStart(2, "0")}${mix(g).toString(16).padStart(2, "0")}${mix(b).toString(16).padStart(2, "0")}`;
-}
 
 function interpProfile(gridV: number[], dens: number[], qv: number): number {
   const m = Math.min(gridV.length, dens.length);
@@ -196,22 +184,9 @@ export function renderViolinplotChart(
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHover);
 
   const cardUi = computeCardUiScale(rect.width, rect.height);
-  const s = cs.font_scale * cardUi;
-  const isRev = cs.variant === "reverse";
-  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
   const isV = cell.orientation === "v";
   const bounds = computeViolinplotBounds(cell);
 
-  const epsX = (bounds.xMax - bounds.xMin) * 1e-6;
-  const epsY = (bounds.yMax - bounds.yMin) * 1e-6;
-  const xTicks = computeAxisTicks(bounds.xMin, bounds.xMax, 5, cell.xstep).filter(
-    (t) => t >= bounds.xMin - epsX && t <= bounds.xMax + epsX,
-  );
-  const yTicks = computeAxisTicks(bounds.yMin, bounds.yMax, 5, cell.ystep).filter(
-    (t) => t >= bounds.yMin - epsY && t <= bounds.yMax + epsY,
-  );
-
-  // Legend items when split=True or labeled thresholds exist
   const seenLeg = new Set<string>();
   const legendItems: LegendItemInput[] = [];
   if (cell.split) {
@@ -239,143 +214,30 @@ export function renderViolinplotChart(
       });
     }
   }
-  const normLeg = normalizeLegendPosition(cell.legend);
-  const effLeg = legendItems.length > 0 ? normLeg : "none";
-  const legendRows =
-    effLeg !== "none"
-      ? packLegendRows(ctx, legendItems, cs, rect.width - 40 * s, s)
-      : [];
-  const legendRowHeight = 18 * s;
-  const legH = legendRows.length * legendRowHeight + (legendRows.length > 0 ? 6 * s : 0);
-
-  ctx.save();
-  const tickFontPx = Math.max(10, Math.round(11 * s));
-  const catFontPx = Math.max(10, Math.round(11.5 * s));
-  ctx.font = `500 ${tickFontPx}px ${font}`;
-  let maxLeftW = 24 * s;
-  if (isV) {
-    for (const yt of yTicks) {
-      maxLeftW = Math.max(maxLeftW, ctx.measureText(formatTickNumber(yt)).width);
-    }
-  } else {
-    ctx.font = `600 ${catFontPx}px ${font}`;
-    for (const c of cell.categories) {
-      maxLeftW = Math.max(maxLeftW, Math.min(115 * s, ctx.measureText(c).width));
-    }
-  }
-  ctx.restore();
-
-  const hasHeader = cell.label.trim().length > 0 || cell.dynamic;
-  const topLegY0 = rect.y + (hasHeader ? 34 : 12) * s;
-  const topPad = (hasHeader ? 34 : 12) * s + (effLeg === "top" ? legH : 4 * s);
-  const axesBotH = (cell.xlabel ? 42 : 26) * s;
-  const botPad = axesBotH + (effLeg === "bottom" ? legH : 0);
-  const leftPad = maxLeftW + (cell.ylabel ? 36 : 18) * s;
-
-  const area: PlotArea = {
-    x: rect.x + leftPad,
-    y: rect.y + topPad,
-    width: Math.max(40, rect.width - leftPad - 18 * s),
-    height: Math.max(40, rect.height - topPad - botPad),
-  };
-
-  const layout: Axis2DLayout = {
-    area,
-    bounds,
-    xTicks,
-    yTicks,
-    maxYTickWidth: maxLeftW,
-    effFontScale: s,
-    legendPosition: effLeg,
-    legendRows,
-    legendBaseY: effLeg === "top" ? topLegY0 : area.y + area.height + axesBotH,
-    legendRowHeight,
-  };
-
-  renderAxis2DHeaderAndLegend(
-    ctx,
-    rect,
-    cs,
-    layout,
-    cell.label,
-    cell.dynamic,
-    playing,
-  );
-
-  const inkBase = isRev ? cs.reverse_ink : cs.muted;
-  const txtBase = isRev ? cs.reverse_ink : cs.text;
-  ctx.save();
-  if (cell.grid) {
-    ctx.beginPath();
-    ctx.strokeStyle = rgbaString(inkBase, 0.16);
-    ctx.lineWidth = 1;
-    if (isV) {
-      for (const yt of yTicks) {
-        const py = dataToCanvasY(yt, area, bounds);
-        ctx.moveTo(area.x, py);
-        ctx.lineTo(area.x + area.width, py);
-      }
-    } else {
-      for (const xt of xTicks) {
-        const px = dataToCanvasX(xt, area, bounds);
-        ctx.moveTo(px, area.y);
-        ctx.lineTo(px, area.y + area.height);
-      }
-    }
-    ctx.stroke();
-  }
-
-  ctx.beginPath();
-  ctx.strokeStyle = rgbaString(inkBase, 0.35);
-  ctx.lineWidth = 1.15;
-  ctx.moveTo(area.x, area.y);
-  ctx.lineTo(area.x, area.y + area.height);
-  ctx.lineTo(area.x + area.width, area.y + area.height);
-  ctx.stroke();
 
   const nSlots = Math.max(1, cell.categories.length);
-  if (isV) {
-    ctx.font = `500 ${tickFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(inkBase, 0.85);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    for (const yt of yTicks) {
-      ctx.fillText(formatTickNumber(yt), area.x - 8 * s, dataToCanvasY(yt, area, bounds));
-    }
+  const catTicks: CategoryTickSpec[] = cell.categories.map((cLbl, cIdx) => {
+    const rawPos = !cell.split && cell.violins[cIdx] ? cell.violins[cIdx]!.slot : cIdx;
+    return { pos: isV ? rawPos : nSlots - 1 - rawPos, label: cLbl };
+  });
 
-    ctx.font = `600 ${catFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(txtBase, 0.92);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const slotPxW = area.width / nSlots;
-    cell.categories.forEach((cLbl, cIdx) => {
-      const slotPos =
-        !cell.split && cell.violins[cIdx] ? cell.violins[cIdx]!.slot : cIdx;
-      const fit = truncateCanvasText(ctx, cLbl, Math.max(28 * s, slotPxW - 6 * s));
-      ctx.fillText(fit, dataToCanvasX(slotPos, area, bounds), area.y + area.height + 7 * s);
-    });
-  } else {
-    ctx.font = `500 ${tickFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(inkBase, 0.85);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (const xt of xTicks) {
-      ctx.fillText(formatTickNumber(xt), dataToCanvasX(xt, area, bounds), area.y + area.height + 7 * s);
-    }
-
-    ctx.font = `600 ${catFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(txtBase, 0.92);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    cell.categories.forEach((cLbl, cIdx) => {
-      const rawPos =
-        !cell.split && cell.violins[cIdx] ? cell.violins[cIdx]!.slot : cIdx;
-      const sc = nSlots - 1 - rawPos;
-      const fit = truncateCanvasText(ctx, cLbl, maxLeftW + 4 * s);
-      ctx.fillText(fit, area.x - 8 * s, dataToCanvasY(sc, area, bounds));
-    });
-  }
-  ctx.restore();
+  const layout = renderOrientedAxis2DScaffold(ctx, rect, cs, {
+    label: cell.label,
+    dynamic: cell.dynamic,
+    playing,
+    xlabel: cell.xlabel,
+    ylabel: cell.ylabel,
+    grid: cell.grid,
+    bounds,
+    orient: cell.orientation,
+    xstep: cell.xstep,
+    ystep: cell.ystep,
+    gridAxes: isV ? "y" : "x",
+    catTicks,
+    legendItems,
+    legendPosition: cell.legend,
+  });
+  const { area, effFontScale: s } = layout;
 
   renderAxis2DThresholdFills(ctx, area, bounds, cell.thresholds);
 
@@ -655,48 +517,16 @@ function drawViolinTooltip(
     ["Mean", fmt(v.mean)],
     ["Samples (n)", String(v.n)],
   ];
-
-  ctx.font = `700 11.5px ${cs.font}`;
-  let maxW = ctx.measureText(v.label).width;
-  ctx.font = `500 10.5px ${MONOSPACE_STACK}`;
-  for (const [k, val] of rows) {
-    maxW = Math.max(maxW, ctx.measureText(`${k}:  ${val}`).width);
-  }
-
-  const boxW = maxW + 24;
-  const boxH = 26 + rows.length * 15;
-  let tx = hit.cx + 18;
-  if (tx + boxW > area.x + area.width - 4) tx = hit.cx - boxW - 18;
-  tx = Math.max(area.x + 4, tx);
-  const ty = Math.max(
-    area.y + 4,
-    Math.min(area.y + area.height - boxH - 4, hit.cy - boxH * 0.5),
-  );
-
-  ctx.globalAlpha = alpha;
-  ctx.beginPath();
-  addRoundedRectSubpath(ctx, tx, ty, boxW, boxH, 8);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
-  ctx.fill();
-  ctx.lineWidth = 1.2;
-  ctx.strokeStyle = rgbaString(hit.color, 0.88);
-  ctx.stroke();
-
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = `700 11.5px ${cs.font}`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillText(v.label, tx + 11, ty + 7);
-
-  ctx.font = `500 10.5px ${MONOSPACE_STACK}`;
-  rows.forEach(([k, val], rIdx) => {
-    const ryLine = ty + 24 + rIdx * 15;
-    ctx.fillStyle = "#94a3b8";
-    ctx.textAlign = "left";
-    ctx.fillText(k, tx + 11, ryLine);
-    ctx.fillStyle = rIdx === 0 ? lightenHex(hit.color, 0.35) : "#f8fafc";
-    ctx.textAlign = "right";
-    ctx.fillText(val, tx + boxW - 11, ryLine);
-  });
   ctx.restore();
+  renderKeyValueTooltip(ctx, area, {
+    anchorX: hit.cx,
+    anchorY: hit.cy,
+    offsetX: 18,
+    accentColor: hit.color,
+    title: v.label,
+    rows,
+    highlightRowIndex: 0,
+    font: cs.font,
+    alpha,
+  });
 }

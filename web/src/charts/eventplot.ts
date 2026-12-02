@@ -15,35 +15,23 @@ import {
 } from "../themes";
 import {
   clearStickyHoverTarget,
-  computeAxisTicks,
   dataToCanvasX,
   dataToCanvasY,
-  formatTickNumber,
+  lightenHex,
   pickSeriesColor,
-  renderAxis2DHeaderAndLegend,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
+  renderKeyValueTooltip,
+  renderOrientedAxis2DScaffold,
   resolveStickyHoverTarget,
-  truncateCanvasText,
-  type Axis2DLayout,
   type AxisBounds,
+  type CategoryTickSpec,
   type PlotArea,
 } from "./axis2d";
 import {
   addRoundedRectSubpath,
-  computeCardUiScale,
   renderCardSurfaceAndFrame,
 } from "./base";
-
-function lightenHex(hex: string, u: number): string {
-  const s = hex.trim().replace(/^#/, "");
-  if (s.length < 6) return "#f8fafc";
-  const r = parseInt(s.slice(0, 2), 16) || 56;
-  const g = parseInt(s.slice(2, 4), 16) || 189;
-  const b = parseInt(s.slice(4, 6), 16) || 248;
-  const mix = (c: number) => Math.min(255, Math.round(c + (255 - c) * u));
-  return `#${mix(r).toString(16).padStart(2, "0")}${mix(g).toString(16).padStart(2, "0")}${mix(b).toString(16).padStart(2, "0")}`;
-}
 
 export function computeEventplotBounds(cell: EventplotCellSpec): AxisBounds {
   const isH = cell.orientation === "h";
@@ -149,185 +137,41 @@ export function renderEventplotChart(
 ): void {
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHover);
 
-  const cardUi = computeCardUiScale(rect.width, rect.height);
-  const s = cs.font_scale * cardUi;
   const isRev = cs.variant === "reverse";
-  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
   const isH = cell.orientation === "h";
   const bounds = computeEventplotBounds(cell);
-
-  const epsX = (bounds.xMax - bounds.xMin) * 1e-6;
-  const epsY = (bounds.yMax - bounds.yMin) * 1e-6;
-  const xTicks = computeAxisTicks(bounds.xMin, bounds.xMax, 6, cell.xstep).filter(
-    (t) => t >= bounds.xMin - epsX && t <= bounds.xMax + epsX,
-  );
-  const yTicks = computeAxisTicks(bounds.yMin, bounds.yMax, 6, cell.ystep).filter(
-    (t) => t >= bounds.yMin - epsY && t <= bounds.yMax + epsY,
-  );
-
-  ctx.save();
-  const tickFontPx = Math.max(10, Math.round(11 * s));
-  const catFontPx = Math.max(10, Math.round(11.5 * s));
-  let maxLeftW = 28 * s;
-  if (isH) {
-    ctx.font = `600 ${catFontPx}px ${font}`;
-    for (const ln of cell.lanes) {
-      maxLeftW = Math.max(maxLeftW, Math.min(118 * s, ctx.measureText(ln.label).width));
-    }
-  } else {
-    ctx.font = `500 ${tickFontPx}px ${font}`;
-    for (const yt of yTicks) {
-      maxLeftW = Math.max(maxLeftW, ctx.measureText(`${formatTickNumber(yt)}${cell.unit}`).width);
-    }
-  }
-  ctx.restore();
-
-  const hasHeader = cell.label.trim().length > 0 || cell.dynamic;
-  const topPad = (hasHeader ? 36 : 14) * s;
-  const botPad = (cell.xlabel ? 42 : 26) * s;
-  const leftPad = maxLeftW + (cell.ylabel ? 36 : 18) * s;
-  const area: PlotArea = {
-    x: rect.x + leftPad,
-    y: rect.y + topPad,
-    width: Math.max(40, rect.width - leftPad - 18 * s),
-    height: Math.max(40, rect.height - topPad - botPad),
-  };
-
-  const layout: Axis2DLayout = {
-    area,
-    bounds,
-    xTicks,
-    yTicks,
-    maxYTickWidth: maxLeftW,
-    effFontScale: s,
-    legendPosition: "none",
-    legendRows: [],
-    legendBaseY: rect.y + 12 * s,
-    legendRowHeight: 18 * s,
-  };
-
-  renderAxis2DHeaderAndLegend(
-    ctx,
-    rect,
-    cs,
-    layout,
-    cell.label,
-    cell.dynamic,
-    playing,
-  );
-
   const inkBase = isRev ? cs.reverse_ink : cs.muted;
-  const txtBase = isRev ? cs.reverse_ink : cs.text;
   const nLanes = cell.lanes.length;
   const showRate = cell.rate && cell.rate_x.length >= 2 && cell.rate_x.length === cell.rate_y.length && nLanes >= 1;
-
-  ctx.save();
-  if (cell.grid) {
-    ctx.beginPath();
-    ctx.strokeStyle = rgbaString(inkBase, 0.14);
-    ctx.lineWidth = 1;
-    if (isH) {
-      for (const xt of xTicks) {
-        const px = dataToCanvasX(xt, area, bounds);
-        ctx.moveTo(px, area.y);
-        ctx.lineTo(px, area.y + area.height);
-      }
-    } else {
-      for (const yt of yTicks) {
-        const py = dataToCanvasY(yt, area, bounds);
-        ctx.moveTo(area.x, py);
-        ctx.lineTo(area.x + area.width, py);
-      }
-    }
-    ctx.stroke();
-  }
-
-  ctx.beginPath();
-  ctx.strokeStyle = rgbaString(inkBase, 0.35);
-  ctx.lineWidth = 1.15;
-  ctx.moveTo(area.x, area.y);
-  ctx.lineTo(area.x, area.y + area.height);
-  ctx.lineTo(area.x + area.width, area.y + area.height);
-  ctx.stroke();
-
-  if (isH) {
-    ctx.font = `500 ${tickFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(inkBase, 0.85);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (const xt of xTicks) {
-      ctx.fillText(
-        `${formatTickNumber(xt)}${cell.unit}`,
-        dataToCanvasX(xt, area, bounds),
-        area.y + area.height + 7 * s,
-      );
-    }
-
-    ctx.font = `600 ${catFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(txtBase, 0.92);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    cell.lanes.forEach((ln, idx) => {
-      const sc = nLanes - 1 - (ln.slot ?? idx);
-      const py = dataToCanvasY(sc, area, bounds);
-      const fit = truncateCanvasText(ctx, ln.label, maxLeftW + 4 * s);
-      ctx.fillText(fit, area.x - 8 * s, py);
+  const catTicks: CategoryTickSpec[] = cell.lanes.map((ln, idx) => ({
+    pos: isH ? nLanes - 1 - (ln.slot ?? idx) : (ln.slot ?? idx),
+    label: ln.label,
+  }));
+  if (showRate) {
+    catTicks.push({
+      pos: nLanes - 1 + 0.8,
+      label: "RATE",
+      color: rgbaString(cs.accent, 0.86),
     });
-
-    if (showRate) {
-      ctx.font = `700 ${Math.max(8, Math.round(9.5 * s))}px ${MONOSPACE_STACK}`;
-      ctx.fillStyle = rgbaString(cs.accent, 0.86);
-      ctx.fillText("RATE", area.x - 8 * s, dataToCanvasY(nLanes - 1 + 0.8, area, bounds));
-    }
-  } else {
-    ctx.font = `500 ${tickFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(inkBase, 0.85);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    for (const yt of yTicks) {
-      ctx.fillText(
-        `${formatTickNumber(yt)}${cell.unit}`,
-        area.x - 8 * s,
-        dataToCanvasY(yt, area, bounds),
-      );
-    }
-
-    ctx.font = `600 ${catFontPx}px ${font}`;
-    ctx.fillStyle = rgbaString(txtBase, 0.92);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const slotPxW = area.width / Math.max(1, nLanes + (showRate ? 1 : 0));
-    cell.lanes.forEach((ln, idx) => {
-      const px = dataToCanvasX(ln.slot ?? idx, area, bounds);
-      const fit = truncateCanvasText(ctx, ln.label, Math.max(28 * s, slotPxW - 6 * s));
-      ctx.fillText(fit, px, area.y + area.height + 7 * s);
-    });
-    if (showRate) {
-      ctx.font = `700 ${Math.max(8, Math.round(9.5 * s))}px ${MONOSPACE_STACK}`;
-      ctx.fillStyle = rgbaString(cs.accent, 0.86);
-      ctx.fillText("RATE", dataToCanvasX(nLanes - 1 + 0.8, area, bounds), area.y + area.height + 7 * s);
-    }
   }
 
-  if (cell.xlabel) {
-    ctx.font = `600 ${Math.round(12 * s)}px ${font}`;
-    ctx.fillStyle = rgbaString(inkBase, 0.92);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillText(cell.xlabel, area.x + area.width * 0.5, area.y + area.height + 24 * s);
-  }
-  if (cell.ylabel) {
-    ctx.save();
-    ctx.translate(rect.x + 13 * s, area.y + area.height * 0.5);
-    ctx.rotate(-Math.PI / 2);
-    ctx.font = `600 ${Math.round(12 * s)}px ${font}`;
-    ctx.fillStyle = rgbaString(inkBase, 0.92);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillText(cell.ylabel, 0, 0);
-    ctx.restore();
-  }
-  ctx.restore();
+  const layout = renderOrientedAxis2DScaffold(ctx, rect, cs, {
+    label: cell.label,
+    dynamic: cell.dynamic,
+    playing,
+    xlabel: cell.xlabel,
+    ylabel: cell.ylabel,
+    grid: cell.grid,
+    bounds,
+    orient: cell.orientation,
+    xstep: cell.xstep,
+    ystep: cell.ystep,
+    xSuffix: isH ? cell.unit : "",
+    ySuffix: isH ? "" : cell.unit,
+    gridAxes: isH ? "x" : "y",
+    catTicks,
+  });
+  const { area, effFontScale: s } = layout;
 
   renderAxis2DThresholdFills(ctx, area, bounds, cell.thresholds);
 
@@ -597,47 +441,16 @@ function drawEventplotTooltip(
     ["Event #", `${hit.evIdx + 1} / ${hit.lane.positions.length}`],
   ];
 
-  ctx.font = `700 11.5px ${cs.font}`;
-  let maxW = ctx.measureText(hit.lane.label).width;
-  ctx.font = `500 10.5px ${MONOSPACE_STACK}`;
-  for (const [k, v] of rows) {
-    maxW = Math.max(maxW, ctx.measureText(`${k}:  ${v}`).width);
-  }
-
-  const boxW = maxW + 24;
-  const boxH = 26 + rows.length * 15;
-  let tx = hit.cx + 14;
-  if (tx + boxW > area.x + area.width - 4) tx = hit.cx - boxW - 14;
-  tx = Math.max(area.x + 4, tx);
-  const ty = Math.max(
-    area.y + 4,
-    Math.min(area.y + area.height - boxH - 4, hit.cy - boxH * 0.5),
-  );
-
-  ctx.globalAlpha = alpha;
-  ctx.beginPath();
-  addRoundedRectSubpath(ctx, tx, ty, boxW, boxH, 8);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
-  ctx.fill();
-  ctx.lineWidth = 1.2;
-  ctx.strokeStyle = rgbaString(hit.color, 0.88);
-  ctx.stroke();
-
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = `700 11.5px ${cs.font}`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillText(hit.lane.label, tx + 11, ty + 7);
-
-  ctx.font = `500 10.5px ${MONOSPACE_STACK}`;
-  rows.forEach(([k, v], rIdx) => {
-    const ryLine = ty + 24 + rIdx * 15;
-    ctx.fillStyle = "#94a3b8";
-    ctx.textAlign = "left";
-    ctx.fillText(k, tx + 11, ryLine);
-    ctx.fillStyle = rIdx === 0 ? lightenHex(hit.color, 0.35) : "#f8fafc";
-    ctx.textAlign = "right";
-    ctx.fillText(v, tx + boxW - 11, ryLine);
-  });
   ctx.restore();
+  renderKeyValueTooltip(ctx, area, {
+    anchorX: hit.cx,
+    anchorY: hit.cy,
+    offsetX: 14,
+    accentColor: hit.color,
+    title: hit.lane.label,
+    rows,
+    highlightRowIndex: 0,
+    font: cs.font,
+    alpha,
+  });
 }

@@ -12,11 +12,11 @@ dependencies = [
     "pillow>=10.4.0",
     "websockets>=13.0",
     "pywebview>=5.0",
-    "ruff>=0.17.6",
 ]
 
 [dependency-groups]
 dev = [
+    "ruff>=0.17.6",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "nbformat>=5.10.0",

@@ -14,7 +14,7 @@ import html
 import math
 from typing import Any
 
-from PIL import Image, ImageDraw
+from PIL import ImageDraw
 
 from ..icon import (
     Icon,
@@ -23,16 +23,16 @@ from ..icon import (
     terminal_display_width,
 )
 from ..morph import MorphItem, MorphTimeline, resolve_switch_state
-from ..theme import MONOSPACE_STACK, resolve_cell_style
-from ..threshold import (
-    render_thresholds_pillow_fills,
-    render_thresholds_pillow_overlays,
-    render_thresholds_svg_fills,
-    render_thresholds_svg_overlays,
+from ..theme import resolve_cell_style
+from ._axis2d_render import (
+    Axis2DPillowFrame,
+    Axis2DSvgFrame,
+    render_axis2d_pillow_scaffold,
+    render_axis2d_svg_scaffold,
 )
+from ._common import mix_hex
 from .bar import (
     _expand_bar_icons,
-    _mix_hex,
     _normalize_bar_icon,
     normalize_bar_orientation,
     normalize_bar_sort,
@@ -848,12 +848,14 @@ class Violinplot(Axis2D):
         compiled_th = [th.compile_spec(bx0, bx1, by0, by1) for th in self._thresholds]
 
         return {
-            "id": self.id,
-            "row": self.row,
-            "col": self.col,
-            "row_span": self.row_span,
-            "col_span": self.col_span,
+            **self.to_axis2d_base_dict(
+                theme_dict=theme_dict,
+                icons=icons_dict,
+                thresholds=compiled_th,
+                resolved_style=resolved,
+            ),
             "kind": "violinplot",
+            "color": None,
             "orientation": self.orientation,
             "inner": self.inner,
             "points": self.points,
@@ -867,28 +869,6 @@ class Violinplot(Axis2D):
             "alpha": self.alpha,
             "unit": self.unit,
             "precision": self.precision,
-            "label": self.label,
-            "xlabel": self.xlabel,
-            "ylabel": self.ylabel,
-            "xscale": self.xscale,
-            "yscale": self.yscale,
-            "xlim": list(self.xlim) if self.xlim else None,
-            "ylim": list(self.ylim) if self.ylim else None,
-            "xmin": self.xmin,
-            "xmax": self.xmax,
-            "xstep": self.xstep,
-            "ymin": self.ymin,
-            "ymax": self.ymax,
-            "ystep": self.ystep,
-            "grid": self.grid,
-            "legend": normalize_legend_pos(self.legend),
-            "color": None,
-            "style": dict(self._style_overrides) if self._style_overrides else None,
-            "resolved_style": resolved,
-            "description": self.description,
-            "dynamic": self.is_dynamic,
-            "icons": icons_dict,
-            "thresholds": compiled_th,
             "categories": cats,
             "violins": violins,
             "frames": frames,
@@ -1116,6 +1096,37 @@ def _violin_polygon_data(
     return pts
 
 
+def _build_violinplot_legend_and_cats(
+    cell: Mapping[str, Any],
+    cs: Mapping[str, Any],
+    orient: str,
+) -> tuple[list[dict[str, Any]], list[tuple[float, str]]]:
+    cats = list(cell.get("categories") or ())
+    violins = list(cell.get("violins") or ())
+    n_slots = max(1, len(cats))
+    is_split = bool(cell.get("split", False))
+    thresholds = cell.get("thresholds") or []
+
+    seen_leg: set[str] = set()
+    leg_items: list[dict[str, Any]] = []
+    if is_split:
+        for idx_v, v in enumerate(violins):
+            vl = str(v.get("label", "")).strip()
+            if vl and vl not in seen_leg:
+                seen_leg.add(vl)
+                leg_items.append({"label": vl, "color": v.get("color") or pick_series_color(None, idx_v, cs["accent"]), "linestyle": "solid"})
+    for th in thresholds:
+        if th.get("in_legend") and str(th.get("label", "")).strip():
+            leg_items.append({"label": th["label"], "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")})
+
+    cat_ticks: list[tuple[float, str]] = []
+    for idx_c, c_lbl in enumerate(cats):
+        raw_sc = float(violins[idx_c]["slot"]) if (not is_split and idx_c < len(violins)) else float(idx_c)
+        sc_c = float(n_slots - 1) - raw_sc if orient == "h" else raw_sc
+        cat_ticks.append((sc_c, str(c_lbl)))
+    return leg_items, cat_ticks
+
+
 def _render_violinplot_pillow(
     tdraw: ImageDraw.ImageDraw,
     cell: dict[str, Any],
@@ -1128,11 +1139,8 @@ def _render_violinplot_pillow(
     s: float,
     helpers: dict[str, Any],
 ) -> None:
-    load_font = helpers["load_font"]
     rgba = helpers["rgba"]
     icons_map: dict[str, Any] = helpers.get("icons") or cell.get("icons") or {}
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
     orient = str(cell.get("orientation", "v"))
     inner = str(cell.get("inner", "box"))
     showpoints = bool(cell.get("points", False))
@@ -1142,227 +1150,130 @@ def _render_violinplot_pillow(
     lw = max(1, int(round(float(cell.get("linewidth", 1.8)) * s)))
     alpha = float(cell.get("alpha", 0.78))
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = fscale * card_ui
-
     cats = list(cell.get("categories") or ())
     violins = list(cell.get("violins") or ())
     n_slots = max(1, len(cats))
-    thresholds = cell.get("thresholds") or []
-
-    seen_leg: set[str] = set()
-    leg_items_all: list[dict[str, Any]] = []
-    if is_split:
-        for idx_v, v in enumerate(violins):
-            vl = str(v.get("label", "")).strip()
-            if vl and vl not in seen_leg:
-                seen_leg.add(vl)
-                leg_items_all.append({"label": vl, "color": v.get("color") or pick_series_color(None, idx_v, cs["accent"]), "linestyle": "solid"})
-    for th in thresholds:
-        if th.get("in_legend") and str(th.get("label", "")).strip():
-            leg_items_all.append({"label": th["label"], "color": th.get("color"), "linestyle": th.get("linestyle", "dashed")})
-
-    leg_mode = normalize_legend_pos(cell.get("legend", False))
-    eff_leg = leg_mode if leg_items_all else "none"
-
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    xlabel = str(cell.get("xlabel", "")).strip()
-    ylabel = str(cell.get("ylabel", "")).strip()
-
-    ink_hex = cs["reverse_ink"] if is_rev else cs["muted"]
-    ink_op = float(cs["muted_opacity"]) if is_rev else 0.85
-    txt_hex = cs["reverse_ink"] if is_rev else cs["text"]
-    txt_op = float(cs["text_opacity"])
-
-    f_hdr = load_font(int(round(14.0 * fscale * s)), bold=True, mono=is_mono)
-    f_leg = load_font(int(round(11.5 * fscale * s)), bold=True, mono=is_mono)
-    f_tick = load_font(int(round(11.0 * fscale * s)), bold=False, mono=is_mono)
-    f_cat = load_font(int(round(11.5 * fscale * s)), bold=True, mono=is_mono)
-
-    pad_x = 20.0 * s
-    leg_row_h = 18.0 * fscale * s
-    leg_rows = (
-        _pack_legend_rows(leg_items_all, cs, is_rev, cw - pad_x * 2.0, lambda lbl: tdraw.textlength(lbl, font=f_leg), 19.0 * fscale * s, 16.0 * fscale * s)
-        if eff_leg != "none"
-        else []
-    )
-    leg_h = len(leg_rows) * leg_row_h + (6.0 * s if leg_rows else 0.0)
-    top_leg_y0 = (34.0 if has_header else 12.0) * fscale * s
-    top_pad = top_leg_y0 + (leg_h if eff_leg == "top" else 4.0 * s)
-    axes_bot_h = (42.0 if xlabel else 26.0) * fscale * s
-    bot_pad = axes_bot_h + (leg_h if eff_leg == "bottom" else 0.0)
-
-    if label:
-        fit_hdr = _truncate_text_pillow(tdraw, label, f_hdr, cw - pad_x * 2.0)
-        tdraw.text((pad_x, 13.0 * fscale * s), fit_hdr, fill=rgba(txt_hex, txt_op), font=f_hdr, anchor="lt")
+    leg_items, cat_ticks = _build_violinplot_legend_and_cats(cell, cs, orient)
 
     x0, x1, y0, y1 = compute_violinplot_bounds(cell)
     eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
     x_ticks = [t for t in compute_axis_ticks(x0, x1, 5, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
     y_ticks = [t for t in compute_axis_ticks(y0, y1, 5, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
 
-    if orient == "v":
-        max_left_w = max((tdraw.textlength(format_tick_number(t), font=f_tick) for t in y_ticks), default=22.0 * s)
-    else:
-        max_left_w = min(115.0 * fscale * s, max((tdraw.textlength(c, font=f_cat) for c in cats), default=28.0 * s))
+    def draw_data(frame: Axis2DPillowFrame) -> None:
+        pdraw = frame.pdraw
+        to_lx, to_ly = frame.to_local_x, frame.to_local_y
+        hw = vw_base * 0.5
 
-    ax_x = max_left_w + (36.0 if ylabel else 18.0) * fscale * s
-    ax_y = top_pad
-    ax_w = max(40.0 * s, cw - ax_x - 18.0 * s)
-    ax_h = max(40.0 * s, ch - top_pad - bot_pad)
+        for idx, v in enumerate(violins):
+            v_col = str(v.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            raw_slot = float(v.get("slot", idx))
+            sc = float(n_slots - 1) - raw_slot if orient == "h" else raw_slot
+            side = str(v.get("side", "both"))
+            gv = [float(x) for x in (v.get("grid_v") or ())]
+            dens = [float(x) for x in (v.get("dens") or ())]
 
-    def to_lx(xv: float) -> float:
-        return ((xv - x0) / (x1 - x0)) * ax_w
+            poly_d = _violin_polygon_data(sc, hw, side, is_split, gv, dens, orient)
+            if len(poly_d) >= 4:
+                poly_px = [(to_lx(p[0]), to_ly(p[1])) for p in poly_d]
+                pdraw.polygon(poly_px, fill=rgba(v_col, alpha * 0.42))
+                pdraw.line([*poly_px, poly_px[0]], fill=rgba(v_col, min(1.0, alpha + 0.18)), width=lw)
 
-    def to_ly(yv: float) -> float:
-        return ax_h - ((yv - y0) / (y1 - y0)) * ax_h
+            if showpoints or inner == "points":
+                pt_r = 2.3 * s
+                for u_off, yv in v.get("jitter_pts") or ():
+                    if side == "right" and showpoints:
+                        c_pos = sc - (0.10 + 0.62 * abs(float(u_off))) * hw
+                    elif side == "left" and showpoints:
+                        c_pos = sc + (0.10 + 0.62 * abs(float(u_off))) * hw
+                    else:
+                        loc_d = _interp_1d_profile(gv, dens, float(yv))
+                        c_pos = sc + float(u_off) * hw * max(0.12, loc_d * 0.65)
+                    jx = to_lx(c_pos if orient == "v" else float(yv))
+                    jy = to_ly(float(yv) if orient == "v" else c_pos)
+                    pdraw.ellipse([jx - pt_r, jy - pt_r, jx + pt_r, jy + pt_r], fill=rgba(v_col, 0.55))
 
-    if cell.get("grid", True):
-        g_col = rgba(ink_hex, 0.16)
-        if orient == "v":
-            for yt in y_ticks:
-                py = ax_y + to_ly(yt)
-                tdraw.line([(ax_x, py), (ax_x + ax_w, py)], fill=g_col, width=max(1, int(round(s))))
-        else:
-            for xt in x_ticks:
-                px = ax_x + to_lx(xt)
-                tdraw.line([(px, ax_y), (px, ax_y + ax_h)], fill=g_col, width=max(1, int(round(s))))
-
-    pw_i, ph_i = max(4, int(round(ax_w))), max(4, int(round(ax_h)))
-    plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
-    if thresholds:
-        plot_layer = render_thresholds_pillow_fills(plot_layer, thresholds, to_lx, to_ly, rgba)
-    pdraw = ImageDraw.Draw(plot_layer)
-
-    hw = vw_base * 0.5
-    for idx, v in enumerate(violins):
-        v_col = str(v.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        raw_slot = float(v.get("slot", idx))
-        sc = float(n_slots - 1) - raw_slot if orient == "h" else raw_slot
-        side = str(v.get("side", "both"))
-        gv = [float(x) for x in (v.get("grid_v") or ())]
-        dens = [float(x) for x in (v.get("dens") or ())]
-
-        # 1. Violin KDE body
-        poly_d = _violin_polygon_data(sc, hw, side, is_split, gv, dens, orient)
-        if len(poly_d) >= 4:
-            poly_px = [(to_lx(p[0]), to_ly(p[1])) for p in poly_d]
-            pdraw.polygon(poly_px, fill=rgba(v_col, alpha * 0.42))
-            pdraw.line([*poly_px, poly_px[0]], fill=rgba(v_col, min(1.0, alpha + 0.18)), width=lw)
-
-        # 2. Optional raincloud / inner jittered points
-        if showpoints or inner == "points":
-            pt_r = 2.3 * s
-            for u_off, yv in v.get("jitter_pts") or ():
-                if side == "right" and showpoints:
-                    c_pos = sc - (0.10 + 0.62 * abs(float(u_off))) * hw
-                elif side == "left" and showpoints:
-                    c_pos = sc + (0.10 + 0.62 * abs(float(u_off))) * hw
+            q1, med, q3 = float(v["q1"]), float(v["med"]), float(v["q3"])
+            wlo, whi = float(v["whislo"]), float(v["whishi"])
+            if inner == "box":
+                off_c = (-hw * 0.14 if side == "left" else (hw * 0.14 if side == "right" else 0.0))
+                bc = sc + off_c
+                ibw = hw * (0.10 if side != "both" else 0.13)
+                if orient == "v":
+                    pdraw.line([(to_lx(bc), to_ly(wlo)), (to_lx(bc), to_ly(whi))], fill=rgba("#0f172a", 0.88), width=max(1, int(round(1.6 * s))))
+                    rx0, rx1 = sorted((to_lx(bc - ibw), to_lx(bc + ibw)))
+                    ry0, ry1 = sorted((to_ly(q3), to_ly(q1)))
+                    pdraw.rounded_rectangle([rx0, ry0, max(rx0 + 1, rx1), max(ry0 + 1, ry1)], radius=max(1, int(2 * s)), fill=rgba("#0f172a", 0.88), outline=rgba(mix_hex(v_col, "#ffffff", 0.35), 0.9), width=max(1, int(round(s))))
+                    mx_p, my_p = to_lx(bc), to_ly(med)
                 else:
-                    loc_d = _interp_1d_profile(gv, dens, float(yv))
-                    c_pos = sc + float(u_off) * hw * max(0.12, loc_d * 0.65)
-                jx = to_lx(c_pos if orient == "v" else float(yv))
-                jy = to_ly(float(yv) if orient == "v" else c_pos)
-                pdraw.ellipse([jx - pt_r, jy - pt_r, jx + pt_r, jy + pt_r], fill=rgba(v_col, 0.55))
+                    pdraw.line([(to_lx(wlo), to_ly(bc)), (to_lx(whi), to_ly(bc))], fill=rgba("#0f172a", 0.88), width=max(1, int(round(1.6 * s))))
+                    rx0, rx1 = sorted((to_lx(q1), to_lx(q3)))
+                    ry0, ry1 = sorted((to_ly(bc + ibw), to_ly(bc - ibw)))
+                    pdraw.rounded_rectangle([rx0, ry0, max(rx0 + 1, rx1), max(ry0 + 1, ry1)], radius=max(1, int(2 * s)), fill=rgba("#0f172a", 0.88), outline=rgba(mix_hex(v_col, "#ffffff", 0.35), 0.9), width=max(1, int(round(s))))
+                    mx_p, my_p = to_lx(med), to_ly(bc)
+                mr = 2.8 * s
+                pdraw.ellipse([mx_p - mr, my_p - mr, mx_p + mr, my_p + mr], fill=rgba("#ffffff", 0.98))
+            elif inner == "quartiles":
+                seam = hw * 0.03 if is_split else 0.0
+                for qv, is_med in ((q1, False), (med, True), (q3, False)):
+                    d_q = _interp_1d_profile(gv, dens, qv)
+                    c_a = (sc - seam - d_q * (hw - seam)) if side in ("both", "left") else (sc + seam)
+                    c_b = (sc + seam + d_q * (hw - seam)) if side in ("both", "right") else (sc - seam)
+                    pts_q = [(to_lx(c_a), to_ly(qv)), (to_lx(c_b), to_ly(qv))] if orient == "v" else [(to_lx(qv), to_ly(c_a)), (to_lx(qv), to_ly(c_b))]
+                    _draw_dashed_polyline_pillow(
+                        pdraw,
+                        pts_q,
+                        rgba("#ffffff" if is_med else mix_hex(v_col, "#ffffff", 0.5), 0.92 if is_med else 0.78),
+                        max(2 if is_med else 1, int(round((2.2 if is_med else 1.4) * s))),
+                        "solid" if is_med else "dashed",
+                        s,
+                    )
+            elif inner == "stick":
+                for _, yv in (v.get("jitter_pts") or ())[:90]:
+                    d_s = _interp_1d_profile(gv, dens, float(yv)) * 0.75
+                    c_a = sc - d_s * hw if side != "right" else sc
+                    c_b = sc + d_s * hw if side != "left" else sc
+                    pts_s = [(to_lx(c_a), to_ly(float(yv))), (to_lx(c_b), to_ly(float(yv)))] if orient == "v" else [(to_lx(float(yv)), to_ly(c_a)), (to_lx(float(yv)), to_ly(c_b))]
+                    pdraw.line(pts_s, fill=rgba("#ffffff", 0.35), width=max(1, int(round(s))))
 
-        # 3. Inner anatomy ('box', 'quartiles', 'stick')
-        q1, med, q3 = float(v["q1"]), float(v["med"]), float(v["q3"])
-        wlo, whi = float(v["whislo"]), float(v["whishi"])
-        if inner == "box":
-            off_c = (-hw * 0.14 if side == "left" else (hw * 0.14 if side == "right" else 0.0))
-            bc = sc + off_c
-            ibw = hw * (0.10 if side != "both" else 0.13)
-            if orient == "v":
-                pdraw.line([(to_lx(bc), to_ly(wlo)), (to_lx(bc), to_ly(whi))], fill=rgba("#0f172a", 0.88), width=max(1, int(round(1.6 * s))))
-                rx0, rx1 = sorted((to_lx(bc - ibw), to_lx(bc + ibw)))
-                ry0, ry1 = sorted((to_ly(q3), to_ly(q1)))
-                pdraw.rounded_rectangle([rx0, ry0, max(rx0 + 1, rx1), max(ry0 + 1, ry1)], radius=max(1, int(2 * s)), fill=rgba("#0f172a", 0.88), outline=rgba(_mix_hex(v_col, "#ffffff", 0.35), 0.9), width=max(1, int(round(s))))
-                mx_p, my_p = to_lx(bc), to_ly(med)
-            else:
-                pdraw.line([(to_lx(wlo), to_ly(bc)), (to_lx(whi), to_ly(bc))], fill=rgba("#0f172a", 0.88), width=max(1, int(round(1.6 * s))))
-                rx0, rx1 = sorted((to_lx(q1), to_lx(q3)))
-                ry0, ry1 = sorted((to_ly(bc + ibw), to_ly(bc - ibw)))
-                pdraw.rounded_rectangle([rx0, ry0, max(rx0 + 1, rx1), max(ry0 + 1, ry1)], radius=max(1, int(2 * s)), fill=rgba("#0f172a", 0.88), outline=rgba(_mix_hex(v_col, "#ffffff", 0.35), 0.9), width=max(1, int(round(s))))
-                mx_p, my_p = to_lx(med), to_ly(bc)
-            mr = 2.8 * s
-            pdraw.ellipse([mx_p - mr, my_p - mr, mx_p + mr, my_p + mr], fill=rgba("#ffffff", 0.98))
-        elif inner == "quartiles":
-            seam = hw * 0.03 if is_split else 0.0
-            for qv, is_med in ((q1, False), (med, True), (q3, False)):
-                d_q = _interp_1d_profile(gv, dens, qv)
-                c_a = (sc - seam - d_q * (hw - seam)) if side in ("both", "left") else (sc + seam)
-                c_b = (sc + seam + d_q * (hw - seam)) if side in ("both", "right") else (sc - seam)
-                pts_q = [(to_lx(c_a), to_ly(qv)), (to_lx(c_b), to_ly(qv))] if orient == "v" else [(to_lx(qv), to_ly(c_a)), (to_lx(qv), to_ly(c_b))]
-                _draw_dashed_polyline_pillow(
-                    pdraw,
-                    pts_q,
-                    rgba("#ffffff" if is_med else _mix_hex(v_col, "#ffffff", 0.5), 0.92 if is_med else 0.78),
-                    max(2 if is_med else 1, int(round((2.2 if is_med else 1.4) * s))),
-                    "solid" if is_med else "dashed",
-                    s,
-                )
-        elif inner == "stick":
-            for _, yv in (v.get("jitter_pts") or ())[:90]:
-                d_s = _interp_1d_profile(gv, dens, float(yv)) * 0.75
-                c_a = sc - d_s * hw if side != "right" else sc
-                c_b = sc + d_s * hw if side != "left" else sc
-                pts_s = [(to_lx(c_a), to_ly(float(yv))), (to_lx(c_b), to_ly(float(yv)))] if orient == "v" else [(to_lx(float(yv)), to_ly(c_a)), (to_lx(float(yv)), to_ly(c_b))]
-                pdraw.line(pts_s, fill=rgba("#ffffff", 0.35), width=max(1, int(round(s))))
+            if showmeans:
+                mv = float(v["mean"])
+                mx_m = to_lx(sc if orient == "v" else mv)
+                my_m = to_ly(mv if orient == "v" else sc)
+                dr = 3.8 * s
+                pdraw.polygon([(mx_m, my_m - dr), (mx_m + dr, my_m), (mx_m, my_m + dr), (mx_m - dr, my_m)], fill=rgba("#ffffff", 0.95), outline=rgba(v_col, 1.0))
 
-        if showmeans:
-            mv = float(v["mean"])
-            mx_m = to_lx(sc if orient == "v" else mv)
-            my_m = to_ly(mv if orient == "v" else sc)
-            dr = 3.8 * s
-            pdraw.polygon([(mx_m, my_m - dr), (mx_m + dr, my_m), (mx_m, my_m + dr), (mx_m - dr, my_m)], fill=rgba("#ffffff", 0.95), outline=rgba(v_col, 1.0))
+            ic_id = v.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                ic_px = 18.0 * frame.fscale * s
+                top_v = float(gv[-1]) if gv else whi
+                ix = to_lx(sc) if orient == "v" else (to_lx(top_v) + ic_px * 0.72)
+                iy = (to_ly(top_v) - ic_px * 0.72) if orient == "v" else to_ly(sc)
+                draw_icon_on_pillow(frame.plot_layer, icons_map[ic_id], ix, iy, ic_px, v_col)
 
-        ic_id = v.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            ic_px = 18.0 * fscale * s
-            top_v = float(gv[-1]) if gv else whi
-            ix = to_lx(sc) if orient == "v" else (to_lx(top_v) + ic_px * 0.72)
-            iy = (to_ly(top_v) - ic_px * 0.72) if orient == "v" else to_ly(sc)
-            draw_icon_on_pillow(plot_layer, icons_map[ic_id], ix, iy, ic_px, v_col)
-
-    if thresholds:
-        render_thresholds_pillow_overlays(
-            plot_layer, thresholds, to_lx, to_ly, rgba, load_font, fscale, s, is_mono, _draw_dashed_polyline_pillow
-        )
-
-    tdraw._image.alpha_composite(plot_layer, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
-
-    sp_col = rgba(ink_hex, 0.36)
-    tdraw.line([(ax_x, ax_y), (ax_x, ax_y + ax_h), (ax_x + ax_w, ax_y + ax_h)], fill=sp_col, width=max(1, int(round(1.2 * s))))
-
-    if orient == "v":
-        for yt in y_ticks:
-            tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(yt)), format_tick_number(yt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
-        slot_px_w = ax_w / max(1, n_slots)
-        for idx_c, c_lbl in enumerate(cats):
-            sc_c = float(violins[idx_c]["slot"]) if (not is_split and idx_c < len(violins)) else float(idx_c)
-            fit_c = _truncate_text_pillow(tdraw, c_lbl, f_cat, max(28.0 * s, slot_px_w - 6.0 * s))
-            tdraw.text((ax_x + to_lx(sc_c), ax_y + ax_h + 7.0 * s), fit_c, fill=rgba(txt_hex, 0.92), font=f_cat, anchor="mt")
-    else:
-        for xt in x_ticks:
-            tdraw.text((ax_x + to_lx(xt), ax_y + ax_h + 7.0 * s), format_tick_number(xt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
-        for idx_c, c_lbl in enumerate(cats):
-            raw_sc = float(violins[idx_c]["slot"]) if (not is_split and idx_c < len(violins)) else float(idx_c)
-            sc_c = float(n_slots - 1) - raw_sc
-            fit_c = _truncate_text_pillow(tdraw, c_lbl, f_cat, max_left_w + 4.0 * s)
-            tdraw.text((ax_x - 8.0 * s, ax_y + to_ly(sc_c)), fit_c, fill=rgba(txt_hex, 0.92), font=f_cat, anchor="rm")
-
-    if leg_rows:
-        base_leg_y = top_leg_y0 if eff_leg == "top" else (ax_y + ax_h + axes_bot_h)
-        sw_len, sw_gap, it_gap = 14.0 * fscale * s, 5.0 * fscale * s, 16.0 * fscale * s
-        for r_i, row_items in enumerate(leg_rows):
-            leg_cy = base_leg_y + (r_i + 0.5) * leg_row_h
-            cur_x = pad_x
-            for s_lbl, s_col, ls, item_w in row_items:
-                _draw_dashed_polyline_pillow(tdraw, [(cur_x, leg_cy), (cur_x + sw_len, leg_cy)], rgba(s_col, 1.0), max(1, int(round(2.4 * s))), ls, s)
-                tdraw.text((cur_x + sw_len + sw_gap, leg_cy), s_lbl, fill=rgba(txt_hex, min(1.0, txt_op * 0.92)), font=f_leg, anchor="lm")
-                cur_x += item_w + it_gap
+    render_axis2d_pillow_scaffold(
+        tdraw,
+        cell,
+        cs,
+        cw,
+        ch,
+        rw,
+        rh,
+        fscale,
+        s,
+        helpers,
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        cat_ticks=cat_ticks,
+        legend_items=leg_items,
+        grid_axes="y" if orient == "v" else "x",
+        draw_data=draw_data,
+    )
 
 
 def _render_violinplot_svg(
@@ -1373,9 +1284,6 @@ def _render_violinplot_svg(
     rw: float,
     rh: float,
 ) -> list[str]:
-    is_mono = cs["variant"] == "text"
-    is_rev = cs["variant"] == "reverse"
-    fam_esc = html.escape(MONOSPACE_STACK if is_mono else cs["font"], quote=True)
     orient = str(cell.get("orientation", "v"))
     inner = str(cell.get("inner", "box"))
     showpoints = bool(cell.get("points", False))
@@ -1385,104 +1293,100 @@ def _render_violinplot_svg(
     alpha = float(cell.get("alpha", 0.78))
     icons_map: dict[str, Any] = cell.get("icons") or {}
 
-    r_ui = min(rw / 620.0, rh / 360.0)
-    card_ui = min(2.2, 1.0 + (r_ui - 1.0) * 0.52) if r_ui > 1.05 else 1.0
-    fscale = float(cs["font_scale"]) * card_ui
-
     cats = list(cell.get("categories") or ())
     violins = list(cell.get("violins") or ())
     n_slots = max(1, len(cats))
-    thresholds = cell.get("thresholds") or []
-    label = str(cell.get("label", "")).strip()
-    has_header = bool(label) or bool(cell.get("dynamic"))
-    ink_hex = html.escape(cs["reverse_ink"] if is_rev else cs["muted"])
-    txt_hex = html.escape(cs["reverse_ink"] if is_rev else cs["text"])
+    leg_items, cat_ticks = _build_violinplot_legend_and_cats(cell, cs, orient)
 
     x0, x1, y0, y1 = compute_violinplot_bounds(cell)
-    left_pad = (76.0 if orient == "h" else 46.0) * fscale
-    top_pad = (38.0 if has_header else 14.0) * fscale
-    bot_pad = 30.0 * fscale
-    ax_x, ax_y = rx + left_pad, ry + top_pad
-    ax_w, ax_h = max(40.0, rw - left_pad - 18.0), max(40.0, rh - top_pad - bot_pad)
+    eps_x, eps_y = (x1 - x0) * 1e-6, (y1 - y0) * 1e-6
+    x_ticks = [t for t in compute_axis_ticks(x0, x1, 5, step=cell.get("xstep")) if x0 - eps_x <= t <= x1 + eps_x]
+    y_ticks = [t for t in compute_axis_ticks(y0, y1, 5, step=cell.get("ystep")) if y0 - eps_y <= t <= y1 + eps_y]
 
-    def to_sx(xv: float) -> float:
-        return ax_x + ((xv - x0) / (x1 - x0)) * ax_w
+    def draw_data(frame: Axis2DSvgFrame) -> list[str]:
+        out: list[str] = []
+        to_sx, to_sy = frame.to_svg_x, frame.to_svg_y
+        hw = vw_base * 0.5
+        for idx, v in enumerate(violins):
+            v_col = str(v.get("color") or "") or pick_series_color(None, idx, cs["accent"])
+            v_esc = html.escape(v_col)
+            raw_slot = float(v.get("slot", idx))
+            sc = float(n_slots - 1) - raw_slot if orient == "h" else raw_slot
+            side = str(v.get("side", "both"))
+            gv = [float(x) for x in (v.get("grid_v") or ())]
+            dens = [float(x) for x in (v.get("dens") or ())]
 
-    def to_sy(yv: float) -> float:
-        return ax_y + ax_h - ((yv - y0) / (y1 - y0)) * ax_h
+            poly_d = _violin_polygon_data(sc, hw, side, is_split, gv, dens, orient)
+            if len(poly_d) >= 4:
+                cmds = [f"M {to_sx(poly_d[0][0]):.2f} {to_sy(poly_d[0][1]):.2f}"] + [f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in poly_d[1:]]
+                out.append(f'  <path d="{" ".join(cmds)} Z" fill="{v_esc}" fill-opacity="{alpha * 0.42:.2f}" stroke="{v_esc}" stroke-width="{lw:.2f}" stroke-linejoin="round" />')
 
-    out: list[str] = []
-    if label:
-        out.append(f'  <text x="{rx + 20.0:.1f}" y="{ry + 24.0 * fscale:.1f}" fill="{txt_hex}" font-family="{fam_esc}" font-size="{14.0 * fscale:.1f}" font-weight="700">{html.escape(label)}</text>')
+            if showpoints or inner == "points":
+                for u_off, yv in v.get("jitter_pts") or ():
+                    c_pos = (sc - (0.10 + 0.62 * abs(float(u_off))) * hw) if (side == "right" and showpoints) else ((sc + (0.10 + 0.62 * abs(float(u_off))) * hw) if (side == "left" and showpoints) else sc + float(u_off) * hw * 0.35)
+                    jx = to_sx(c_pos if orient == "v" else float(yv))
+                    jy = to_sy(float(yv) if orient == "v" else c_pos)
+                    out.append(f'  <circle cx="{jx:.2f}" cy="{jy:.2f}" r="2.2" fill="{v_esc}" fill-opacity="0.55" />')
 
-    if thresholds:
-        out.extend(render_thresholds_svg_fills(thresholds, to_sx, to_sy))
-
-    hw = vw_base * 0.5
-    for idx, v in enumerate(violins):
-        v_col = str(v.get("color") or "") or pick_series_color(None, idx, cs["accent"])
-        v_esc = html.escape(v_col)
-        raw_slot = float(v.get("slot", idx))
-        sc = float(n_slots - 1) - raw_slot if orient == "h" else raw_slot
-        side = str(v.get("side", "both"))
-        gv = [float(x) for x in (v.get("grid_v") or ())]
-        dens = [float(x) for x in (v.get("dens") or ())]
-
-        poly_d = _violin_polygon_data(sc, hw, side, is_split, gv, dens, orient)
-        if len(poly_d) >= 4:
-            cmds = [f"M {to_sx(poly_d[0][0]):.2f} {to_sy(poly_d[0][1]):.2f}"] + [f"L {to_sx(p[0]):.2f} {to_sy(p[1]):.2f}" for p in poly_d[1:]]
-            out.append(f'  <path d="{" ".join(cmds)} Z" fill="{v_esc}" fill-opacity="{alpha * 0.42:.2f}" stroke="{v_esc}" stroke-width="{lw:.2f}" stroke-linejoin="round" />')
-
-        if showpoints or inner == "points":
-            for u_off, yv in v.get("jitter_pts") or ():
-                c_pos = (sc - (0.10 + 0.62 * abs(float(u_off))) * hw) if (side == "right" and showpoints) else ((sc + (0.10 + 0.62 * abs(float(u_off))) * hw) if (side == "left" and showpoints) else sc + float(u_off) * hw * 0.35)
-                jx = to_sx(c_pos if orient == "v" else float(yv))
-                jy = to_sy(float(yv) if orient == "v" else c_pos)
-                out.append(f'  <circle cx="{jx:.2f}" cy="{jy:.2f}" r="2.2" fill="{v_esc}" fill-opacity="0.55" />')
-
-        q1, med, q3 = float(v["q1"]), float(v["med"]), float(v["q3"])
-        wlo, whi = float(v["whislo"]), float(v["whishi"])
-        if inner == "box":
-            off_c = (-hw * 0.14 if side == "left" else (hw * 0.14 if side == "right" else 0.0))
-            bc = sc + off_c
-            ibw = hw * 0.12
-            if orient == "v":
-                out.append(f'  <line x1="{to_sx(bc):.2f}" y1="{to_sy(wlo):.2f}" x2="{to_sx(bc):.2f}" y2="{to_sy(whi):.2f}" stroke="#0f172a" stroke-width="1.6" />')
-                rx0, rx1 = sorted((to_sx(bc - ibw), to_sx(bc + ibw)))
-                ry0, ry1 = sorted((to_sy(q3), to_sy(q1)))
-                out.append(f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1 - rx0):.2f}" height="{max(1.0, ry1 - ry0):.2f}" rx="2" fill="#0f172a" />')
-                out.append(f'  <circle cx="{to_sx(bc):.2f}" cy="{to_sy(med):.2f}" r="2.8" fill="#ffffff" />')
-            else:
-                out.append(f'  <line x1="{to_sx(wlo):.2f}" y1="{to_sy(bc):.2f}" x2="{to_sx(whi):.2f}" y2="{to_sy(bc):.2f}" stroke="#0f172a" stroke-width="1.6" />')
-                rx0, rx1 = sorted((to_sx(q1), to_sx(q3)))
-                ry0, ry1 = sorted((to_sy(bc + ibw), to_sy(bc - ibw)))
-                out.append(f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1 - rx0):.2f}" height="{max(1.0, ry1 - ry0):.2f}" rx="2" fill="#0f172a" />')
-                out.append(f'  <circle cx="{to_sx(med):.2f}" cy="{to_sy(bc):.2f}" r="2.8" fill="#ffffff" />')
-        elif inner == "quartiles":
-            seam = hw * 0.03 if is_split else 0.0
-            for qv, is_med in ((q1, False), (med, True), (q3, False)):
-                d_q = _interp_1d_profile(gv, dens, qv)
-                c_a = (sc - seam - d_q * (hw - seam)) if side in ("both", "left") else (sc + seam)
-                c_b = (sc + seam + d_q * (hw - seam)) if side in ("both", "right") else (sc - seam)
-                dash = "" if is_med else ' stroke-dasharray="3.5 2.5"'
+            q1, med, q3 = float(v["q1"]), float(v["med"]), float(v["q3"])
+            wlo, whi = float(v["whislo"]), float(v["whishi"])
+            if inner == "box":
+                off_c = (-hw * 0.14 if side == "left" else (hw * 0.14 if side == "right" else 0.0))
+                bc = sc + off_c
+                ibw = hw * 0.12
                 if orient == "v":
-                    out.append(f'  <line x1="{to_sx(c_a):.2f}" y1="{to_sy(qv):.2f}" x2="{to_sx(c_b):.2f}" y2="{to_sy(qv):.2f}" stroke="#ffffff" stroke-width="{2.1 if is_med else 1.3:.1f}"{dash} />')
+                    out.append(f'  <line x1="{to_sx(bc):.2f}" y1="{to_sy(wlo):.2f}" x2="{to_sx(bc):.2f}" y2="{to_sy(whi):.2f}" stroke="#0f172a" stroke-width="1.6" />')
+                    rx0, rx1 = sorted((to_sx(bc - ibw), to_sx(bc + ibw)))
+                    ry0, ry1 = sorted((to_sy(q3), to_sy(q1)))
+                    out.append(f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1 - rx0):.2f}" height="{max(1.0, ry1 - ry0):.2f}" rx="2" fill="#0f172a" />')
+                    out.append(f'  <circle cx="{to_sx(bc):.2f}" cy="{to_sy(med):.2f}" r="2.8" fill="#ffffff" />')
                 else:
-                    out.append(f'  <line x1="{to_sx(qv):.2f}" y1="{to_sy(c_a):.2f}" x2="{to_sx(qv):.2f}" y2="{to_sy(c_b):.2f}" stroke="#ffffff" stroke-width="{2.1 if is_med else 1.3:.1f}"{dash} />')
+                    out.append(f'  <line x1="{to_sx(wlo):.2f}" y1="{to_sy(bc):.2f}" x2="{to_sx(whi):.2f}" y2="{to_sy(bc):.2f}" stroke="#0f172a" stroke-width="1.6" />')
+                    rx0, rx1 = sorted((to_sx(q1), to_sx(q3)))
+                    ry0, ry1 = sorted((to_sy(bc + ibw), to_sy(bc - ibw)))
+                    out.append(f'  <rect x="{rx0:.2f}" y="{ry0:.2f}" width="{max(1.0, rx1 - rx0):.2f}" height="{max(1.0, ry1 - ry0):.2f}" rx="2" fill="#0f172a" />')
+                    out.append(f'  <circle cx="{to_sx(med):.2f}" cy="{to_sy(bc):.2f}" r="2.8" fill="#ffffff" />')
+            elif inner == "quartiles":
+                seam = hw * 0.03 if is_split else 0.0
+                for qv, is_med in ((q1, False), (med, True), (q3, False)):
+                    d_q = _interp_1d_profile(gv, dens, qv)
+                    c_a = (sc - seam - d_q * (hw - seam)) if side in ("both", "left") else (sc + seam)
+                    c_b = (sc + seam + d_q * (hw - seam)) if side in ("both", "right") else (sc - seam)
+                    dash = "" if is_med else ' stroke-dasharray="3.5 2.5"'
+                    if orient == "v":
+                        out.append(f'  <line x1="{to_sx(c_a):.2f}" y1="{to_sy(qv):.2f}" x2="{to_sx(c_b):.2f}" y2="{to_sy(qv):.2f}" stroke="#ffffff" stroke-width="{2.1 if is_med else 1.3:.1f}"{dash} />')
+                    else:
+                        out.append(f'  <line x1="{to_sx(qv):.2f}" y1="{to_sy(c_a):.2f}" x2="{to_sx(qv):.2f}" y2="{to_sy(c_b):.2f}" stroke="#ffffff" stroke-width="{2.1 if is_med else 1.3:.1f}"{dash} />')
 
-        ic_id = v.get("icon_id")
-        if ic_id and ic_id in icons_map:
-            ic_px = 18.0 * fscale
-            top_v = float(gv[-1]) if gv else whi
-            ix = to_sx(sc) if orient == "v" else (to_sx(top_v) + ic_px * 0.72)
-            iy = (to_sy(top_v) - ic_px * 0.72) if orient == "v" else to_sy(sc)
-            out.append(render_icon_svg_markup(icons_map[ic_id], ix, iy, ic_px, v_col))
+            ic_id = v.get("icon_id")
+            if ic_id and ic_id in icons_map:
+                ic_px = 18.0 * frame.fscale
+                top_v = float(gv[-1]) if gv else whi
+                ix = to_sx(sc) if orient == "v" else (to_sx(top_v) + ic_px * 0.72)
+                iy = (to_sy(top_v) - ic_px * 0.72) if orient == "v" else to_sy(sc)
+                out.append(render_icon_svg_markup(icons_map[ic_id], ix, iy, ic_px, v_col))
+        return out
 
-    if thresholds:
-        out.extend(render_thresholds_svg_overlays(thresholds, to_sx, to_sy, ax_x, ax_y, ax_w, ax_h, fam_esc, fscale))
-
-    out.append(f'  <path d="M {ax_x:.1f} {ax_y:.1f} L {ax_x:.1f} {ax_y + ax_h:.1f} L {ax_x + ax_w:.1f} {ax_y + ax_h:.1f}" fill="none" stroke="{ink_hex}" stroke-opacity="0.36" stroke-width="1.2" />')
-    return out
+    return render_axis2d_svg_scaffold(
+        cell,
+        cs,
+        rx,
+        ry,
+        rw,
+        rh,
+        clip_prefix="fx_vp_area",
+        x_min=x0,
+        x_max=x1,
+        y_min=y0,
+        y_max=y1,
+        orient=orient,
+        x_ticks=x_ticks,
+        y_ticks=y_ticks,
+        cat_ticks=cat_ticks,
+        legend_items=leg_items,
+        grid_axes="y" if orient == "v" else "x",
+        draw_data=draw_data,
+    )
 
 
 def _render_violinplot_tui(

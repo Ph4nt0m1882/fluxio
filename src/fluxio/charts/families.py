@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Self
+from ..theme import resolve_cell_style
 from ..threshold import Threshold
 from .base import Visual
 
@@ -570,6 +571,57 @@ class Axis2D(Visual):
             return (self.ymin, self.ymax)
         return None
 
+    def to_axis2d_base_dict(
+        self,
+        *,
+        theme_dict: Mapping[str, Any],
+        icons: dict[str, Any] | None = None,
+        thresholds: list[dict[str, Any]] | None = None,
+        legend: str | bool | None = None,
+        resolved_style: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Serialize shared `Axis2D` scene-protocol fields for composition inside concrete `to_dict()`."""
+        res = (
+            dict(resolved_style)
+            if resolved_style is not None
+            else resolve_cell_style(dict(theme_dict), self._style_overrides, self.color)
+        )
+        eff_legend = (
+            normalize_legend_pos(legend)
+            if legend is not None
+            else normalize_legend_pos(self.legend)
+        )
+        return {
+            "id": self.id,
+            "row": self.row,
+            "col": self.col,
+            "row_span": self.row_span,
+            "col_span": self.col_span,
+            "kind": self.kind,
+            "label": self.label,
+            "xlabel": self.xlabel,
+            "ylabel": self.ylabel,
+            "xscale": self.xscale,
+            "yscale": self.yscale,
+            "xlim": list(self.xlim) if self.xlim else None,
+            "ylim": list(self.ylim) if self.ylim else None,
+            "xmin": self.xmin,
+            "xmax": self.xmax,
+            "xstep": self.xstep,
+            "ymin": self.ymin,
+            "ymax": self.ymax,
+            "ystep": self.ystep,
+            "grid": self.grid,
+            "legend": eff_legend,
+            "color": self.color,
+            "style": dict(self._style_overrides) if self._style_overrides else None,
+            "resolved_style": res,
+            "description": self.description,
+            "dynamic": self.is_dynamic,
+            "icons": icons if icons is not None else {},
+            "thresholds": thresholds if thresholds is not None else [],
+        }
+
 
 FIELD_COLORMAPS: dict[str, tuple[tuple[int, int, int], ...]] = {
     "viridis": ((68, 1, 84), (59, 82, 139), (33, 145, 140), (94, 201, 98), (253, 231, 37)),
@@ -729,6 +781,59 @@ class Field2D(Visual):
             return (self.ymin, self.ymax)
         return None
 
+    def to_field2d_base_dict(
+        self,
+        *,
+        theme_dict: Mapping[str, Any],
+        icons: dict[str, Any] | None = None,
+        resolved_style: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Serialize shared `Field2D` scene-protocol fields (colormap, 2D/3D camera, bounds)."""
+        res = (
+            dict(resolved_style)
+            if resolved_style is not None
+            else resolve_cell_style(dict(theme_dict), self._style_overrides, self.color)
+        )
+        out: dict[str, Any] = {
+            "id": self.id,
+            "row": self.row,
+            "col": self.col,
+            "row_span": self.row_span,
+            "col_span": self.col_span,
+            "kind": self.kind,
+            "label": self.label,
+            "description": self.description,
+            "dynamic": self.is_dynamic,
+            "color": self.color,
+            "style": dict(self._style_overrides) if self._style_overrides else None,
+            "resolved_style": res,
+            "cmap": self.cmap,
+            "colorbar": self.colorbar,
+            "colorbar_label": self.colorbar_label,
+            "vmin": self.vmin,
+            "vmax": self.vmax,
+            "allow_3d": self.allow_3d,
+            "view": self.view,
+            "elev": self.elev,
+            "azim": self.azim,
+            "zscale": self.zscale,
+            "xlabel": self.xlabel,
+            "ylabel": self.ylabel,
+            "zlabel": self.zlabel,
+            "xlim": list(self.xlim) if self.xlim else None,
+            "ylim": list(self.ylim) if self.ylim else None,
+            "xmin": self.xmin,
+            "xmax": self.xmax,
+            "xstep": self.xstep,
+            "ymin": self.ymin,
+            "ymax": self.ymax,
+            "ystep": self.ystep,
+            "grid": self.grid,
+        }
+        if icons is not None:
+            out["icons"] = icons
+        return out
+
 
 class Polar2D(Visual):
     """Level-2 family for angular / radial / circular charts (`Polar`, `Pie`...)."""
@@ -743,6 +848,37 @@ class Polar2D(Visual):
         super().__init__(**kwargs)
         self.start_angle = float(start_angle)
         self.clockwise = bool(clockwise)
+
+    def to_polar2d_base_dict(
+        self,
+        *,
+        theme_dict: Mapping[str, Any],
+        icons: dict[str, Any] | None = None,
+        resolved_style: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Serialize shared `Polar2D` scene-protocol fields."""
+        res = (
+            dict(resolved_style)
+            if resolved_style is not None
+            else resolve_cell_style(dict(theme_dict), self._style_overrides, self.color)
+        )
+        return {
+            "id": self.id,
+            "row": self.row,
+            "col": self.col,
+            "row_span": self.row_span,
+            "col_span": self.col_span,
+            "kind": self.kind,
+            "start_angle": float(self.start_angle),
+            "clockwise": bool(self.clockwise),
+            "label": self.label,
+            "color": self.color,
+            "style": dict(self._style_overrides) if self._style_overrides else None,
+            "resolved_style": res,
+            "description": self.description,
+            "dynamic": self.is_dynamic,
+            "icons": icons if icons is not None else {},
+        }
 
 
 class Space3D(Visual):
