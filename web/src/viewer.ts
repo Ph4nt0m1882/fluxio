@@ -1,4 +1,5 @@
 import { isAnyBarRaceAnimating } from "./charts/bar";
+import { isAnyPieAnimating } from "./charts/pie";
 import {
   hitTestField2DToggle,
   isAnyField2DCameraAnimating,
@@ -779,6 +780,12 @@ export class FluxioViewer {
         const idx =
           Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
         cell.series = cell.frames[idx]!;
+      } else if (cell.kind === "pie" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        const fr = cell.frames[idx]!;
+        cell.total = fr.total;
+        cell.slices = fr.slices;
       }
     }
   }
@@ -838,6 +845,7 @@ export class FluxioViewer {
         offlineAnimating ||
         this.dirty ||
         isAnyBarRaceAnimating() ||
+        isAnyPieAnimating() ||
         isAnyField2DCameraAnimating() ||
         isAnyHexIconZoomAnimating()
       ) {

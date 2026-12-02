@@ -69,6 +69,7 @@ nav:
           - Errorbar (Bands & Pareto): charts/errorbar.md
           - Eventplot (Raster & Rate): charts/eventplot.md
           - Ecdf (Staircase & Segments): charts/ecdf.md
+          - Pie & Donut (Grafana): charts/pie.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

@@ -114,6 +114,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Empirical CDF & survival curves (complementary=True) in staircase ('step') or R-style points + horizontal traits ('segments'), with DKW confidence bands.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="pie/">
+    <img class="fx-gallery-thumb" src="../assets/charts/pie.png" alt="Pie & Donut — fig.pie()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Polar2D</span>
+      <h3 class="fx-gallery-title">Pie & Donut — fig.pie()</h3>
+      <p class="fx-gallery-desc">Grafana-style modern Pie & Donut with live center KPI total, brand fx.Icon badges, spider callouts, and zero-teleportation fluid .update() morphing.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

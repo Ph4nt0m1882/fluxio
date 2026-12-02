@@ -19,6 +19,7 @@ from .hexbin import Hexbin, hexbin
 from .hist import Hist, hist
 from .hist2d import Hist2D, hist2d
 from .number import Number, NumberSource
+from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
 from .scatter import Scatter
 from .stem import Stem
@@ -39,6 +40,7 @@ __all__ = [
     "Indicator",
     "Number",
     "NumberSource",
+    "Pie",
     "Plot",
     "Polar2D",
     "Scatter",
@@ -60,6 +62,7 @@ __all__ = [
     "hexbin",
     "hist",
     "hist2d",
+    "pie",
     "plot",
     "stackplot",
     "stairs",

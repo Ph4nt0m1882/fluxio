@@ -630,6 +630,39 @@ def _build_ecdf_thumb() -> Any:
     return fig
 
 
+def _build_pie_thumb() -> Any:
+    import fluxio as fx
+
+    ic_gem = fx.Icon.brand("gemini", badge="#ffffff", symbol="✦")
+    ic_cla = fx.Icon.brand("claude", badge="#ffffff", symbol="☀")
+    ic_gpt = fx.Icon.brand("openai", badge="#ffffff", symbol="◈")
+    ic_mis = fx.Icon.brand("mistral", badge="#ffffff", symbol="▲")
+
+    fig = fx.Figure(rows=1, cols=2, title="Pie & Donut — Brand Share & Grafana Live Total", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").pie(
+        {"Gemini": 44, "Claude": 28, "GPT": 18, "Mistral": 10},
+        color=["#38bdf8", "#f97316", "#10a37f", "#a855f7"],
+        icon=[ic_gem, ic_cla, ic_gpt, ic_mis],
+        explode={"Gemini": 0.06},
+        legend="bottom",
+        card_title="Pie + Brand Icons",
+    )
+    fig[0, 1].style(accent="#22c55e", accent_side="right").pie(
+        {"Compute": 52, "KV Cache": 25, "Storage": 14, "Net": 9},
+        donut=True,
+        color=["#22c55e", "#38bdf8", "#a855f7", "#f59e0b"],
+        center_label="CLUSTER",
+        unit=" TB",
+        legend="right",
+        card_title="Grafana Donut + Total",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -747,6 +780,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Empirical CDF & survival curves (complementary=True) in staircase ('step') or R-style points + horizontal traits ('segments'), with DKW confidence bands.",
         builder=_build_ecdf_thumb,
+    ),
+    GalleryEntry(
+        slug="pie",
+        title="Pie & Donut — fig.pie()",
+        family="Polar2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-cyan",
+        summary="Grafana-style modern Pie & Donut with live center KPI total, brand fx.Icon badges, spider callouts, and zero-teleportation fluid .update() morphing.",
+        builder=_build_pie_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -1177,6 +1219,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.errorbar.Errorbar": "Errorbar",
         "fluxio.charts.eventplot.Eventplot": "Eventplot",
         "fluxio.charts.ecdf.Ecdf": "Ecdf",
+        "fluxio.charts.pie.Pie": "Pie",
         "fluxio.morph.MorphItem": "MorphItem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -1312,6 +1355,7 @@ def generate_stub_pyi() -> str:
         fx.Errorbar,
         fx.Eventplot,
         fx.Ecdf,
+        fx.Pie,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -1337,6 +1381,7 @@ def generate_stub_pyi() -> str:
         "errorbar",
         "eventplot",
         "ecdf",
+        "pie",
         "show",
         "save",
         "print",

@@ -984,6 +984,68 @@ export interface EcdfCellSpec {
   frames: EcdfSeriesSpec[][] | null;
 }
 
+export type PieLabelMode =
+  | "percent"
+  | "value"
+  | "label"
+  | "label_percent"
+  | "none";
+
+export type PieLegendPosition = "right" | "bottom" | "top" | "none";
+
+export interface PieSliceItem {
+  uid: string;
+  label: string;
+  slot: number;
+  value: number;
+  share: number;
+  start_deg: number;
+  end_deg: number;
+  explode: number;
+  color: string | null;
+  icon_id: string | null;
+}
+
+export interface PieFrame {
+  total: number;
+  slices: PieSliceItem[];
+}
+
+export interface PieCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "pie";
+  inner_radius: number;
+  start_angle: number;
+  clockwise: boolean;
+  pad_angle: number;
+  corner_radius: number;
+  gradient: boolean;
+  linewidth: number;
+  show_labels: PieLabelMode;
+  callout: boolean;
+  center_label: string | null;
+  center_value: string | boolean | null;
+  legend: PieLegendPosition;
+  sort: BarSortOrder;
+  transition_duration: number;
+  alpha: number;
+  unit: string;
+  precision: number | null;
+  label: string;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  total: number;
+  slices: PieSliceItem[];
+  frames: PieFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -998,7 +1060,8 @@ export type CellSpec =
   | ViolinplotCellSpec
   | ErrorbarCellSpec
   | EventplotCellSpec
-  | EcdfCellSpec;
+  | EcdfCellSpec
+  | PieCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1036,6 +1099,8 @@ export interface TickUpdate {
   rate_x?: number[];
   rate_y?: number[];
   ecdf_series?: EcdfSeriesSpec[];
+  total?: number;
+  slices?: PieSliceItem[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -2546,6 +2611,168 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "pie") {
+      const lblRaw = item.show_labels;
+      let showLabels: PieLabelMode = "percent";
+      if (lblRaw === false || lblRaw === null) {
+        showLabels = "none";
+      } else if (typeof lblRaw === "string") {
+        const sl = lblRaw.trim().toLowerCase();
+        if (sl === "none" || sl === "off" || sl === "false" || sl === "") {
+          showLabels = "none";
+        } else if (sl === "value" || sl === "val" || sl === "values") {
+          showLabels = "value";
+        } else if (sl === "label" || sl === "labels" || sl === "name") {
+          showLabels = "label";
+        } else if (sl === "label_percent" || sl === "all" || sl === "both") {
+          showLabels = "label_percent";
+        }
+      }
+
+      const legRaw = item.legend;
+      let legend: PieLegendPosition = "right";
+      if (legRaw === false || legRaw === null) {
+        legend = "none";
+      } else if (typeof legRaw === "string") {
+        const lg = legRaw.trim().toLowerCase();
+        if (lg === "bottom" || lg === "top" || lg === "none") legend = lg;
+        else if (lg === "false") legend = "none";
+      }
+
+      const sortRaw = item.sort;
+      const sort: BarSortOrder =
+        sortRaw === true || sortRaw === "desc" || sortRaw === "descending"
+          ? "desc"
+          : sortRaw === "asc" || sortRaw === "ascending"
+            ? "asc"
+            : null;
+
+      const startAngle = Number(item.start_angle ?? 90);
+      const clockwise = Boolean(item.clockwise ?? true);
+      const parseSlices = (rawS: unknown): PieSliceItem[] => {
+        if (!Array.isArray(rawS)) return [];
+        const rawObjs = rawS.map((si, sIdx) => {
+          const so = (si && typeof si === "object" ? si : {}) as Record<
+            string,
+            unknown
+          >;
+          const val = Math.max(0, Number(so.value ?? 0));
+          return {
+            uid: String(so.uid ?? `pie_${sIdx}`),
+            label: String(so.label ?? `Slice ${sIdx + 1}`),
+            slot:
+              typeof so.slot === "number" && Number.isFinite(so.slot)
+                ? so.slot
+                : sIdx,
+            value: Number.isFinite(val) ? val : 0,
+            rawShare:
+              typeof so.share === "number" && Number.isFinite(so.share)
+                ? so.share
+                : null,
+            rawStart:
+              typeof so.start_deg === "number" && Number.isFinite(so.start_deg)
+                ? so.start_deg
+                : null,
+            rawEnd:
+              typeof so.end_deg === "number" && Number.isFinite(so.end_deg)
+                ? so.end_deg
+                : null,
+            explode: Math.max(0, Math.min(0.35, Number(so.explode ?? 0))),
+            color: typeof so.color === "string" ? so.color : null,
+            icon_id: typeof so.icon_id === "string" ? so.icon_id : null,
+          };
+        });
+        const sumV = rawObjs.reduce((acc, r) => acc + r.value, 0);
+        const dir = clockwise ? -1 : 1;
+        let curD = startAngle;
+        return rawObjs.map((r) => {
+          const share =
+            r.rawShare ??
+            (sumV > 1e-12 ? r.value / sumV : 1 / Math.max(1, rawObjs.length));
+          const sDeg = r.rawStart ?? curD;
+          const eDeg = r.rawEnd ?? sDeg + 360 * share * dir;
+          curD = eDeg;
+          return {
+            uid: r.uid,
+            label: r.label,
+            slot: r.slot,
+            value: r.value,
+            share,
+            start_deg: sDeg,
+            end_deg: eDeg,
+            explode: r.explode,
+            color: r.color,
+            icon_id: r.icon_id,
+          };
+        });
+      };
+
+      const parsePieFrame = (fr: unknown): PieFrame => {
+        const fo = (fr && typeof fr === "object" ? fr : {}) as Record<
+          string,
+          unknown
+        >;
+        const sls = parseSlices(fo.slices);
+        const sumS = sls.reduce((acc, s) => acc + s.value, 0);
+        return {
+          total:
+            typeof fo.total === "number" && Number.isFinite(fo.total)
+              ? fo.total
+              : sumS,
+          slices: sls,
+        };
+      };
+
+      const slices = parseSlices(item.slices);
+      const sumSlices = slices.reduce((acc, s) => acc + s.value, 0);
+      const cellIcons = parseIconsRecord(item.icons);
+      const cvRaw = item.center_value;
+      const centerValue: string | boolean | null =
+        typeof cvRaw === "string" || typeof cvRaw === "boolean" ? cvRaw : null;
+
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "pie",
+        inner_radius: Math.max(0, Math.min(0.88, Number(item.inner_radius ?? 0))),
+        start_angle: startAngle,
+        clockwise,
+        pad_angle: Math.max(0, Math.min(12, Number(item.pad_angle ?? 1.8))),
+        corner_radius: Math.max(0, Math.min(18, Number(item.corner_radius ?? 5))),
+        gradient: Boolean(item.gradient ?? true),
+        linewidth: Math.max(0.5, Number(item.linewidth ?? 1.8)),
+        show_labels: showLabels,
+        callout: Boolean(item.callout ?? false),
+        center_label:
+          typeof item.center_label === "string" ? item.center_label : null,
+        center_value: centerValue,
+        legend,
+        sort,
+        transition_duration: Math.max(
+          0.05,
+          Number(item.transition_duration ?? 0.45),
+        ),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.88))),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        total:
+          typeof item.total === "number" && Number.isFinite(item.total)
+            ? item.total
+            : sumSlices,
+        slices,
+        frames: Array.isArray(item.frames) ? item.frames.map(parsePieFrame) : null,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -2588,7 +2815,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         c.kind === "violinplot" ||
         c.kind === "errorbar" ||
         c.kind === "eventplot" ||
-        c.kind === "ecdf") &&
+        c.kind === "ecdf" ||
+        c.kind === "pie") &&
       c.icons
     ) {
       Object.assign(icons, c.icons);
@@ -2759,6 +2987,9 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.rate_y)) cell.rate_y = upd.rate_y;
     } else if (cell.kind === "ecdf") {
       if (Array.isArray(upd.ecdf_series)) cell.series = upd.ecdf_series;
+    } else if (cell.kind === "pie") {
+      if (typeof upd.total === "number") cell.total = upd.total;
+      if (Array.isArray(upd.slices)) cell.slices = upd.slices;
     }
   }
 }

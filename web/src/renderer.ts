@@ -11,6 +11,7 @@ import { renderHexbinChart } from "./charts/hexbin";
 import { renderHistChart } from "./charts/hist";
 import { renderHist2DChart } from "./charts/hist2d";
 import { renderNumberChart } from "./charts/number";
+import { renderPieChart } from "./charts/pie";
 import { renderPlotChart, type PlotCacheMeta } from "./charts/plot";
 import { renderScatterChart } from "./charts/scatter";
 import { renderStemChart } from "./charts/stem";
@@ -259,6 +260,20 @@ function renderSingleCell(
       break;
     case "ecdf":
       renderEcdfChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "pie":
+      renderPieChart(
         ctx,
         cell,
         rect,

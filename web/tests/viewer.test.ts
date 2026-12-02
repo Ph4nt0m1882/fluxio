@@ -1745,4 +1745,108 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cSeg.series[0]!.base_val).toBe(100);
     }
   });
+
+  it("parses Pie/Donut specs and smoothly interpolates slice shares without teleportation", async () => {
+    const { stepPieAnimationState, resetAllPieAnimations } = await import(
+      "../src/charts/pie"
+    );
+    resetAllPieAnimations();
+
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_pie",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_pie",
+          row: 0,
+          col: 0,
+          kind: "pie",
+          inner_radius: 0.58,
+          start_angle: 90,
+          clockwise: true,
+          pad_angle: 1.8,
+          corner_radius: 5,
+          center_label: "Traffic",
+          legend: "right",
+          slices: [
+            {
+              uid: "s_api",
+              label: "API",
+              slot: 0,
+              value: 60,
+              share: 0.6,
+              start_deg: 90,
+              end_deg: -126,
+              explode: 0,
+              color: "#38bdf8",
+              icon_id: null,
+            },
+            {
+              uid: "s_db",
+              label: "DB",
+              slot: 1,
+              value: 20,
+              share: 0.2,
+              start_deg: -126,
+              end_deg: -198,
+              explode: 0,
+              color: "#f97316",
+              icon_id: null,
+            },
+            {
+              uid: "s_cache",
+              label: "Cache",
+              slot: 2,
+              value: 20,
+              share: 0.2,
+              start_deg: -198,
+              end_deg: -270,
+              explode: 0,
+              color: "#22c55e",
+              icon_id: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("pie");
+    if (cell.kind !== "pie") return;
+    expect(cell.inner_radius).toBeCloseTo(0.58);
+    expect(cell.legend).toBe("right");
+
+    const s0 = stepPieAnimationState(cell, null, 1000);
+    expect(s0.shares[0]).toBeCloseTo(0.6, 4);
+    expect(s0.shares[1]).toBeCloseTo(0.2, 4);
+    expect(s0.animating).toBe(false);
+
+    cell.slices[0]!.value = 10;
+    cell.slices[0]!.share = 0.2;
+    cell.slices[1]!.share = 0.4;
+    cell.slices[2]!.share = 0.4;
+
+    const s1 = stepPieAnimationState(cell, null, 1032);
+    expect(s1.animating).toBe(true);
+    expect(s1.shares[0]!).toBeLessThan(0.59);
+    expect(s1.shares[0]!).toBeGreaterThan(0.35);
+    expect(s1.shares[1]!).toBeGreaterThan(0.205);
+    expect(s1.shares[1]!).toBeLessThan(0.35);
+    expect(
+      s1.shares[0]! + s1.shares[1]! + s1.shares[2]!,
+    ).toBeCloseTo(1.0, 5);
+
+    let cur = s1;
+    for (let k = 2; k <= 35; k++) {
+      cur = stepPieAnimationState(cell, null, 1000 + k * 32);
+      expect(
+        cur.shares[0]! + cur.shares[1]! + cur.shares[2]!,
+      ).toBeCloseTo(1.0, 5);
+    }
+    expect(cur.shares[0]).toBeCloseTo(0.2, 2);
+    expect(cur.shares[1]).toBeCloseTo(0.4, 2);
+    expect(cur.shares[2]).toBeCloseTo(0.4, 2);
+  });
 });
