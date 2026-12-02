@@ -68,6 +68,7 @@ nav:
           - Violinplot (Split & Raincloud): charts/violinplot.md
           - Errorbar (Bands & Pareto): charts/errorbar.md
           - Eventplot (Raster & Rate): charts/eventplot.md
+          - Ecdf (Staircase & Segments): charts/ecdf.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
   - AI & LLM:

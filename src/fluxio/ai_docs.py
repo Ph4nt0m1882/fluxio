@@ -588,6 +588,48 @@ def _build_eventplot_thumb() -> Any:
     return fig
 
 
+def _build_ecdf_thumb() -> Any:
+    import random
+    import fluxio as fx
+
+    rng = random.Random(42)
+    ic_gem = fx.Icon.brand("gemini", badge="#ffffff", symbol="✦")
+    ic_cla = fx.Icon.brand("claude", badge="#ffffff", symbol="☀")
+
+    fig = fx.Figure(rows=1, cols=2, title="Ecdf — Staircase vs Points + Horizontal Traits", size=(760, 428))
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").ecdf(
+        {
+            "Flash": [max(6.0, rng.gauss(17.5, 4.2)) for _ in range(75)],
+            "Sonnet": [max(14.0, rng.gauss(36.0, 6.8)) for _ in range(75)],
+        },
+        mode="step",
+        ci=0.95,
+        icon=[ic_gem, ic_cla],
+        color=["#38bdf8", "#f97316"],
+        unit=" ms",
+        card_title="Staircase (mode='step') + DKW",
+        xlabel="Latency (ms)",
+    ).threshold(y=0.90, label="p90 SLA", color="#ef4444")
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").ecdf(
+        {
+            "Cache Hit": [4.0, 6.5, 9.0, 12.0, 15.5, 19.5, 24.5, 31.0],
+            "Cold Start": [16.0, 22.0, 28.5, 35.5, 43.0, 51.0, 60.0, 70.0],
+        },
+        mode="segments",
+        stat="percent",
+        color=["#22c55e", "#a855f7"],
+        unit=" ms",
+        card_title="Points + Traits (mode='segments')",
+        xlabel="Response Time (ms)",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -696,6 +738,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="Parallel event raster timelines with rounded track rails, pooled Gaussian KDE burst-rate header (rate=True), severity weights, and .switch() gliding.",
         builder=_build_eventplot_thumb,
+    ),
+    GalleryEntry(
+        slug="ecdf",
+        title="Ecdf — fig.ecdf()",
+        family="Axis2D",
+        category="2. Statistical Distributions",
+        accent_class="fx-emerald",
+        summary="Empirical CDF & survival curves (complementary=True) in staircase ('step') or R-style points + horizontal traits ('segments'), with DKW confidence bands.",
+        builder=_build_ecdf_thumb,
     ),
     GalleryEntry(
         slug="number",
@@ -1125,6 +1176,7 @@ def _clean_type_str(ann: Any) -> str:
         "fluxio.charts.violinplot.Violinplot": "Violinplot",
         "fluxio.charts.errorbar.Errorbar": "Errorbar",
         "fluxio.charts.eventplot.Eventplot": "Eventplot",
+        "fluxio.charts.ecdf.Ecdf": "Ecdf",
         "fluxio.morph.MorphItem": "MorphItem",
         "fluxio.protocol.NumberCell": "Number",
         "fluxio.theme.Gradient": "Gradient",
@@ -1259,6 +1311,7 @@ def generate_stub_pyi() -> str:
         fx.Violinplot,
         fx.Errorbar,
         fx.Eventplot,
+        fx.Ecdf,
         fx.FigureStyle,
         fx.SubplotSlot,
         fx.Figure,
@@ -1283,6 +1336,7 @@ def generate_stub_pyi() -> str:
         "violinplot",
         "errorbar",
         "eventplot",
+        "ecdf",
         "show",
         "save",
         "print",

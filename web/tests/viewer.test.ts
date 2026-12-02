@@ -1668,4 +1668,81 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.lanes[1]!.event_colors).toEqual(["#f97316", "#ef4444"]);
     }
   });
+
+  it("parses Ecdf specs (staircase step mode, R-style points + horizontal segments, and DKW bands)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_ecdf",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "c_ecdf_step",
+          row: 0,
+          col: 0,
+          kind: "ecdf",
+          mode: "step",
+          stat: "proportion",
+          complementary: false,
+          orientation: "v",
+          series: [
+            {
+              label: "Flash",
+              n: 4,
+              x: [10, 20, 30, 40],
+              y: [0.25, 0.5, 0.75, 1.0],
+              counts: [1, 2, 3, 4],
+              base_val: 0,
+              base_ci_lo: 0,
+              base_ci_hi: 0.3,
+              ci_lo: [0, 0.15, 0.4, 0.7],
+              ci_hi: [0.6, 0.85, 1.0, 1.0],
+              med_x: 20,
+              color: "#38bdf8",
+              icon_id: null,
+            },
+          ],
+        },
+        {
+          id: "c_ecdf_seg",
+          row: 0,
+          col: 1,
+          kind: "ecdf",
+          mode: "segments",
+          stat: "percent",
+          complementary: true,
+          orientation: "v",
+          series: [
+            {
+              label: "Tail",
+              n: 4,
+              x: [10, 20, 30, 40],
+              y: [75, 50, 25, 0],
+              counts: [1, 2, 3, 4],
+              base_val: 100,
+              base_ci_lo: null,
+              base_ci_hi: null,
+              ci_lo: null,
+              ci_hi: null,
+              med_x: 20,
+              color: "#f97316",
+              icon_id: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cStep = fig.cells[0]!;
+    const cSeg = fig.cells[1]!;
+    expect(cStep.kind).toBe("ecdf");
+    expect(cSeg.kind).toBe("ecdf");
+    if (cStep.kind === "ecdf" && cSeg.kind === "ecdf") {
+      expect(cStep.mode).toBe("step");
+      expect(cStep.series[0]!.ci_hi).toEqual([0.6, 0.85, 1.0, 1.0]);
+      expect(cSeg.mode).toBe("segments");
+      expect(cSeg.complementary).toBe(true);
+      expect(cSeg.series[0]!.base_val).toBe(100);
+    }
+  });
 });

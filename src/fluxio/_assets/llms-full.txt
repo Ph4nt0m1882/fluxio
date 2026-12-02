@@ -501,6 +501,22 @@ class Eventplot(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Ecdf(Axis2D):
+    """Empirical Cumulative Distribution Function chart (`Visual` -> `Axis2D` -> `Ecdf`)."""
+    def __init__(self, data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, mode: str = 'step', risers: bool | None = None, complementary: bool = False, stat: str = 'proportion', ci: float | bool | None = None, band: bool = False, fill: bool = False, fill_alpha: float = 0.14, open_rings: bool = False, orientation: str = 'v', linewidth: float = 2.3, linestyle: str = 'solid', marker_size: float = 4.4, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def ecdf(self, data: Any, *, labels: Sequence[str] | None = None, weights: Any = None, mode: str | None = None, risers: bool | None = None, complementary: bool | None = None, stat: str | None = None, ci: float | bool | None = None, band: bool | None = None, fill: bool | None = None, open_rings: bool | None = None, orientation: str | None = None, linewidth: float | None = None, linestyle: str | None = None, marker_size: float | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float | None = None, label: str = '', card_title: str | None = None, xlabel: str | None = None, ylabel: str | None = None, legend: bool | str | None = None) -> Ecdf:
+        """Append one or more empirical distribution series to this `Ecdf` chart."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
+
 class FigureStyle:
     """Callable style controller for `fig.style(...)` that also supports dict access."""
     def __init__(self, figure: Figure, initial: dict[str, Any] | None = None) -> None:
@@ -547,6 +563,7 @@ class SubplotSlot:
     def violinplot(self, data: Any = None, *, labels: Sequence[str] | None = None, split: bool = False, split_labels: tuple[str, str] | Sequence[str] | None = None, side: str = 'both', inner: str | None = 'box', points: bool = False, jitter: bool | None = None, showmeans: bool = False, bw: str | float = 'silverman', cut: float = 0.0, scale: str = 'width', gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.76, linewidth: float = 1.8, alpha: float = 0.78, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Violinplot: ...
     def errorbar(self, x_or_y: Any = None, y: Any = None, *, yerr: Any = None, xerr: Any = None, line: bool = True, linestyle: str | bool | None = None, linewidth: float = 2.0, elinewidth: float = 1.6, capsize: float = 4.5, band: bool = False, marker: Any = 'circle', s: Any = 6.5, sizes: Any = None, color: Any = None, cmap: str = 'viridis', alpha: float = 0.92, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Errorbar: ...
     def eventplot(self, data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, orientation: str = 'h', linelength: float | Sequence[float] = 0.68, linewidth: float = 2.2, track: bool = True, rate: bool = False, sort: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.9, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', row_span: int = 1, col_span: int = 1) -> Eventplot: ...
+    def ecdf(self, data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, mode: str = 'step', risers: bool | None = None, complementary: bool = False, stat: str = 'proportion', ci: float | bool | None = None, band: bool = False, fill: bool = False, fill_alpha: float = 0.14, open_rings: bool = False, orientation: str = 'v', linewidth: float = 2.3, linestyle: str = 'solid', marker_size: float = 4.4, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Ecdf: ...
     def get_data(self, *args: Any, **kwargs: Any) -> list[Any]:
         """Extract sortable `MorphItem` elements from the visualization at `(row, col)`."""
         ...
@@ -633,6 +650,9 @@ class Figure:
     def eventplot(self, data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, orientation: str = 'h', linelength: float | Sequence[float] = 0.68, linewidth: float = 2.2, track: bool = True, rate: bool = False, sort: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.9, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Eventplot:
         """Create or append parallel event lanes (`Eventplot`) at `(row, col)`."""
         ...
+    def ecdf(self, data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, mode: str = 'step', risers: bool | None = None, complementary: bool = False, stat: str = 'proportion', ci: float | bool | None = None, band: bool = False, fill: bool = False, fill_alpha: float = 0.14, open_rings: bool = False, orientation: str = 'v', linewidth: float = 2.3, linestyle: str = 'solid', marker_size: float = 4.4, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Ecdf:
+        """Create or append empirical CDF series (`Ecdf`) at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -685,6 +705,9 @@ def errorbar(x_or_y: Any = None, y: Any = None, *, yerr: Any = None, xerr: Any =
     ...
 def eventplot(data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, orientation: str = 'h', linelength: float | Sequence[float] = 0.68, linewidth: float = 2.2, track: bool = True, rate: bool = False, sort: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.9, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Eventplot:
     """Functional alias creating a standalone `Eventplot` chart."""
+    ...
+def ecdf(data: Any = None, *, labels: Sequence[str] | None = None, weights: Any = None, mode: str = 'step', risers: bool | None = None, complementary: bool = False, stat: str = 'proportion', ci: float | bool | None = None, band: bool = False, fill: bool = False, fill_alpha: float = 0.14, open_rings: bool = False, orientation: str = 'v', linewidth: float = 2.3, linestyle: str = 'solid', marker_size: float = 4.4, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Ecdf:
+    """Functional alias creating a standalone `Ecdf` chart."""
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
@@ -1453,6 +1476,121 @@ fig.boxplot(data=None, *, points=False, notch=False, showmeans=False, row=None, 
         orientation="h", notch=True, showmeans=True, unit=" ms",
         color=["#22c55e", "#38bdf8"], card_title="Precomputed Quantiles (h)",
     ).threshold(x=45, label="SLO 45ms", color="#ef4444")
+    fx.show(fig)
+    ```
+
+---
+
+<!-- source: docs/charts/ecdf.md -->
+
+# `Ecdf` — Empirical CDF: Staircase & Points + Horizontal Segments (`fx.Ecdf` / `fx.ecdf` / `fig.ecdf()`)
+
+**OOP Hierarchy**: `Visual` → `Axis2D` → **`Ecdf`**
+
+Zero-binning empirical cumulative distribution function ($F_n(x) = \frac{1}{n}\sum \mathbf{1}_{X_i \le x}$) supporting **both canonical statistical representations**:
+
+- **Staircase (`mode="step"`, default)** — continuous connected empirical staircase across exact deduplicated jump points, ideal with **95% Dvoretzky–Kiefer–Wolfowitz (DKW) simultaneous confidence bands (`ci=0.95`)** or translucent fills (`fill=True`).
+- **Points + Horizontal Segments (`mode="segments"` / `risers=False`)** — R-style right-continuous càdlàg representation (`●──────`) where each distinct jump starts with a crisp filled point followed by its horizontal plateau without vertical risers.
+- **Complementary Survival (`complementary=True`), Scales & Median `fx.Icon` Logos** — switch to tail-latency CCDF ($1 - F_n(x)$), choose `stat="proportion" | "percent" | "count"`, attach `fx.Icon` badges at each distribution's p50 median, and add `fx.Threshold` SLA lines.
+
+## Signatures
+
+```python
+# 1. Standalone Ecdf
+fx.Ecdf(
+    data: Any = None,                          # 1D samples, [s_0, s_1, ...], {label: samples}, fn(t), or generator
+    *,
+    labels: Sequence[str] | None = None,
+    weights: Any = None,                       # Optional per-sample positive weights
+    mode: str = "step",                        # "step" (staircase) | "segments" (points + horizontal traits ●──────)
+    risers: bool | None = None,                # False is a shorthand for mode="segments"
+    complementary: bool = False,               # True -> Survival / Tail CCDF (1 - F_n(x))
+    stat: str = "proportion",                  # "proportion" ([0..1]) | "percent" ([0..100]%) | "count" ([0..N])
+    ci: float | bool | None = None,            # Simultaneous DKW confidence band, e.g. 0.95 (or True)
+    band: bool = False,                        # Shorthand for ci=0.95
+    fill: bool = False,                        # Optional translucent area fill to 0
+    open_rings: bool = False,                  # Optional hollow rings ○ at right end of "segments" plateaus
+    orientation: str = "v",                    # "v" (x horizontal, F(x) vertical) | "h" (quantile view)
+    linewidth: float = 2.3,
+    linestyle: str = "solid",
+    marker_size: float = 4.4,
+    color: str | Sequence[str] | None = None,
+    cmap: str | None = None,
+    icon: fx.Icon | Sequence | None = None,    # Placed cleanly at each curve's empirical median (p50)
+    alpha: float = 0.94,
+    label: str = "",
+    unit: str = "",
+    precision: int | None = None,
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    xlim: tuple | None = None,
+    ylim: tuple | None = None,
+    grid: bool = True,
+    legend: bool | str | None = None,
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+    size: tuple[int, int] = (840, 460),
+)
+
+# Functional alias & Figure / SubplotSlot methods (superposes series on the same slot!):
+fx.ecdf(data=None, *, mode="step", risers=None, complementary=False, stat="proportion", ci=None, ...) -> Ecdf
+fig.ecdf(data=None, *, mode="step", risers=None, complementary=False, stat="proportion", ci=None, row=None, col=None) -> Ecdf
+```
+
+## Parameters & Post-Creation Methods
+
+| Parameter / Method | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `data` | `Sequence \| Mapping \| Callable \| Iterator` | `None` | 1D sample array, list of sample arrays, `{label: samples}` dict, `fn(t)`, or generator. |
+| `mode` / `risers` | `"step" \| "segments"`, `bool` | `"step"`, `None` | `"step"` draws a connected staircase; `"segments"` (or `risers=False`) draws points followed by horizontal traits (`●──────`). |
+| `complementary` | `bool` | `False` | Plots $1 - F_n(x)$ (survival / tail probability $P(X > x)$). |
+| `stat` | `"proportion" \| "percent" \| "count"` | `"proportion"` | Scales the cumulative axis to `[0..1]`, `[0..100]%`, or `[0..N]`. |
+| `ci` / `band` | `float \| bool \| None` | `None` | Exact simultaneous Dvoretzky–Kiefer–Wolfowitz confidence envelope (e.g. `ci=0.95`). |
+| `ec.ecdf(...)` / `ec.threshold(...)` | methods | — | Superpose additional empirical distributions or attach `fx.Threshold` SLA lines (`y=0.95`, `x=50`). |
+
+## Examples
+
+=== "1. Minimal 1-Liner (`fx.Ecdf`)"
+
+    ```python
+    import fluxio as fx
+
+    fx.Ecdf(
+        {"v2 Edge": [11, 14, 15, 17, 19, 22, 26], "v1 Legacy": [19, 24, 28, 33, 39, 46, 58]},
+        ci=0.95, unit=" ms", title="Empirical Latency CDF with 95% DKW Confidence Bands",
+    ).show()
+    ```
+
+=== "2. Staircase (`mode='step'`) vs Points + Horizontal Traits (`mode='segments'`)"
+
+    ```python
+    import fluxio as fx
+
+    ic_gem = fx.Icon.brand("gemini", badge="#ffffff", symbol="✦")
+    ic_cla = fx.Icon.brand("claude", badge="#ffffff", symbol="☀")
+
+    fig = fx.Figure(rows=1, cols=2, title="ECDF — Staircase + DKW Band vs Points + Horizontal Segments", size=(940, 410))
+    fig.style(background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135), radius=20)
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").ecdf(
+        {
+            "Flash": [10, 12, 14, 15, 16, 18, 20, 23, 27, 32],
+            "Sonnet": [18, 21, 24, 27, 30, 34, 38, 43, 49, 57],
+        },
+        mode="step", ci=0.95, stat="percent", icon=[ic_gem, ic_cla],
+        color=["#38bdf8", "#f97316"], unit=" ms", card_title="Staircase ECDF + 95% DKW", xlabel="Latency (ms)",
+    ).threshold(y=95.0, label="p95 SLA", color="#ef4444")
+
+    fig[0, 1].style(accent="#22c55e", accent_side="right").ecdf(
+        {
+            "Cluster A": [12, 16, 20, 25, 31, 39, 48, 60],
+            "Cluster B": [19, 26, 34, 43, 52, 63, 75, 88],
+        },
+        mode="segments", color=["#22c55e", "#a855f7"],
+        unit=" ms", card_title="Points + Horizontal Segments (mode='segments')", xlabel="Latency (ms)",
+    )
     fx.show(fig)
     ```
 

@@ -775,6 +775,10 @@ export class FluxioViewer {
         cell.lanes = fr.lanes;
         cell.rate_x = fr.rate_x;
         cell.rate_y = fr.rate_y;
+      } else if (cell.kind === "ecdf" && cell.frames && cell.frames.length > 0) {
+        const idx =
+          Math.floor(elapsedSec * this.spec.fps) % cell.frames.length;
+        cell.series = cell.frames[idx]!;
       }
     }
   }

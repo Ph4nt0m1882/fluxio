@@ -919,6 +919,71 @@ export interface EventplotCellSpec {
   frames: EventplotFrame[] | null;
 }
 
+export type EcdfMode = "step" | "segments";
+export type EcdfStat = "proportion" | "percent" | "count";
+
+export interface EcdfSeriesSpec {
+  label: string;
+  n: number;
+  x: number[];
+  y: number[];
+  counts: number[];
+  base_val: number;
+  base_ci_lo: number | null;
+  base_ci_hi: number | null;
+  ci_lo: number[] | null;
+  ci_hi: number[] | null;
+  med_x: number;
+  color: string | null;
+  linestyle: "solid" | "dashed" | "dotted";
+  icon_id: string | null;
+}
+
+export interface EcdfCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "ecdf";
+  mode: EcdfMode;
+  complementary: boolean;
+  stat: EcdfStat;
+  ci: number | null;
+  fill: boolean;
+  fill_alpha: number;
+  open_rings: boolean;
+  orientation: BarOrientation;
+  linewidth: number;
+  marker_size: number;
+  alpha: number;
+  unit: string;
+  precision: number | null;
+  label: string;
+  xlabel: string;
+  ylabel: string;
+  xscale: "linear" | "log";
+  yscale: "linear" | "log";
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  xmin: number | null;
+  xmax: number | null;
+  xstep: number | null;
+  ymin: number | null;
+  ymax: number | null;
+  ystep: number | null;
+  grid: boolean;
+  legend: LegendPosition;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  thresholds: ThresholdSpec[];
+  series: EcdfSeriesSpec[];
+  frames: EcdfSeriesSpec[][] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -932,7 +997,8 @@ export type CellSpec =
   | BoxplotCellSpec
   | ViolinplotCellSpec
   | ErrorbarCellSpec
-  | EventplotCellSpec;
+  | EventplotCellSpec
+  | EcdfCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -969,6 +1035,7 @@ export interface TickUpdate {
   lanes?: EventLaneItem[];
   rate_x?: number[];
   rate_y?: number[];
+  ecdf_series?: EcdfSeriesSpec[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -2385,6 +2452,100 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "ecdf") {
+      const modeRaw = String(item.mode ?? "step").trim().toLowerCase();
+      const mode: EcdfMode =
+        modeRaw === "segments" ||
+        modeRaw === "points" ||
+        modeRaw === "horizontals" ||
+        modeRaw === "cadlag"
+          ? "segments"
+          : "step";
+      const statRaw = String(item.stat ?? "proportion").trim().toLowerCase();
+      const stat: EcdfStat =
+        statRaw === "percent" ? "percent" : statRaw === "count" ? "count" : "proportion";
+      const orientRaw = String(item.orientation ?? "v").trim().toLowerCase();
+      const orientation: BarOrientation =
+        orientRaw === "h" || orientRaw === "horiz" || orientRaw === "horizontal"
+          ? "h"
+          : "v";
+      const parseEcdfSeriesList = (rawS: unknown): EcdfSeriesSpec[] =>
+        Array.isArray(rawS)
+          ? rawS.map((si, sIdx) => {
+              const so = (si && typeof si === "object" ? si : {}) as Record<string, unknown>;
+              const xs = Array.isArray(so.x) ? so.x.map((n) => Number(n)) : [];
+              const ys = Array.isArray(so.y) ? so.y.map((n) => Number(n)) : [];
+              const lsRaw = String(so.linestyle ?? "solid").trim().toLowerCase();
+              const linestyle: "solid" | "dashed" | "dotted" =
+                lsRaw === "dashed" || lsRaw === "dotted" ? lsRaw : "solid";
+              return {
+                label: String(so.label ?? `Series ${sIdx + 1}`),
+                n: Math.max(xs.length, Number(so.n ?? xs.length)),
+                x: xs,
+                y: ys,
+                counts: Array.isArray(so.counts)
+                  ? so.counts.map((n) => Number(n))
+                  : xs.map((_, k) => k + 1),
+                base_val: Number(so.base_val ?? 0),
+                base_ci_lo: parseOptFiniteNumber(so.base_ci_lo),
+                base_ci_hi: parseOptFiniteNumber(so.base_ci_hi),
+                ci_lo: Array.isArray(so.ci_lo) ? so.ci_lo.map((n) => Number(n)) : null,
+                ci_hi: Array.isArray(so.ci_hi) ? so.ci_hi.map((n) => Number(n)) : null,
+                med_x: Number(so.med_x ?? xs[Math.floor(xs.length / 2)] ?? 0),
+                color: typeof so.color === "string" ? so.color : null,
+                linestyle,
+                icon_id: typeof so.icon_id === "string" ? so.icon_id : null,
+              };
+            })
+          : [];
+      const series = parseEcdfSeriesList(item.series);
+      const cellIcons = parseIconsRecord(item.icons);
+      return {
+        id: String(item.id ?? `cell_${idx}`),
+        row: Math.max(0, Number(item.row ?? 0)),
+        col: Math.max(0, Number(item.col ?? 0)),
+        row_span: Math.max(1, Number(item.row_span ?? 1)),
+        col_span: Math.max(1, Number(item.col_span ?? 1)),
+        kind: "ecdf",
+        mode,
+        complementary: Boolean(item.complementary ?? false),
+        stat,
+        ci: parseOptFiniteNumber(item.ci),
+        fill: Boolean(item.fill ?? false),
+        fill_alpha: Math.max(0, Math.min(1, Number(item.fill_alpha ?? 0.14))),
+        open_rings: Boolean(item.open_rings ?? false),
+        orientation,
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2.3)),
+        marker_size: Math.max(1.8, Number(item.marker_size ?? 4.4)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        label: String(item.label ?? ""),
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        xscale: item.xscale === "log" ? "log" : "linear",
+        yscale: item.yscale === "log" ? "log" : "linear",
+        xlim: parseTuple2(item.xlim),
+        ylim: parseTuple2(item.ylim),
+        xmin: parseOptFiniteNumber(item.xmin),
+        xmax: parseOptFiniteNumber(item.xmax),
+        xstep: parseOptFiniteNumber(item.xstep),
+        ymin: parseOptFiniteNumber(item.ymin),
+        ymax: parseOptFiniteNumber(item.ymax),
+        ystep: parseOptFiniteNumber(item.ystep),
+        grid: Boolean(item.grid ?? true),
+        legend: normalizeLegendPosition(item.legend ?? (series.length > 1 ? "top" : "none")),
+        color: typeof item.color === "string" ? item.color : null,
+        style: styleObj,
+        description: String(item.description ?? ""),
+        dynamic: Boolean(item.dynamic ?? false),
+        icons: cellIcons,
+        thresholds: parseThresholdsArray(item.thresholds),
+        series,
+        frames: Array.isArray(item.frames) ? item.frames.map(parseEcdfSeriesList) : null,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -2426,7 +2587,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         c.kind === "boxplot" ||
         c.kind === "violinplot" ||
         c.kind === "errorbar" ||
-        c.kind === "eventplot") &&
+        c.kind === "eventplot" ||
+        c.kind === "ecdf") &&
       c.icons
     ) {
       Object.assign(icons, c.icons);
@@ -2595,6 +2757,8 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.lanes)) cell.lanes = upd.lanes;
       if (Array.isArray(upd.rate_x)) cell.rate_x = upd.rate_x;
       if (Array.isArray(upd.rate_y)) cell.rate_y = upd.rate_y;
+    } else if (cell.kind === "ecdf") {
+      if (Array.isArray(upd.ecdf_series)) cell.series = upd.ecdf_series;
     }
   }
 }

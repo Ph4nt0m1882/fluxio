@@ -4,6 +4,7 @@ import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
 import { renderBarChart } from "./charts/bar";
 import { buildTaperedAccentSvgPath } from "./charts/base";
 import { renderBoxplotChart } from "./charts/boxplot";
+import { renderEcdfChart } from "./charts/ecdf";
 import { renderErrorbarChart } from "./charts/errorbar";
 import { renderEventplotChart } from "./charts/eventplot";
 import { renderHexbinChart } from "./charts/hexbin";
@@ -244,6 +245,20 @@ function renderSingleCell(
       break;
     case "eventplot":
       renderEventplotChart(
+        ctx,
+        cell,
+        rect,
+        cs,
+        rawHover,
+        playing,
+        pointerWorld,
+        dpr,
+        cacheEntry,
+        iconsMap,
+      );
+      break;
+    case "ecdf":
+      renderEcdfChart(
         ctx,
         cell,
         rect,
