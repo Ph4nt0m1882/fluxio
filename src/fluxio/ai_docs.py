@@ -664,6 +664,82 @@ def _build_pie_thumb() -> Any:
     return fig
 
 
+def _build_geomap_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        size=(960, 440),
+        title="Geospatial Maps — Global Low-Poly Choropleth & Local 2.5D Routing",
+    )
+    fig.style(
+        background=fx.Gradient(["#080f1e", "#0f172a", "#172554"], angle=135),
+        accent="#38bdf8",
+    )
+    eu = fig[0, 0].geomap(
+        {
+            "FR": 94,
+            "DE": 89,
+            "GB": 85,
+            "NL": 91,
+            "SE": 87,
+            "ES": 76,
+            "IT": 73,
+            "PL": 69,
+            "CH": 93,
+            "NO": 88,
+        },
+        scope="global",
+        map_style="lowpoly",
+        region="europe",
+        cmap="viridis",
+        unit="%",
+        offline=True,
+        card_title="Global Low-Poly Choropleth + Arcs",
+    )
+    eu.arc("Paris, France", "Frankfurt", color="#38bdf8", label="400G Core")
+    eu.arc("Paris, France", "London, UK", color="#f59e0b", label="Subsea Link")
+    eu.arc("Frankfurt", "Stockholm", color="#10b981", label="Nordic Ring")
+    eu.pin("Paris, France", label="Paris Core", icon=fx.Icon.lucide("server", force_color=True), color="#38bdf8", size=0.9)
+    eu.pin("Frankfurt", label="DE-CIX", icon=fx.Icon.lucide("cpu", force_color=True), color="#10b981", size=0.9)
+
+    city = fig[0, 1].geomap(
+        scope="local",
+        map_style="buildings",
+        center=(48.8566, 2.3522),
+        radius_m=520,
+        offline=True,
+        card_title="Local 2.5D Buildings + A* Route",
+    )
+    city.pin(
+        (48.8532, 2.3465),
+        label="Dispatch Hub",
+        description="Autonomous Fleet · Open 24/7",
+        details={"rating": 4.9},
+        icon=fx.Icon.lucide("package", force_color=True),
+        color="#10b981",
+        size=0.95,
+        radius_m=110,
+        bubble="always",
+    )
+    city.pin(
+        (48.8598, 2.3582),
+        label="Destination",
+        icon=fx.Icon.lucide("flag", force_color=True),
+        color="#f43f5e",
+        size=0.95,
+    )
+    city.route(
+        [(48.8532, 2.3465), (48.8598, 2.3582)],
+        mode="driving",
+        weight="shortest",
+        color="#38bdf8",
+        linewidth=3.6,
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -799,6 +875,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Single KPI metric card supporting static values, f(t) functions, generators, and classic/reverse/text variants.",
         builder=_build_number_thumb,
+    ),
+    GalleryEntry(
+        slug="geomap",
+        title="Geomap — fig.geomap()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-cyan",
+        summary="Global ('lowpoly' / 'realistic') & local ('streets' / 2.5D 'buildings') maps with country choropleths, teardrop fx.Icon pins, enriched bubbles, and A* routing.",
+        builder=_build_geomap_thumb,
     ),
 )
 

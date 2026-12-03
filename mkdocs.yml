@@ -72,6 +72,8 @@ nav:
           - Pie & Donut (Grafana): charts/pie.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
+      - 10. Topology, Profiling & Cartography:
+          - Geomap (Global & 2.5D Local): charts/geomap.md
   - AI & LLM:
       - Chatbot & Prompting Guide: ai-integration.md
       - llms.txt (Compact): llms.txt

@@ -136,3 +136,16 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
     </div>
   </a>
 </div>
+
+## 10. Topology, Profiling & Cartography
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-cyan" href="geomap/">
+    <img class="fx-gallery-thumb" src="../assets/charts/geomap.png" alt="Geomap — fig.geomap()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">Geomap — fig.geomap()</h3>
+      <p class="fx-gallery-desc">Global ('lowpoly' / 'realistic') & local ('streets' / 2.5D 'buildings') maps with country choropleths, teardrop fx.Icon pins, enriched bubbles, and A* routing.</p>
+    </div>
+  </a>
+</div>

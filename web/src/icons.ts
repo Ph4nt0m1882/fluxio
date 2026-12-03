@@ -9,6 +9,30 @@ export function getIconGeneration(): number {
   return iconGeneration;
 }
 
+function buildHighResIconSrc(icon: IconSpec): string {
+  if (icon.kind === "svg" && icon.svg) {
+    const hiSvg = icon.svg.replace(/<svg\b([^>]*)>/i, (_full, attrs: string) => {
+      const cleaned = attrs
+        .replace(/\swidth="[^"]*"/gi, "")
+        .replace(/\sheight="[^"]*"/gi, "");
+      return `<svg${cleaned} width="256" height="256">`;
+    });
+    if (typeof btoa === "function" && typeof TextEncoder !== "undefined") {
+      try {
+        const bytes = new TextEncoder().encode(hiSvg);
+        let bin = "";
+        bytes.forEach((b) => {
+          bin += String.fromCharCode(b);
+        });
+        return `data:image/svg+xml;base64,${btoa(bin)}`;
+      } catch {
+        // Fallback to original data_uri
+      }
+    }
+  }
+  return icon.data_uri;
+}
+
 export function preloadIcons(
   icons: Record<string, IconSpec> | undefined,
   onReady?: () => void,
@@ -26,7 +50,7 @@ export function preloadIcons(
         cb();
       }
     };
-    img.src = ic.data_uri;
+    img.src = buildHighResIconSrc(ic);
     iconImageCache.set(ic.id, img);
   }
 }
@@ -42,7 +66,7 @@ function getOrLoadIconImage(icon: IconSpec): HTMLImageElement | null {
         cb();
       }
     };
-    img.src = icon.data_uri;
+    img.src = buildHighResIconSrc(icon);
     iconImageCache.set(icon.id, img);
   }
   return img.complete && img.naturalWidth > 0 ? img : null;
@@ -55,7 +79,7 @@ function getTintedIconCanvas(
   pxSize: number,
 ): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
-  const qSize = Math.max(8, Math.ceil(pxSize / 4) * 4);
+  const qSize = Math.min(512, Math.max(16, Math.ceil(pxSize / 8) * 8));
   const key = `${icon.id}|${tintColor}|${qSize}`;
   let cnv = tintedCanvasCache.get(key);
   if (cnv) return cnv;
@@ -145,9 +169,19 @@ export function drawIconCanvas(
   const glyphHalf = icon.badge ? halfSz * 0.76 : halfSz;
   const img = getOrLoadIconImage(icon);
   const tint = resolveIconTint(icon, targetColor);
+  let effScale = dpr;
+  if (typeof ctx.getTransform === "function") {
+    const m = ctx.getTransform();
+    effScale = Math.max(dpr, Math.hypot(m.a, m.b));
+  }
   if (img) {
     if (tint) {
-      const tinted = getTintedIconCanvas(icon, img, tint, glyphHalf * 2 * dpr);
+      const tinted = getTintedIconCanvas(
+        icon,
+        img,
+        tint,
+        glyphHalf * 2 * effScale,
+      );
       if (tinted) {
         ctx.drawImage(tinted, -glyphHalf, -glyphHalf, glyphHalf * 2, glyphHalf * 2);
         ctx.restore();

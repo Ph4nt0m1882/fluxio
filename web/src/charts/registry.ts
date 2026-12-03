@@ -12,6 +12,7 @@ import { renderEcdfChart } from "./ecdf";
 import { renderErrorbarChart } from "./errorbar";
 import { renderEventplotChart } from "./eventplot";
 import { isAnyField2DCameraAnimating } from "./field2d";
+import { renderGeomapChart } from "./geomap";
 import { isAnyHexIconZoomAnimating, renderHexbinChart } from "./hexbin";
 import { renderHistChart } from "./hist";
 import { renderHist2DChart } from "./hist2d";
@@ -310,6 +311,18 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.slices = fr.slices;
     },
     isAnimating: isAnyPieAnimating,
+  },
+  geomap: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap }) {
+      renderGeomapChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      for (const rt of cell.routes) {
+        if (rt.frames && rt.frames.length > 0) {
+          rt.progress = rt.frames[Math.floor(elapsedSec * fps) % rt.frames.length]!;
+        }
+      }
+    },
   },
 };
 

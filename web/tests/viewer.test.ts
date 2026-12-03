@@ -58,6 +58,7 @@ import {
 import { computeHistBounds } from "../src/charts/hist";
 import { stepHexIconZoom, resetHexIconZoomState } from "../src/charts/hexbin";
 import { CHART_REGISTRY, applyCellOfflineFrame } from "../src/charts/registry";
+import { pointInRing } from "../src/charts/geomap";
 
 describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
   it("resolves built-in themes and adaptive translucent card veil", () => {
@@ -1873,6 +1874,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "eventplot",
       "ecdf",
       "pie",
+      "geomap",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -1967,5 +1969,121 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     expect(mapped.y).toBeCloseTo(200, 4);
     expect(mapped.scaleX).toBeCloseTo(1.6, 4);
     expect(mapped.scaleY).toBeCloseTo(1.6, 4);
+  });
+
+  it("parses Geomap specs (global lowpoly/realistic, local streets/2.5D buildings, pins, routes, and arcs)", () => {
+    const geoFig = parseFigureSpec({
+      fps: 12,
+      cells: [
+        {
+          id: "g0",
+          kind: "geomap",
+          scope: "local",
+          map_style: "buildings",
+          bbox: [48.85, 2.34, 48.86, 2.36],
+          value_mode: "none",
+          cmap: "viridis",
+          colorbar: false,
+          colorbar_label: "",
+          vmin: 0,
+          vmax: 1,
+          unit: "",
+          precision: null,
+          scale_bar: true,
+          graticule: false,
+          countries: [],
+          roads: [
+            {
+              name: "Rue de Rivoli",
+              tier: "primary",
+              coords: [
+                [2.349, 48.853],
+                [2.359, 48.853],
+              ],
+            },
+          ],
+          buildings: [
+            {
+              name: "Bloc A",
+              height: 24,
+              coords: [
+                [2.351, 48.854],
+                [2.353, 48.854],
+                [2.353, 48.855],
+                [2.351, 48.855],
+                [2.351, 48.854],
+              ],
+            },
+          ],
+          parks: [],
+          water: [],
+          pins: [
+            {
+              uid: "pin_0",
+              lat: 48.853,
+              lon: 2.349,
+              label: "Tour Eiffel",
+              description: "Monument historique",
+              category: "Monument",
+              address: "Paris",
+              rating: 4.7,
+              review_count: 392000,
+              hours: "09:00 - 23:45",
+              website: "https://toureiffel.paris",
+              color: "#38bdf8",
+              size: 1.0,
+              icon_id: null,
+              radius_m: 150,
+              bubble: "always",
+            },
+          ],
+          routes: [
+            {
+              uid: "rt_0",
+              label: "Itinéraire",
+              mode: "driving",
+              distance_km: 0.75,
+              duration_min: 2.1,
+              color: "#10b981",
+              linewidth: 3.2,
+              animate: true,
+              progress: 0.25,
+              coords: [
+                [2.349, 48.853],
+                [2.359, 48.853],
+              ],
+              frames: [0.1, 0.5, 1.0],
+            },
+          ],
+          arcs: [],
+          dynamic: true,
+        },
+      ],
+    });
+    const gCell = geoFig.cells[0]!;
+    expect(gCell.kind).toBe("geomap");
+    if (gCell.kind === "geomap") {
+      expect(gCell.map_style).toBe("buildings");
+      expect(gCell.buildings).toHaveLength(1);
+      expect(gCell.pins[0]!.rating).toBeCloseTo(4.7, 2);
+      expect(gCell.routes[0]!.progress).toBeCloseTo(0.25, 2);
+      applyCellOfflineFrame(gCell, 0.2, geoFig.fps);
+      expect(gCell.routes[0]!.progress).toBeCloseTo(1.0, 2);
+    }
+
+    // Verify pointInRing works identically for CW and CCW rings (negative & positive yj - yi) without false hits to the West
+    const eastPolyCW: Array<[number, number]> = [
+      [500, 100],
+      [600, 100],
+      [600, 300],
+      [500, 300],
+      [500, 100],
+    ];
+    const eastPolyCCW = [...eastPolyCW].reverse();
+    expect(pointInRing(550, 200, eastPolyCW)).toBe(true);
+    expect(pointInRing(550, 200, eastPolyCCW)).toBe(true);
+    // Point over "Poland" (x=320) to the West of "Russia" (x=500..600) must NEVER hit!
+    expect(pointInRing(320, 200, eastPolyCW)).toBe(false);
+    expect(pointInRing(320, 200, eastPolyCCW)).toBe(false);
   });
 });

@@ -71,7 +71,7 @@ fx.setup_slidev(
 )
 
 # 2. Export lightweight JSON specs (a few KB, instant Vite HMR!)
-fig = fx.bar({"Python": 14, "Rust": 92, "C++": 98}, unit="k req/s")
+fig = fx.Bar({"Python": 14, "Rust": 92, "C++": 98}, unit="k req/s")
 fig.save("my-talk/charts/bench.json")
 ```
 

@@ -15,6 +15,7 @@ from .families import (
     Space3D,
     format_number_value,
 )
+from .geomap import Geomap, geomap
 from .hexbin import Hexbin, hexbin
 from .hist import Hist, hist
 from .hist2d import Hist2D, hist2d
@@ -34,6 +35,7 @@ __all__ = [
     "Errorbar",
     "Eventplot",
     "Field2D",
+    "Geomap",
     "Hexbin",
     "Hist",
     "Hist2D",
@@ -59,6 +61,7 @@ __all__ = [
     "fill_between",
     "fill_betweenx",
     "format_number_value",
+    "geomap",
     "hexbin",
     "hist",
     "hist2d",

@@ -390,8 +390,23 @@ export class FluxioViewer {
     clientY: number,
   ): { x: number; y: number; scaleX: number; scaleY: number } {
     const rect = this.canvas.getBoundingClientRect();
-    const lw = this.cachedWidth || this.root.clientWidth || rect.width;
-    const lh = this.cachedHeight || this.root.clientHeight || rect.height;
+    const cw = this.root.clientWidth;
+    const ch = this.root.clientHeight;
+    if (
+      cw > 0 &&
+      ch > 0 &&
+      (Math.abs(this.cachedWidth - cw) > 1 ||
+        Math.abs(this.cachedHeight - ch) > 1)
+    ) {
+      this.cachedWidth = cw;
+      this.cachedHeight = ch;
+      if (rect.width > 0) {
+        this.cssScale = rect.width / cw;
+      }
+      this.drawNow();
+    }
+    const lw = this.cachedWidth || cw || rect.width;
+    const lh = this.cachedHeight || ch || rect.height;
     const mapped = mapClientToLocalCanvas(clientX, clientY, rect, lw, lh);
     this.cssScale = Math.max(mapped.scaleX, mapped.scaleY) || 1;
     return mapped;

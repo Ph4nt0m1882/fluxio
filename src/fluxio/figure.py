@@ -18,6 +18,7 @@ from .charts import (
     Ecdf,
     Errorbar,
     Eventplot,
+    Geomap,
     Hexbin,
     Hist,
     Hist2D,
@@ -260,6 +261,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "eventplot",
     "ecdf",
     "pie",
+    "geomap",
 )
 
 
@@ -1787,6 +1789,13 @@ class Figure:
         require_first_pos_for_superpose=True,
         doc="Create or update a Grafana-style `Pie` / Donut chart at `(row, col)`.",
     )
+    geomap = _make_figure_chart_method(
+        Geomap,
+        "geomap",
+        superpose_attr="geomap",
+        require_first_pos_for_superpose=True,
+        doc="Create or update a layered geospatial `Geomap` (`global` or `local`) at `(row, col)`.",
+    )
 
     def evaluate_frame(
         self,
@@ -1995,6 +2004,14 @@ class Figure:
             finally:
                 self.fps = old_fps
             out.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+            # Auto-sync components/fluxio-viewer.js when saving into an existing Slidev project
+            resolved_parent = out.resolve().parent
+            for cand in (resolved_parent, resolved_parent.parent, resolved_parent.parent.parent):
+                if (cand / "components" / "fluxio-viewer.js").is_file():
+                    from .slidev import setup_slidev
+
+                    setup_slidev(cand)
+                    break
         elif ext == ".txt":
             out.write_text(self.to_text(ansi=False) + "\n", encoding="utf-8")
         elif ext == ".ans":

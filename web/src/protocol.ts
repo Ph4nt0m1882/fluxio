@@ -1102,6 +1102,123 @@ export interface PieCellSpec {
   frames: PieFrame[] | null;
 }
 
+export type GeomapScope = "global" | "local";
+export type GeomapStyle = "lowpoly" | "realistic" | "streets" | "buildings";
+export type GeomapBubbleMode = "hover" | "click" | "always" | "none";
+
+export type GeomapFacetItem = [
+  [number, number],
+  [number, number],
+  [number, number],
+  number,
+];
+
+export interface GeomapCountryItem {
+  iso2: string;
+  iso3: string;
+  name: string;
+  centroid: [number, number];
+  value: number | null;
+  fill: string | null;
+  rings: Array<Array<[number, number]>>;
+  facets?: GeomapFacetItem[][];
+}
+
+export interface GeomapRoadItem {
+  name: string;
+  tier: string;
+  coords: Array<[number, number]>;
+}
+
+export interface GeomapBuildingItem {
+  name: string;
+  height: number;
+  coords: Array<[number, number]>;
+}
+
+export interface GeomapPinItem {
+  uid: string;
+  lat: number;
+  lon: number;
+  label: string;
+  description: string;
+  category: string;
+  address: string;
+  rating: number | null;
+  review_count: number | null;
+  hours: string;
+  website: string;
+  phone: string;
+  color: string | null;
+  size: number;
+  icon_id: string | null;
+  radius_m: number | null;
+  bubble: GeomapBubbleMode;
+}
+
+export interface GeomapRouteItem {
+  uid: string;
+  label: string;
+  mode: string;
+  distance_km: number;
+  duration_min: number;
+  color: string;
+  linewidth: number;
+  animate: boolean;
+  progress: number;
+  coords: Array<[number, number]>;
+  frames: number[] | null;
+}
+
+export interface GeomapArcItem {
+  uid: string;
+  src: [number, number];
+  dst: [number, number];
+  label: string;
+  distance_km: number;
+  color: string;
+  linewidth: number;
+  curvature: number;
+  dashed: boolean;
+}
+
+export interface GeomapCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "geomap";
+  scope: GeomapScope;
+  map_style: GeomapStyle;
+  region: string;
+  bbox: [number, number, number, number];
+  value_mode: "none" | "heatmap" | "categorical";
+  cmap: string;
+  colorbar: boolean;
+  colorbar_label: string;
+  vmin: number;
+  vmax: number;
+  unit: string;
+  precision: number | null;
+  scale_bar: boolean;
+  graticule: boolean;
+  label: string;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  countries: GeomapCountryItem[];
+  roads: GeomapRoadItem[];
+  buildings: GeomapBuildingItem[];
+  parks: Array<Array<[number, number]>>;
+  water: Array<Array<[number, number]>>;
+  pins: GeomapPinItem[];
+  routes: GeomapRouteItem[];
+  arcs: GeomapArcItem[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1117,7 +1234,8 @@ export type CellSpec =
   | ErrorbarCellSpec
   | EventplotCellSpec
   | EcdfCellSpec
-  | PieCellSpec;
+  | PieCellSpec
+  | GeomapCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1158,6 +1276,8 @@ export interface TickUpdate {
   ecdf_series?: EcdfSeriesSpec[];
   total?: number;
   slices?: PieSliceItem[];
+  route_progress?: number[];
+  country_fills?: Record<string, string>;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -2584,6 +2704,242 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "geomap") {
+      const scope: GeomapScope = item.scope === "local" ? "local" : "global";
+      const rawStyle = String(item.map_style ?? "").toLowerCase();
+      const mapStyle: GeomapStyle =
+        rawStyle === "realistic" ||
+        rawStyle === "streets" ||
+        rawStyle === "buildings" ||
+        rawStyle === "lowpoly"
+          ? rawStyle
+          : scope === "local"
+            ? "streets"
+            : "lowpoly";
+
+      const rawBbox = Array.isArray(item.bbox) ? item.bbox : [];
+      const bbox: [number, number, number, number] =
+        rawBbox.length === 4
+          ? [
+              Number(rawBbox[0]),
+              Number(rawBbox[1]),
+              Number(rawBbox[2]),
+              Number(rawBbox[3]),
+            ]
+          : [34.8, -11.5, 70.5, 35.0];
+
+      const parseCoordPairs = (arr: unknown): Array<[number, number]> =>
+        Array.isArray(arr)
+          ? arr
+              .filter((p) => Array.isArray(p) && p.length >= 2)
+              .map((p) => [Number((p as unknown[])[0]), Number((p as unknown[])[1])])
+          : [];
+
+      const countries: GeomapCountryItem[] = Array.isArray(item.countries)
+        ? item.countries.map((cRaw) => {
+            const co =
+              cRaw && typeof cRaw === "object"
+                ? (cRaw as Record<string, unknown>)
+                : {};
+            const cent = Array.isArray(co.centroid) ? co.centroid : [0, 0];
+            const rings = Array.isArray(co.rings)
+              ? co.rings.map((rg) => parseCoordPairs(rg))
+              : [];
+            const facets: GeomapFacetItem[][] | undefined = Array.isArray(
+              co.facets,
+            )
+              ? co.facets.map((ringFacets) =>
+                  Array.isArray(ringFacets)
+                    ? ringFacets
+                        .filter((fc) => Array.isArray(fc) && fc.length >= 4)
+                        .map((fc) => {
+                          const fArr = fc as unknown[];
+                          const p0 = fArr[0] as number[];
+                          const p1 = fArr[1] as number[];
+                          const p2 = fArr[2] as number[];
+                          return [
+                            [Number(p0[0]), Number(p0[1])],
+                            [Number(p1[0]), Number(p1[1])],
+                            [Number(p2[0]), Number(p2[1])],
+                            Number(fArr[3]),
+                          ] as GeomapFacetItem;
+                        })
+                    : [],
+                )
+              : undefined;
+            return {
+              iso2: String(co.iso2 ?? ""),
+              iso3: String(co.iso3 ?? ""),
+              name: String(co.name ?? ""),
+              centroid: [Number(cent[0] ?? 0), Number(cent[1] ?? 0)],
+              value:
+                typeof co.value === "number" && Number.isFinite(co.value)
+                  ? co.value
+                  : null,
+              fill: typeof co.fill === "string" ? co.fill : null,
+              rings,
+              ...(facets ? { facets } : {}),
+            };
+          })
+        : [];
+
+      const roads: GeomapRoadItem[] = Array.isArray(item.roads)
+        ? item.roads.map((rRaw) => {
+            const ro =
+              rRaw && typeof rRaw === "object"
+                ? (rRaw as Record<string, unknown>)
+                : {};
+            return {
+              name: String(ro.name ?? ""),
+              tier: String(ro.tier ?? "residential"),
+              coords: parseCoordPairs(ro.coords),
+            };
+          })
+        : [];
+
+      const buildings: GeomapBuildingItem[] = Array.isArray(item.buildings)
+        ? item.buildings.map((bRaw) => {
+            const bo =
+              bRaw && typeof bRaw === "object"
+                ? (bRaw as Record<string, unknown>)
+                : {};
+            return {
+              name: String(bo.name ?? ""),
+              height: Number(bo.height ?? 12),
+              coords: parseCoordPairs(bo.coords),
+            };
+          })
+        : [];
+
+      const parks = Array.isArray(item.parks)
+        ? item.parks.map((pk) => parseCoordPairs(pk))
+        : [];
+      const water = Array.isArray(item.water)
+        ? item.water.map((wt) => parseCoordPairs(wt))
+        : [];
+
+      const pins: GeomapPinItem[] = Array.isArray(item.pins)
+        ? item.pins.map((pRaw, pIdx) => {
+            const po =
+              pRaw && typeof pRaw === "object"
+                ? (pRaw as Record<string, unknown>)
+                : {};
+            const bStr = String(po.bubble ?? "hover").toLowerCase();
+            const bubble: GeomapBubbleMode =
+              bStr === "always" || bStr === "click" || bStr === "none"
+                ? bStr
+                : "hover";
+            return {
+              uid: String(po.uid ?? `pin_${pIdx}`),
+              lat: Number(po.lat ?? 0),
+              lon: Number(po.lon ?? 0),
+              label: String(po.label ?? ""),
+              description: String(po.description ?? ""),
+              category: String(po.category ?? ""),
+              address: String(po.address ?? ""),
+              rating:
+                typeof po.rating === "number" && Number.isFinite(po.rating)
+                  ? po.rating
+                  : null,
+              review_count:
+                typeof po.review_count === "number" &&
+                Number.isFinite(po.review_count)
+                  ? po.review_count
+                  : null,
+              hours: String(po.hours ?? ""),
+              website: String(po.website ?? ""),
+              phone: String(po.phone ?? ""),
+              color: typeof po.color === "string" ? po.color : null,
+              size: Math.max(0.3, Number(po.size ?? 1)),
+              icon_id: typeof po.icon_id === "string" ? po.icon_id : null,
+              radius_m:
+                typeof po.radius_m === "number" && po.radius_m > 0
+                  ? po.radius_m
+                  : null,
+              bubble,
+            };
+          })
+        : [];
+
+      const routes: GeomapRouteItem[] = Array.isArray(item.routes)
+        ? item.routes.map((rtRaw, rIdx) => {
+            const ro =
+              rtRaw && typeof rtRaw === "object"
+                ? (rtRaw as Record<string, unknown>)
+                : {};
+            return {
+              uid: String(ro.uid ?? `rt_${rIdx}`),
+              label: String(ro.label ?? `Route ${rIdx + 1}`),
+              mode: String(ro.mode ?? "driving"),
+              distance_km: Number(ro.distance_km ?? 0),
+              duration_min: Number(ro.duration_min ?? 0),
+              color: String(ro.color ?? "#38bdf8"),
+              linewidth: Math.max(1, Number(ro.linewidth ?? 3.2)),
+              animate: Boolean(ro.animate ?? false),
+              progress: Math.max(0, Math.min(1, Number(ro.progress ?? 1))),
+              coords: parseCoordPairs(ro.coords),
+              frames: Array.isArray(ro.frames)
+                ? ro.frames.map((n) => Number(n))
+                : null,
+            };
+          })
+        : [];
+
+      const arcs: GeomapArcItem[] = Array.isArray(item.arcs)
+        ? item.arcs.map((aRaw, aIdx) => {
+            const ao =
+              aRaw && typeof aRaw === "object"
+                ? (aRaw as Record<string, unknown>)
+                : {};
+            const sArr = Array.isArray(ao.src) ? ao.src : [0, 0];
+            const dArr = Array.isArray(ao.dst) ? ao.dst : [0, 0];
+            return {
+              uid: String(ao.uid ?? `arc_${aIdx}`),
+              src: [Number(sArr[0] ?? 0), Number(sArr[1] ?? 0)],
+              dst: [Number(dArr[0] ?? 0), Number(dArr[1] ?? 0)],
+              label: String(ao.label ?? ""),
+              distance_km: Number(ao.distance_km ?? 0),
+              color: String(ao.color ?? "#f59e0b"),
+              linewidth: Math.max(1, Number(ao.linewidth ?? 2.2)),
+              curvature: Number(ao.curvature ?? 0.24),
+              dashed: Boolean(ao.dashed ?? true),
+            };
+          })
+        : [];
+
+      const vmStr = String(item.value_mode ?? "none");
+      const valueMode: "none" | "heatmap" | "categorical" =
+        vmStr === "heatmap" || vmStr === "categorical" ? vmStr : "none";
+
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "geomap",
+        scope,
+        map_style: mapStyle,
+        region: String(item.region ?? "world"),
+        bbox,
+        value_mode: valueMode,
+        cmap: String(item.cmap ?? "viridis"),
+        colorbar: Boolean(item.colorbar ?? false),
+        colorbar_label: String(item.colorbar_label ?? ""),
+        vmin: Number(item.vmin ?? 0),
+        vmax: Number(item.vmax ?? 1),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        scale_bar: Boolean(item.scale_bar ?? true),
+        graticule: Boolean(item.graticule ?? true),
+        icons: parseIconsRecord(item.icons),
+        countries,
+        roads,
+        buildings,
+        parks,
+        water,
+        pins,
+        routes,
+        arcs,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -2788,6 +3144,21 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
     } else if (cell.kind === "pie") {
       if (typeof upd.total === "number") cell.total = upd.total;
       if (Array.isArray(upd.slices)) cell.slices = upd.slices;
+    } else if (cell.kind === "geomap") {
+      if (Array.isArray(upd.route_progress)) {
+        upd.route_progress.forEach((p, idx) => {
+          if (cell.routes[idx]) {
+            cell.routes[idx]!.progress = Math.max(0, Math.min(1, Number(p)));
+          }
+        });
+      }
+      if (upd.country_fills && typeof upd.country_fills === "object") {
+        for (const c of cell.countries) {
+          if (c.iso2 in upd.country_fills) {
+            c.fill = upd.country_fills[c.iso2] ?? null;
+          }
+        }
+      }
     }
   }
 }

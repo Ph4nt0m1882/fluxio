@@ -83,6 +83,12 @@ def test_setup_slidev_creates_component_dual_themes_and_preserves_edits(tmp_path
     assert "#a855f7" in updated_themes
     assert "#7c3aed" in updated_themes
 
+    # Saving a .json into deck_dir/charts/ auto-syncs components/fluxio-viewer.js without touching fluxio-themes.ts!
+    viewer.write_text("/* stale bundle */", encoding="utf-8")
+    fx.Bar({"A": 10, "B": 20}).save(deck_dir / "charts" / "auto_sync.json")
+    assert "export { Fluxio }" in viewer.read_text(encoding="utf-8")
+    assert "#a855f7" in themes.read_text(encoding="utf-8")
+
 
 def test_slidev_cli_entrypoint(tmp_path: Path) -> None:
     deck_dir = tmp_path / "cli-talk"
