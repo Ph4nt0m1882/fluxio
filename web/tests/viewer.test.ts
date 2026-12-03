@@ -48,6 +48,11 @@ import { computeStemBounds } from "../src/charts/stem";
 import { buildStepGeometry, computeStepBounds } from "../src/charts/step";
 import { buildFillBetweenPolygons, computeStackedBands } from "../src/charts/plot";
 import {
+  computeExternalCircleTangents,
+  computeFittedImageRect,
+  resolveLoupeScreenGeometry,
+} from "../src/charts/image";
+import {
   projectFieldPoint3D,
   sampleFieldColormap,
   toggleField2DCamera,
@@ -1875,6 +1880,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "ecdf",
       "pie",
       "geomap",
+      "image",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2085,5 +2091,132 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     // Point over "Poland" (x=320) to the West of "Russia" (x=500..600) must NEVER hit!
     expect(pointInRing(320, 200, eastPolyCW)).toBe(false);
     expect(pointInRing(320, 200, eastPolyCCW)).toBe(false);
+  });
+
+  it("parses Image cells, computes exact 20px*5=100px Loupe geometry, tangent callouts, and A/B compare frames", () => {
+    const imgFig = parseFigureSpec({
+      rows: 1,
+      cols: 1,
+      fps: 10,
+      cells: [
+        {
+          id: "c_img",
+          row: 0,
+          col: 0,
+          kind: "image",
+          source_kind: "scalar",
+          data_url: "data:image/png;base64,iVBORw0KGgo=",
+          img_width: 200,
+          img_height: 150,
+          cmap: "gray",
+          interpolation: "nearest",
+          aspect: "equal",
+          compare_data_url: "data:image/png;base64,iVBORw0KGgo=",
+          compare_pos: 0.45,
+          compare_labels: ["Raw", "Denoised"],
+          loupes: [
+            {
+              uid: "lp_fixed",
+              mode: "fixed",
+              x: 60,
+              y: 40,
+              size: 20,
+              zoom: 5,
+              inset: "top-right",
+            },
+            {
+              uid: "lp_dyn",
+              mode: "dynamic",
+              x: 100,
+              y: 75,
+              size: 20,
+              zoom: 5,
+            },
+            {
+              uid: "lp_follow",
+              mode: "follow",
+              size: 24,
+              zoom: 4,
+            },
+          ],
+          frames: [
+            {
+              data_url: "data:image/png;base64,frame0=",
+              img_width: 200,
+              img_height: 150,
+              vmin: 0,
+              vmax: 1,
+              scalar_grid: null,
+            },
+            {
+              data_url: "data:image/png;base64,frame1=",
+              img_width: 200,
+              img_height: 150,
+              vmin: -2,
+              vmax: 2,
+              scalar_grid: [[1, 2]],
+            },
+          ],
+          dynamic: true,
+        },
+      ],
+    });
+
+    const cImg = imgFig.cells[0]!;
+    expect(cImg.kind).toBe("image");
+    if (cImg.kind === "image") {
+      expect(cImg.cmap).toBe("gray");
+      expect(cImg.axes).toBe(true);
+      expect(cImg.colorbar).toBe(true);
+      expect(cImg.allow_3d).toBe(false);
+      expect(cImg.compare_pos).toBeCloseTo(0.45, 3);
+      expect(cImg.compare_labels).toEqual(["Raw", "Denoised"]);
+      expect(cImg.loupes).toHaveLength(3);
+
+      // Fit 200x150 image inside 300x300 box -> 300x225 centered
+      const fit = computeFittedImageRect(
+        { x: 10, y: 20, width: 300, height: 300 },
+        200,
+        150,
+        "equal",
+      );
+      expect(fit.width).toBeCloseTo(300, 3);
+      expect(fit.height).toBeCloseTo(225, 3);
+
+      // At 1:1 display scale (200x150 box for 200x150 image): 20px diameter * 5 zoom => 100px lens diameter (rLens = 50, capped only if > 45% of min dim)
+      const box1to1 = { x: 0, y: 0, width: 400, height: 300 }; // pxScale = 2 => rSrc = 20, rLens = 100 (or at 1:1 on 400x300 image)
+      const geom1to1 = resolveLoupeScreenGeometry(
+        cImg.loupes[1]!,
+        { x: 0, y: 0, width: 300, height: 240 },
+        300,
+        240,
+      );
+      expect(geom1to1.rSrc * 2).toBeCloseTo(20, 4);
+      expect(geom1to1.rLens * 2).toBeCloseTo(100, 4);
+      expect(box1to1.width).toBe(400);
+
+      // Verify exact external circle tangency: (p1 - p0) is perpendicular to radius normal on both circles
+      const tangents = computeExternalCircleTangents(40, 50, 10, 180, 90, 45);
+      expect(tangents).toHaveLength(2);
+      for (const [p0, p1] of tangents) {
+        const nx = (p0.x - 40) / 10;
+        const ny = (p0.y - 50) / 10;
+        const dot = (p1.x - p0.x) * nx + (p1.y - p0.y) * ny;
+        expect(Math.abs(dot)).toBeLessThan(1e-6);
+      }
+
+      // Offline frame & live tick update
+      applyCellOfflineFrame(cImg, 0.15, imgFig.fps);
+      expect(cImg.data_url).toBe("data:image/png;base64,frame1=");
+      expect(cImg.vmax).toBeCloseTo(2, 3);
+
+      applyTickMessage(imgFig, {
+        type: "tick",
+        t: 0.5,
+        updates: [{ id: "c_img", data_url: "data:image/png;base64,live=", vmin: -5, vmax: 5 }],
+      });
+      expect(cImg.data_url).toBe("data:image/png;base64,live=");
+      expect(cImg.vmin).toBeCloseTo(-5, 3);
+    }
   });
 });

@@ -7,6 +7,13 @@ import {
 } from "./charts/field2d";
 import { isAnyHexIconZoomAnimating } from "./charts/hexbin";
 import {
+  clickDynamicImageLoupe,
+  hitTestImageCompareHandle,
+  preloadCellImages,
+  syncDynamicImageBars,
+  updateImageCompareFromPointer,
+} from "./charts/image";
+import {
   applyCellOfflineFrame,
   isAnyChartAnimating,
 } from "./charts/registry";
@@ -165,6 +172,45 @@ const VIEWER_CSS = `
 .fx-toast.fx-visible {
   opacity: 1;
 }
+.fx-loupe-bar {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
+  z-index: 11;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.fx-loupe-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+.fx-loupe-input {
+  width: 46px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(2, 6, 23, 0.78);
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  outline: none;
+}
+.fx-loupe-input:focus {
+  border-color: #38bdf8;
+}
 `;
 
 let stylesInjected = false;
@@ -287,6 +333,10 @@ export class FluxioViewer {
     this.bgCache = null;
     this.cellCache.clear();
     preloadIcons(this.spec.icons, () => {
+      this.cellCache.clear();
+      this.scheduleDraw(true);
+    });
+    preloadCellImages(this.spec.cells, () => {
       this.cellCache.clear();
       this.scheduleDraw(true);
     });
@@ -415,6 +465,9 @@ export class FluxioViewer {
   private bindInteractions(): void {
     let dragging = false;
     let orbitingCellId: string | null = null;
+    let comparingCellId: string | null = null;
+    let downClientX = 0;
+    let downClientY = 0;
     let lastX = 0;
     let lastY = 0;
     const stopPtr = Boolean(
@@ -446,6 +499,15 @@ export class FluxioViewer {
       const worldPt = screenToWorld(this.viewport, sx, sy);
 
       if (e.button === 0) {
+        const cmpId = hitTestImageCompareHandle(worldPt.x, worldPt.y);
+        if (cmpId) {
+          comparingCellId = cmpId;
+          downClientX = e.clientX;
+          downClientY = e.clientY;
+          this.canvas.style.cursor = "ew-resize";
+          this.canvas.setPointerCapture(e.pointerId);
+          return;
+        }
         const toggleId = hitTestField2DToggle(worldPt.x, worldPt.y);
         if (toggleId) {
           const tCell = this.spec.cells.find((c) => c.id === toggleId);
@@ -475,6 +537,8 @@ export class FluxioViewer {
 
       if (e.button !== 0) return;
       dragging = true;
+      downClientX = e.clientX;
+      downClientY = e.clientY;
       lastX = e.clientX;
       lastY = e.clientY;
       this.canvas.classList.add("fx-dragging");
@@ -487,7 +551,16 @@ export class FluxioViewer {
         e.clientY,
       );
 
-      if (orbitingCellId) {
+      if (comparingCellId) {
+        if (stopPtr) e.stopPropagation();
+        this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        const cmpCell = this.spec.cells.find((c) => c.id === comparingCellId);
+        if (cmpCell && cmpCell.kind === "image") {
+          updateImageCompareFromPointer(cmpCell, this.pointerWorld.x);
+          this.cellCache.clear();
+          this.scheduleDraw(true);
+        }
+      } else if (orbitingCellId) {
         if (stopPtr) e.stopPropagation();
         const dx = (e.clientX - lastX) / (scaleX || 1);
         const dy = (e.clientY - lastY) / (scaleY || 1);
@@ -510,10 +583,17 @@ export class FluxioViewer {
         this.scheduleDraw(true);
       } else {
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        const overCompare = Boolean(
+          hitTestImageCompareHandle(this.pointerWorld.x, this.pointerWorld.y),
+        );
         const overToggle = Boolean(
           hitTestField2DToggle(this.pointerWorld.x, this.pointerWorld.y),
         );
-        this.canvas.style.cursor = overToggle ? "pointer" : "";
+        this.canvas.style.cursor = overCompare
+          ? "ew-resize"
+          : overToggle
+            ? "pointer"
+            : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
         const prevHit = this.hoveredCellId;
         this.setHoveredCell(hit);
@@ -529,15 +609,33 @@ export class FluxioViewer {
     });
 
     const endDrag = (e: PointerEvent): void => {
-      if (!dragging && !orbitingCellId) return;
+      if (!dragging && !orbitingCellId && !comparingCellId) return;
       if (stopPtr) e.stopPropagation();
+      const wasCleanClick =
+        dragging &&
+        Math.hypot(e.clientX - downClientX, e.clientY - downClientY) < 4;
       dragging = false;
       orbitingCellId = null;
+      comparingCellId = null;
       this.canvas.classList.remove("fx-dragging");
       try {
         this.canvas.releasePointerCapture(e.pointerId);
       } catch {
         // Ignore if not captured
+      }
+      if (wasCleanClick && e.type === "pointerup") {
+        const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
+        const worldPt = screenToWorld(this.viewport, sx, sy);
+        const hit = hitTestCell(this.rects, this.viewport, sx, sy);
+        const hitCell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
+        if (
+          hitCell &&
+          hitCell.kind === "image" &&
+          clickDynamicImageLoupe(hitCell, worldPt.x, worldPt.y, this.root)
+        ) {
+          this.cellCache.clear();
+          this.scheduleDraw(true);
+        }
       }
     };
 
@@ -705,6 +803,10 @@ export class FluxioViewer {
             this.scheduleDraw(true);
           } else if (msg.type === "tick") {
             applyTickMessage(this.spec, msg);
+            preloadCellImages(this.spec.cells, () => {
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            });
             this.scheduleDraw(false);
           } else if (msg.type === "state") {
             this.setPlaying(msg.playing, false);
@@ -906,6 +1008,16 @@ export class FluxioViewer {
       cellCache: this.cellCache,
       partialDynamicOnly: !forceFull,
     });
+    syncDynamicImageBars(
+      this.root,
+      this.spec.cells,
+      this.rects,
+      this.viewport,
+      () => {
+        this.cellCache.clear();
+        this.scheduleDraw(true);
+      },
+    );
   }
 
   public destroy(): void {

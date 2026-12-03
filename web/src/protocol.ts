@@ -1219,6 +1219,54 @@ export interface GeomapCellSpec {
   arcs: GeomapArcItem[];
 }
 
+export type ImageLoupeMode = "fixed" | "dynamic" | "follow";
+export type ImageLoupeInset =
+  | "top-right"
+  | "top-left"
+  | "bottom-right"
+  | "bottom-left"
+  | [number, number]
+  | null;
+
+export interface ImageLoupeSpec {
+  uid: string;
+  mode: ImageLoupeMode;
+  x: number;
+  y: number;
+  size: number;
+  zoom: number;
+  lens_size: number;
+  inset: ImageLoupeInset;
+  color: string | null;
+  pixel_grid: boolean;
+}
+
+export interface ImageFrameSpec {
+  data_url: string;
+  img_width: number;
+  img_height: number;
+  vmin: number;
+  vmax: number;
+  scalar_grid: number[][] | null;
+}
+
+export interface ImageCellSpec extends Field2DBaseFields {
+  kind: "image";
+  source_kind: "rgba" | "scalar";
+  data_url: string;
+  img_width: number;
+  img_height: number;
+  interpolation: "nearest" | "bilinear";
+  aspect: "equal" | "auto";
+  axes: boolean;
+  scalar_grid: number[][] | null;
+  loupes: ImageLoupeSpec[];
+  compare_data_url: string | null;
+  compare_pos: number;
+  compare_labels: [string, string];
+  frames: ImageFrameSpec[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1235,7 +1283,8 @@ export type CellSpec =
   | EventplotCellSpec
   | EcdfCellSpec
   | PieCellSpec
-  | GeomapCellSpec;
+  | GeomapCellSpec
+  | ImageCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1278,6 +1327,12 @@ export interface TickUpdate {
   slices?: PieSliceItem[];
   route_progress?: number[];
   country_fills?: Record<string, string>;
+  data_url?: string;
+  img_width?: number;
+  img_height?: number;
+  vmin?: number;
+  vmax?: number;
+  scalar_grid?: number[][] | null;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -2940,6 +2995,119 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "image") {
+      const imgW = Math.max(1, Math.round(Number(item.img_width ?? 16)));
+      const imgH = Math.max(1, Math.round(Number(item.img_height ?? 16)));
+      const interpRaw = String(item.interpolation ?? "nearest").toLowerCase();
+      const interpolation: "nearest" | "bilinear" =
+        interpRaw === "bilinear" || interpRaw === "smooth" ? "bilinear" : "nearest";
+      const aspectRaw = String(item.aspect ?? "equal").toLowerCase();
+      const aspect: "equal" | "auto" = aspectRaw === "auto" ? "auto" : "equal";
+      const srcKind: "rgba" | "scalar" =
+        item.source_kind === "scalar" ? "scalar" : "rgba";
+
+      const parseScalarGrid = (rawG: unknown): number[][] | null => {
+        if (!Array.isArray(rawG)) return null;
+        return rawG.map((row) =>
+          Array.isArray(row) ? row.map((v) => Number(v ?? 0)) : [],
+        );
+      };
+
+      const loupes: ImageLoupeSpec[] = Array.isArray(item.loupes)
+        ? item.loupes.map((lpRaw, lIdx) => {
+            const lo =
+              lpRaw && typeof lpRaw === "object"
+                ? (lpRaw as Record<string, unknown>)
+                : {};
+            const mStr = String(lo.mode ?? "fixed").toLowerCase();
+            const mode: ImageLoupeMode =
+              mStr === "dynamic" || mStr === "follow" ? mStr : "fixed";
+            const size = Math.max(2, Number(lo.size ?? Math.round(Math.min(imgW, imgH) * 0.16)));
+            const zoom = Math.max(1, Number(lo.zoom ?? 4));
+            let inset: ImageLoupeInset = null;
+            if (typeof lo.inset === "string") {
+              const ins = lo.inset.toLowerCase();
+              if (
+                ins === "top-right" ||
+                ins === "top-left" ||
+                ins === "bottom-right" ||
+                ins === "bottom-left"
+              ) {
+                inset = ins;
+              }
+            } else if (Array.isArray(lo.inset) && lo.inset.length >= 2) {
+              inset = [Number(lo.inset[0]), Number(lo.inset[1])];
+            }
+            return {
+              uid: String(lo.uid ?? `lp_${lIdx}`),
+              mode,
+              x: Number(lo.x ?? imgW * 0.5),
+              y: Number(lo.y ?? imgH * 0.5),
+              size,
+              zoom,
+              lens_size: Number(lo.lens_size ?? size * zoom),
+              inset,
+              color: typeof lo.color === "string" ? lo.color : null,
+              pixel_grid: Boolean(lo.pixel_grid ?? true),
+            };
+          })
+        : [];
+
+      const cLabelsRaw = Array.isArray(item.compare_labels)
+        ? item.compare_labels
+        : ["Before", "After"];
+      const compareLabels: [string, string] = [
+        String(cLabelsRaw[0] ?? "Before"),
+        String(cLabelsRaw[1] ?? "After"),
+      ];
+
+      const frames: ImageFrameSpec[] | null = Array.isArray(item.frames)
+        ? item.frames.map((frRaw) => {
+            const fo =
+              frRaw && typeof frRaw === "object"
+                ? (frRaw as Record<string, unknown>)
+                : {};
+            return {
+              data_url: String(fo.data_url ?? ""),
+              img_width: Math.max(1, Number(fo.img_width ?? imgW)),
+              img_height: Math.max(1, Number(fo.img_height ?? imgH)),
+              vmin: Number(fo.vmin ?? 0),
+              vmax: Number(fo.vmax ?? 1),
+              scalar_grid: parseScalarGrid(fo.scalar_grid),
+            };
+          })
+        : null;
+
+      return {
+        ...parseField2DBaseFields(
+          {
+            ...item,
+            allow_3d: item.allow_3d ?? false,
+            colorbar: item.colorbar ?? (srcKind === "scalar"),
+          },
+          idx,
+          styleObj,
+        ),
+        kind: "image",
+        source_kind: srcKind,
+        data_url: String(item.data_url ?? ""),
+        img_width: imgW,
+        img_height: imgH,
+        interpolation,
+        aspect,
+        axes: Boolean(item.axes ?? (srcKind === "scalar")),
+        scalar_grid: parseScalarGrid(item.scalar_grid),
+        loupes,
+        compare_data_url:
+          typeof item.compare_data_url === "string" && item.compare_data_url.length > 0
+            ? item.compare_data_url
+            : null,
+        compare_pos: Math.max(0.02, Math.min(0.98, Number(item.compare_pos ?? 0.5))),
+        compare_labels: compareLabels,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -3159,6 +3327,13 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           }
         }
       }
+    } else if (cell.kind === "image") {
+      if (typeof upd.data_url === "string") cell.data_url = upd.data_url;
+      if (typeof upd.img_width === "number") cell.img_width = upd.img_width;
+      if (typeof upd.img_height === "number") cell.img_height = upd.img_height;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+      if (upd.scalar_grid !== undefined) cell.scalar_grid = upd.scalar_grid;
     }
   }
 }

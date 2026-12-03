@@ -19,6 +19,7 @@ from .geomap import Geomap, geomap
 from .hexbin import Hexbin, hexbin
 from .hist import Hist, hist
 from .hist2d import Hist2D, hist2d
+from .image import Image, image
 from .number import Number, NumberSource
 from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
@@ -39,6 +40,7 @@ __all__ = [
     "Hexbin",
     "Hist",
     "Hist2D",
+    "Image",
     "Indicator",
     "Number",
     "NumberSource",
@@ -65,6 +67,7 @@ __all__ = [
     "hexbin",
     "hist",
     "hist2d",
+    "image",
     "pie",
     "plot",
     "stackplot",

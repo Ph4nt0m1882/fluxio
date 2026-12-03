@@ -22,6 +22,7 @@ from .charts import (
     Hexbin,
     Hist,
     Hist2D,
+    Image,
     Number,
     NumberSource,
     Pie,
@@ -262,6 +263,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "ecdf",
     "pie",
     "geomap",
+    "image",
 )
 
 
@@ -1795,6 +1797,13 @@ class Figure:
         superpose_attr="geomap",
         require_first_pos_for_superpose=True,
         doc="Create or update a layered geospatial `Geomap` (`global` or `local`) at `(row, col)`.",
+    )
+    image = _make_figure_chart_method(
+        Image,
+        "image",
+        superpose_attr="image",
+        require_first_pos_for_superpose=True,
+        doc="Create or update an `Image` cell (Light file/PIL or Hard 2D/3D array + circular `loupe` & A/B `compare`) at `(row, col)`.",
     )
 
     def evaluate_frame(

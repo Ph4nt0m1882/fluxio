@@ -740,6 +740,77 @@ def _build_geomap_thumb() -> Any:
     return fig
 
 
+def _build_image_thumb() -> Any:
+    import fluxio as fx
+
+    # Left: RGB synthetic wafer die inspection + A/B split + tangent inset loupe
+    w_px, h_px = 96, 72
+    raw_im = Image.new("RGBA", (w_px, h_px), (12, 19, 34, 255))
+    clean_im = Image.new("RGBA", (w_px, h_px), (12, 19, 34, 255))
+    p_raw = raw_im.load()
+    p_cln = clean_im.load()
+    assert p_raw is not None and p_cln is not None
+    for y in range(h_px):
+        for x in range(w_px):
+            bus = (y % 12 in (5, 6) and 10 <= x <= 86) or (x % 16 in (7, 8) and 8 <= y <= 64)
+            pad = abs(x - 24) <= 4 and abs(y - 42) <= 4
+            defect = (x - 24) ** 2 + (y - 42) ** 2 <= 5
+            if defect:
+                base_c = (244, 63, 94)
+            elif pad:
+                base_c = (245, 158, 11)
+            elif bus:
+                base_c = (56, 189, 248)
+            else:
+                base_c = (18 + (x + y) % 6, 28 + (x * 3 + y) % 8, 48)
+            # Deterministic salt/sensor noise on raw left half
+            noise = ((x * 73 + y * 137) % 29) - 14
+            p_raw[x, y] = (
+                max(0, min(255, base_c[0] + noise * 2)),
+                max(0, min(255, base_c[1] + noise * 2)),
+                max(0, min(255, base_c[2] + noise * 2)),
+                255,
+            )
+            p_cln[x, y] = (base_c[0], base_c[1], base_c[2], 255)
+
+    # Right: 2D scalar interference matrix + dynamic loupe
+    mat = [
+        [
+            math.cos(math.hypot(x - 22.0, y - 16.0) * 0.55)
+            * math.exp(-((x - 22.0) ** 2 + (y - 16.0) ** 2) / 360.0)
+            * 10.0
+            for x in range(44)
+        ]
+        for y in range(34)
+    ]
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Image — Light/NumPy Inputs, Optical Loupes & A/B Split",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").image(
+        raw_im,
+        compare=clean_im,
+        compare_pos=0.40,
+        compare_labels=("Raw", "Clean"),
+        card_title="RGB + A/B Split + Inset Loupe",
+    ).loupe("fixed", x=24, y=42, size=11, zoom=3.3, inset="bottom-right", color="#f43f5e")
+
+    fig[0, 1].style(accent="#a855f7", accent_side="right").image(
+        mat,
+        cmap="magma",
+        colorbar=True,
+        card_title="2D Matrix + Dynamic 4-Input Loupe",
+    ).loupe("dynamic", x=22, y=16, size=8, zoom=3.2, color="#38bdf8")
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -866,6 +937,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Grafana-style modern Pie & Donut with live center KPI total, brand fx.Icon badges, spider callouts, and zero-teleportation fluid .update() morphing.",
         builder=_build_pie_thumb,
+    ),
+    GalleryEntry(
+        slug="image",
+        title="Image — fig.image()",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-cyan",
+        summary="Light file/PIL & Hard 2D/3D NumPy/tensor viewer with 3-mode optical Loupe ('fixed' callout, 'dynamic' 4-input bar, 'follow' cursor) and A/B split slider.",
+        builder=_build_image_thumb,
     ),
     GalleryEntry(
         slug="number",

@@ -124,6 +124,19 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 3. 2D Grids, Images & Scalar Fields
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-cyan" href="image/">
+    <img class="fx-gallery-thumb" src="../assets/charts/image.png" alt="Image — fig.image()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Image — fig.image()</h3>
+      <p class="fx-gallery-desc">Light file/PIL & Hard 2D/3D NumPy/tensor viewer with 3-mode optical Loupe ('fixed' callout, 'dynamic' 4-input bar, 'follow' cursor) and A/B split slider.</p>
+    </div>
+  </a>
+</div>
+
 ## 8. Indicators & KPIs
 
 <div class="fx-gallery">

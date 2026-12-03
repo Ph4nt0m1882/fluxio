@@ -16,6 +16,7 @@ import { renderGeomapChart } from "./geomap";
 import { isAnyHexIconZoomAnimating, renderHexbinChart } from "./hexbin";
 import { renderHistChart } from "./hist";
 import { renderHist2DChart } from "./hist2d";
+import { renderImageChart } from "./image";
 import { renderNumberChart } from "./number";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
@@ -323,6 +324,22 @@ export const CHART_REGISTRY: ChartRegistryMap = {
         }
       }
     },
+  },
+  image: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderImageChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.data_url = fr.data_url;
+      cell.img_width = fr.img_width;
+      cell.img_height = fr.img_height;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+      cell.scalar_grid = fr.scalar_grid;
+    },
+    isAnimating: isAnyField2DCameraAnimating,
   },
 };
 

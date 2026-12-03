@@ -393,6 +393,25 @@ class Hist2D(Field2D):
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Image(Field2D):
+    """Level-3 Image & 2D/3D Array visualization (`fx.Image` / `fx.image` / `fig.image`)."""
+    def __init__(self, source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, allow_3d: bool = False, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, **figure_kwargs: Any) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def loupe(self, mode: str = 'fixed', *, x: float | None = None, y: float | None = None, size: float | None = None, zoom: float | None = None, multiplier: float | None = None, inset: str | Sequence[float] | None = None, color: str | None = None, pixel_grid: bool | None = None) -> Image:
+        """Attach a circular optical magnifier (`rendered_diameter = size * zoom`)."""
+        ...
+    def compare(self, other: Any, *, pos: float = 0.5, labels: Sequence[str] | None = None) -> Image:
+        """Attach a second image/matrix for interactive A/B vertical split-wipe comparison."""
+        ...
+    def image(self, source: Any, **kwargs: Any) -> Image:
+        """Update image source or superpose options in-place on an existing grid slot."""
+        ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
 class Number(Indicator):
     """Numeric KPI / live metric card supporting static numbers, `f(t)` callables, and Python generators."""
     def __init__(self, value: NumberSource, *, label: str = '', unit: str = '', prefix: str = '', precision: int | None = None, color: str | None = None, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (780, 340), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
@@ -678,6 +697,9 @@ class SubplotSlot:
     def geomap(self, countries: Mapping[str, float | str] | Callable[[float], Mapping[str, float | str]] | Iterator[Mapping[str, float | str]] | None = None, *, scope: str = 'global', map_style: str | None = None, region: str = 'world', focus: Sequence[str] | None = None, center: tuple[float, float] | Sequence[float] | str | None = None, radius_m: float = 700.0, bbox: tuple[float, float, float, float] | Sequence[float] | None = None, osm_data: Mapping[str, Any] | None = None, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, unit: str = '', precision: int | None = None, scale_bar: bool = True, graticule: bool = True, enrich: bool = False, google_api_key: str | None = None, offline: bool = False, card_title: str = '', description: str = '', color: str | None = None, row_span: int = 1, col_span: int = 1) -> Geomap:
         """Create or update a layered geospatial `Geomap` (`global` or `local`) at `(row, col)`."""
         ...
+    def image(self, source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, allow_3d: bool = False, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Image:
+        """Create or update an `Image` cell (Light file/PIL or Hard 2D/3D array + circular `loupe` & A/B `compare`) at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -767,6 +789,9 @@ class Figure:
     def geomap(self, countries: Mapping[str, float | str] | Callable[[float], Mapping[str, float | str]] | Iterator[Mapping[str, float | str]] | None = None, *, scope: str = 'global', map_style: str | None = None, region: str = 'world', focus: Sequence[str] | None = None, center: tuple[float, float] | Sequence[float] | str | None = None, radius_m: float = 700.0, bbox: tuple[float, float, float, float] | Sequence[float] | None = None, osm_data: Mapping[str, Any] | None = None, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, unit: str = '', precision: int | None = None, scale_bar: bool = True, graticule: bool = True, enrich: bool = False, google_api_key: str | None = None, offline: bool = False, card_title: str = '', description: str = '', color: str | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Geomap:
         """Create or update a layered geospatial `Geomap` (`global` or `local`) at `(row, col)`."""
         ...
+    def image(self, source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, allow_3d: bool = False, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Image:
+        """Create or update an `Image` cell (Light file/PIL or Hard 2D/3D array + circular `loupe` & A/B `compare`) at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -810,6 +835,9 @@ def hist(data: Any = None, *, bins: Any = 'auto', range: tuple[float, float] | S
     ...
 def hist2d(x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Hist2D:
     """Functional alias creating a standalone `Hist2D` chart."""
+    ...
+def image(source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, allow_3d: bool = False, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', **figure_kwargs: Any) -> Image:
+    """Create a standalone `Image` visualization (Light file/PIL or Hard 2D/3D array + Loupe magnifier)."""
     ...
 def llm_context(mode: str = 'compact', *, chart: str | None = None) -> str:
     """Return AI-optimized Fluxio documentation at runtime (`'compact'`, `'full'`, `'stub'`, or `chart='...'`)."""
@@ -2455,6 +2483,103 @@ fig.hist2d(x=None, y=None, *, bins=20, cmap="viridis", allow_3d=True, view="2d",
     h = fx.Hist2D(orbiting_cloud, bins=(16, 14), range=((-2.4, 2.4), (-2.2, 2.2)), cmap="turbo", title="Live Particle Beam")
     print(h)  # Sub-character 2x vertical TrueColor half-block heatmap in terminal!
     ```
+
+---
+
+<!-- source: docs/charts/image.md -->
+
+# `Image` — Light File & Hard 2D/3D Array Viewer with Optical Loupe (`fx.Image` / `fx.image` / `fig.image()`)
+
+**OOP Hierarchy**: `Visual` → `Field2D` → **`Image`**
+
+Unified developer-grade image and 2D/3D matrix inspector supporting both direct raster files and scientific arrays, equipped with a **3-mode circular optical magnifier (`loupe`)**, crisp pixel-grid inspection, and an interactive **A/B split wipe slider (`compare`)**:
+
+- **Dual Input Modes (Zero Mandatory NumPy Dependency)**
+  - **Light Mode**: pass a file path (`str | Path`), raw `bytes`, `PIL.Image.Image`, or `data:image/...` URI — embedded losslessly with `axes=False` and `colorbar=False` by default.
+  - **Hard Mode**: pass any 2D scalar matrix `(H, W)` (mapped via `cmap` such as `"viridis"`, `"magma"`, or `"gray"`, with `vmin`/`vmax`, `colorbar=True`, `axes=True`, exact hover scalar readout, and optional `allow_3d=True` heightfield tilt) or any 3D RGB/RGBA array `(H, W, 3|4)` (`uint8` `[0..255]` or `float` `[0.0..1.0]`), plus automatic `(3|4, H, W)` PyTorch tensor transpose.
+- **Circular Optical Magnifier (`.loupe(...)` / `loupe=...`)** — captures a circular source neighborhood of diameter `size` (in image pixels) centered at `(x, y)` and magnifies it by `zoom` (`rendered_diameter = size * zoom`, e.g. `20 px * 5 = 100 px`) with optional crisp square pixel grid (`interpolation="nearest"`):
+  1. **`"fixed"`**: hardcoded `(x, y, size, zoom)` rendered identically in `<canvas>`, `.png`, and `.svg` — either centered in-place or offset to a corner (`inset="top-right" | "bottom-right" | ...`) with exact external tangent callout lines.
+  2. **`"dynamic"`**: mounts a compact bottom bar with **4 live editable inputs** (`X`, `Y`, `Size`, `×Zoom`) — click any pixel or type exact numbers (keyboard events are isolated so typing inside Slidev never triggers slide navigation).
+  3. **`"follow"`**: the circular lens smoothly follows the cursor on hover with a live `(x, y)` + pixel value/#hex HUD.
+- **Interactive A/B Split Comparator (`compare=...`)** — drag the vertical `◄►` divider to wipe between raw and processed images/matrices (works simultaneously inside the optical loupe).
+
+## Signatures
+
+```python
+# 1. Standalone Image
+fx.Image(
+    source: str | Path | bytes | PIL.Image.Image | Sequence | Callable | Iterator | None = None,
+    *,
+    cmap: str = "viridis",                   # "viridis" | "magma" | "plasma" | "gray" | "coolwarm" | ...
+    colorbar: bool | None = None,            # Auto: False for RGB/files, True for 2D scalar matrices
+    colorbar_label: str = "",
+    vmin: float | None = None,
+    vmax: float | None = None,
+    interpolation: str = "nearest",          # "nearest" (crisp pixel grid in loupe) | "bilinear" (smooth)
+    aspect: str = "equal",                   # "equal" (preserve W:H) | "auto" (fill frame)
+    axes: bool | None = None,                # Auto: False for RGB/files, True for 2D scalar matrices
+    loupe: str | tuple | Mapping | None = None,  # "follow" | "dynamic" | (x, y, size, zoom) | dict
+    compare: Any = None,                     # Optional second image/array for A/B split wipe
+    compare_pos: float = 0.5,
+    compare_labels: Sequence[str] | None = None,
+    allow_3d: bool = False,                  # Enable 2D <-> 3D relief toggle on 2D scalar matrices
+    view: str = "2d",
+    card_title: str = "",
+    xlabel: str = "",
+    ylabel: str = "",
+    grid: bool = False,
+    size: tuple[int, int] = (900, 520),
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+)
+
+# Functional alias & Figure / SubplotSlot methods:
+fx.image(source=None, *, cmap="viridis", interpolation="nearest", loupe=None, compare=None, ...) -> Image
+fig.image(source=None, *, cmap="viridis", interpolation="nearest", loupe=None, compare=None, row=None, col=None, ...) -> Image
+```
+
+## Chainable Inspection Methods
+
+| Method | Description |
+| :--- | :--- |
+| `.loupe(mode="fixed", *, x=None, y=None, size=None, zoom=4.0, multiplier=None, inset=None, color=None, pixel_grid=True)` | Attach a `'fixed'` (in-place or tangent `inset`), `'dynamic'` (4-input bottom bar), or `'follow'` (cursor hover) circular magnifier (`size * zoom`). |
+| `.compare(other, *, pos=0.5, labels=("Before", "After"))` | Attach a second image or 2D/3D array with a draggable vertical `◄►` split-wipe handle. |
+
+## Examples
+
+### 1. Light Mode (File Path) with Follow or Dynamic 4-Input Loupe
+
+```python
+import fluxio as fx
+
+# Cursor-following 4x pixel magnifier
+fx.image("capture.png", title="Sensor Frame").loupe("follow", size=24, zoom=4).show()
+
+# Editable 4-input bottom bar (X, Y, Size, ×Zoom) — Slidev-safe!
+fx.image("capture.png", title="Interactive ROI").loupe("dynamic", x=120, y=80, size=20, zoom=5).show()
+```
+
+### 2. Hard Mode (NumPy / 2D Matrix & A/B Split + Tangent Callout Loupe)
+
+```python
+import math
+import fluxio as fx
+
+mat = [
+    [math.sin(x * 0.25) * math.cos(y * 0.25) for x in range(48)]
+    for y in range(36)
+]
+
+fig = fx.Figure(rows=1, cols=2, title="Computer Vision & Matrix Inspection")
+fig[0, 0].image(mat, cmap="magma", card_title="2D Matrix + Callout Loupe").loupe(
+    "fixed", x=24, y=18, size=10, zoom=3.5, inset="top-right"
+)
+fig[0, 1].image(mat, cmap="gray", colorbar=False, card_title="Live 4-Input Loupe").loupe(
+    "dynamic", x=24, y=18, size=10, zoom=4
+)
+fig.show()
+```
 
 ---
 
