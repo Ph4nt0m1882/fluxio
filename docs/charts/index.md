@@ -137,6 +137,19 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 7. Polar & Projections
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-purple" href="radar/">
+    <img class="fx-gallery-thumb" src="../assets/charts/radar.png" alt="Radar — fig.radar()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Polar2D</span>
+      <h3 class="fx-gallery-title">Radar — fig.radar()</h3>
+      <p class="fx-gallery-desc">Multi-series polygonal or circular spider/radar chart with linear/smooth curves, heterogeneous/inverted axis ranges, fx.Icon spoke badges, and SLA thresholds.</p>
+    </div>
+  </a>
+</div>
+
 ## 8. Indicators & KPIs
 
 <div class="fx-gallery">

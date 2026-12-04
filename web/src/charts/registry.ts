@@ -20,6 +20,7 @@ import { renderImageChart } from "./image";
 import { renderNumberChart } from "./number";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
+import { renderRadarChart } from "./radar";
 import { renderScatterChart } from "./scatter";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
@@ -340,6 +341,18 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.scalar_grid = fr.scalar_grid;
     },
     isAnimating: isAnyField2DCameraAnimating,
+  },
+  radar: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap }) {
+      renderRadarChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.axes = fr.axes;
+      cell.series = fr.series;
+      cell.ring_ticks = fr.ring_ticks;
+    },
   },
 };
 

@@ -485,6 +485,30 @@ class Plot(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
 
+class Radar(Polar2D):
+    """Level-3 Multi-Series Radar / Spider Chart (`Visual` -> `Polar2D` -> `Radar`)."""
+    def __init__(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1, **figure_kwargs: Any) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    @property
+    def morph_duration(self) -> float: ...
+    def radar(self, axes_or_data: Any, values: Any = None, *, label: str = '', color: str | Sequence[str] | None = None, cmap: str | None = None, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, alpha: float = 0.94, icon: Any = None, ranges: Any = None, **extra_kwargs: Any) -> Radar:
+        """Superpose an additional radar profile onto this `Radar` chart."""
+        ...
+    def threshold(self, value_or_map: float | Sequence[float] | Mapping[str, float], *, label: str = '', color: str = '#f59e0b', linestyle: str = 'dashed', linewidth: float = 1.8, fill: bool = False, fill_alpha: float = 0.1, alpha: float = 0.92) -> Radar:
+        """Add a target threshold ring or per-axis policy polygon onto the Radar."""
+        ...
+    def get_data(self, series: int = 0) -> list[MorphItem]:
+        """Extract `MorphItem` axis spokes (naturally sortable by `.value` of `series`)."""
+        ...
+    def switch(self, swaps_or_items: Any, second_idx: int | None = None, *, step_duration: float | None = None) -> Radar:
+        """Smoothly glide Radar axes around the 360° dial without teleportation."""
+        ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
 class Scatter(Axis2D):
     """2D Cartesian scatter chart (`Visual` -> `Axis2D` -> `Scatter`) with per-point size/color/shape,"""
     def __init__(self, x_or_y: Any = None, y: Any = None, *, s: Any = 8.0, sizes: Any = None, color: Any = None, cmap: str = 'viridis', marker: Any = 'circle', alpha: float = 0.9, merge_overlaps: bool = True, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
@@ -700,6 +724,9 @@ class SubplotSlot:
     def image(self, source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, caption: str = '', credit: str = '', allow_3d: bool = False, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Image:
         """Create or update an `Image` cell (Light file/PIL or Hard 2D/3D array + circular `loupe` & A/B `compare`) at `(row, col)`."""
         ...
+    def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
+        """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -792,6 +819,9 @@ class Figure:
     def image(self, source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, caption: str = '', credit: str = '', allow_3d: bool = False, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Image:
         """Create or update an `Image` cell (Light file/PIL or Hard 2D/3D array + circular `loupe` & A/B `compare`) at `(row, col)`."""
         ...
+    def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Radar:
+        """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -850,6 +880,9 @@ def plot(x_or_y: Any = None, y: Any = None, **kwargs: Any) -> Plot:
     ...
 def print(fig: Figure | Visual, *, duration: float | None = None, fps: int | None = None, controls: bool = True, ansi: bool = True, width: int | None = None) -> None:
     """Convenience wrapper calling `fig.print(...)` for live in-place terminal/Jupyter display."""
+    ...
+def radar(axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', **figure_kwargs: Any) -> Radar:
+    """Create a standalone multi-series `Radar` / spider chart."""
     ...
 def save(fig: Figure | Visual, path: str | Path, *, duration: float = 3.0, fps: int | None = None, scale: float = 2.0) -> Path:
     """Convenience function calling `fig.save(...)`."""
@@ -3050,6 +3083,128 @@ fig.fill(x_or_poly=None, y=None, *, color=None, alpha=0.24, smooth=False, icon=N
     p.plot(xs, [math.cos(x) for x in xs], label="cos(x)", linestyle="dashed", color="#f97316")
     print(p)    # High-resolution 2x4 Unicode Braille + ANSI TrueColor!
     ```
+
+---
+
+<!-- source: docs/charts/radar.md -->
+
+# `Radar` — Multi-Series Spider & Sonar Charts (`fx.Radar` / `fx.radar` / `fig.radar()`)
+
+**OOP Hierarchy**: `Visual` → `Polar2D` → **`Radar`**
+
+Zero-boilerplate multi-series radar / spiderweb chart supporting polygonal and circular grids, straight or $C^1$-smooth closed contours, heterogeneous or inverted per-axis scales, `fx.Icon` spoke badges, target threshold rings, and `.switch(...)` angular gliding:
+
+- **Zero Angle Boilerplate** — pass a `dict`, `(axes, values)`, `(axes, {"Series A": [...], "Series B": [...]})`, or chain `.radar(values, label=..., color=..., linestyle=...)` — polygons close automatically around 360° starting at `start_angle=90°` (`12 o'clock`, clockwise by default).
+- **Web & Curve Aesthetics** — choose `grid_shape="polygon"` (classic crisp spiderweb) or `grid_shape="circle"` (concentric sonar rings), and `curve="linear"` (straight polygon edges) or `curve="smooth"` (periodic closed Catmull-Rom Bezier loop).
+- **Uniform or Heterogeneous / Inverted Per-Axis Scales (`ranges=...`)** — mix completely different units and directions on the same radar (e.g. `ranges={"Latency": (200, 0, " ms"), "Uptime": (95, 100, "%"), "Score": (0, 10, "/10")}`, where lower latency `20 ms` automatically maps outward to `90%`!).
+- **Spoke `fx.Icon` Badges, Target `.threshold(...)` & Angular `.switch(...)` Morphing** — attach vector icons to each axis, overlay dashed SLA/target profiles, and smoothly reorder axes around the dial with `r.switch(sorted(r.get_data(), reverse=True))`.
+
+## Signatures
+
+```python
+# 1. Standalone Radar
+fx.Radar(
+    axes_or_data: Mapping | Sequence | Callable | Iterator | None = None,
+    values: Sequence | Mapping[str, Sequence[float]] | None = None,
+    *,
+    ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None,
+    rlim: tuple[float, float] | Sequence[float] | None = None,
+    rmin: float | None = None,
+    rmax: float | None = None,
+    levels: int = 4,
+    grid_shape: str = "polygon",             # "polygon" | "circle"
+    curve: str = "linear",                   # "linear" | "smooth"
+    start_angle: float = 90.0,               # 90.0 = 12 o'clock top spoke
+    clockwise: bool = True,
+    fill: bool = True,
+    fill_alpha: float = 0.22,
+    linewidth: float = 2.3,
+    linestyle: str = "solid",                # "solid" | "dashed" | "dotted"
+    marker: str = "circle",                  # "circle" | "diamond" | "none"
+    s: float = 4.6,
+    show_values: bool = False,
+    show_ticks: bool = True,
+    legend: str | bool | None = None,        # "top" | "bottom" | "right" | "none"
+    color: str | Sequence[str] | None = None,
+    cmap: str | None = None,
+    icon: Any = None,                        # Sequence[fx.Icon] or Mapping[str, fx.Icon]
+    alpha: float = 0.94,
+    unit: str = "",
+    precision: int | None = None,
+    label: str = "",
+    card_title: str = "",
+    size: tuple[int, int] = (900, 520),
+    title: str = "",
+    subtitle: str = "",
+    theme: str = "dark",
+)
+
+# Functional alias & Figure / SubplotSlot methods:
+fx.radar(axes_or_data=None, values=None, *, rlim=None, grid_shape="polygon", curve="linear", ...) -> Radar
+fig.radar(axes_or_data=None, values=None, *, rlim=None, grid_shape="polygon", curve="linear", row=None, col=None, ...) -> Radar
+```
+
+## Chainable Methods
+
+| Method | Description |
+| :--- | :--- |
+| `.radar(values, *, label="", color=None, fill=True, fill_alpha=0.22, linestyle="solid", marker="circle")` | Superpose another profile onto the existing radar axes. |
+| `.threshold(value_or_map, *, label="", color="#f59e0b", linestyle="dashed", fill=False)` | Draw a target ring (scalar) or per-axis policy polygon (sequence/dict). |
+| `.get_data(series=0)` / `.switch(swaps_or_items)` | Extract sortable `MorphItem` spokes and smoothly glide axes around 360°. |
+
+## Examples
+
+### 1. Security Posture Audit (Before vs After + SLA Threshold + Spoke Icons)
+
+```python
+import fluxio as fx
+
+r = fx.radar(
+    ["Auth", "Network", "Crypto", "Firmware", "Monitoring"],
+    {
+        "Legacy OT": [25, 42, 20, 35, 18],
+        "Hardened": [92, 88, 95, 84, 90],
+    },
+    color=["#f43f5e", "#10b981"],
+    icon=[
+        fx.Icon.lucide("lock", badge="#1e293b", force_color="#38bdf8"),
+        fx.Icon.lucide("wifi", badge="#1e293b", force_color="#10b981"),
+        fx.Icon.lucide("shield", badge="#1e293b", force_color="#a855f7"),
+        fx.Icon.lucide("cpu", badge="#1e293b", force_color="#f97316"),
+        fx.Icon.lucide("eye", badge="#1e293b", force_color="#eab308"),
+    ],
+    rlim=(0, 100),
+    unit="%",
+    title="OT Security Posture — Before vs After Hardening",
+)
+r.threshold(80, label="NIS2 Target", color="#f59e0b")
+r.show()
+```
+
+### 2. Smooth Sonar Radar with Heterogeneous & Inverted Axis Scales
+
+```python
+import fluxio as fx
+
+fx.radar(
+    ["Latency", "Uptime", "Throughput", "Energy", "Safety"],
+    {
+        "Engine v1": [130.0, 97.2, 460.0, 64.0, 7.0],
+        "Engine v2": [18.0, 99.8, 920.0, 93.0, 9.6],
+    },
+    ranges={
+        "Latency": (200.0, 0.0, " ms"),     # Inverted: lower latency pushes outward!
+        "Uptime": (95.0, 100.0, "%"),
+        "Throughput": (0.0, 1000.0, " MB/s"),
+        "Energy": (0.0, 100.0, "%"),
+        "Safety": (0.0, 10.0, "/10"),
+    },
+    grid_shape="circle",
+    curve="smooth",
+    color=["#38bdf8", "#a855f7"],
+    title="Multi-Metric Engine Benchmark",
+).show()
+```
 
 ---
 

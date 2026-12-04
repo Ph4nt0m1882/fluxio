@@ -53,6 +53,11 @@ import {
   resolveLoupeScreenGeometry,
 } from "../src/charts/image";
 import {
+  computeClosedCatmullBeziers,
+  radarPolarXY,
+  radarSlotToDeg,
+} from "../src/charts/radar";
+import {
   projectFieldPoint3D,
   sampleFieldColormap,
   toggleField2DCamera,
@@ -1881,6 +1886,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "pie",
       "geomap",
       "image",
+      "radar",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2224,6 +2230,135 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       });
       expect(cImg.data_url).toBe("data:image/png;base64,live=");
       expect(cImg.vmin).toBeCloseTo(-5, 3);
+    }
+  });
+
+  it("parses Radar cells, computes closed Catmull-Rom Bezier loops, polar angles, and frame/tick updates", () => {
+    const radFig = parseFigureSpec({
+      rows: 1,
+      cols: 1,
+      fps: 10,
+      cells: [
+        {
+          id: "c_rad",
+          row: 0,
+          col: 0,
+          kind: "radar",
+          start_angle: 90,
+          clockwise: true,
+          grid_shape: "circle",
+          curve: "smooth",
+          levels: 5,
+          legend: "top",
+          unit: "%",
+          rmin: 0,
+          rmax: 100,
+          ring_ticks: [20, 40, 60, 80, 100],
+          heterogeneous_ranges: false,
+          axes: [
+            { uid: "a0", label: "Auth", slot: 0, rmin: 0, rmax: 100, unit: "%" },
+            { uid: "a1", label: "Net", slot: 1, rmin: 0, rmax: 100, unit: "%" },
+            { uid: "a2", label: "Crypto", slot: 2, rmin: 0, rmax: 100, unit: "%" },
+            { uid: "a3", label: "CPU", slot: 3, rmin: 0, rmax: 100, unit: "%" },
+          ],
+          series: [
+            {
+              uid: "s0",
+              label: "Hardened",
+              values: [90, 85, 95, 80],
+              norms: [0.9, 0.85, 0.95, 0.8],
+              color: "#10b981",
+              fill: true,
+              fill_alpha: 0.25,
+              linewidth: 2.4,
+              linestyle: "solid",
+              marker: "circle",
+              marker_size: 4.5,
+              alpha: 0.95,
+            },
+          ],
+          thresholds: [
+            {
+              uid: "t0",
+              label: "SLA",
+              values: [80, 80, 80, 80],
+              norms: [0.8, 0.8, 0.8, 0.8],
+              color: "#f59e0b",
+              linestyle: "dashed",
+              linewidth: 1.8,
+              fill: false,
+              fill_alpha: 0.1,
+              alpha: 0.9,
+            },
+          ],
+          frames: [
+            {
+              axes: [
+                { uid: "a0", label: "Auth", slot: 0.5, rmin: 0, rmax: 100, unit: "%", icon_id: null },
+                { uid: "a1", label: "Net", slot: 0.5, rmin: 0, rmax: 100, unit: "%", icon_id: null },
+                { uid: "a2", label: "Crypto", slot: 2, rmin: 0, rmax: 100, unit: "%", icon_id: null },
+                { uid: "a3", label: "CPU", slot: 3, rmin: 0, rmax: 100, unit: "%", icon_id: null },
+              ],
+              series: [
+                {
+                  uid: "s0",
+                  label: "Hardened",
+                  values: [95, 88, 96, 84],
+                  norms: [0.95, 0.88, 0.96, 0.84],
+                  color: "#10b981",
+                  fill: true,
+                  fill_alpha: 0.25,
+                  linewidth: 2.4,
+                  linestyle: "solid",
+                  marker: "circle",
+                  marker_size: 4.5,
+                  alpha: 0.95,
+                },
+              ],
+              ring_ticks: [20, 40, 60, 80, 100],
+            },
+          ],
+          dynamic: true,
+        },
+      ],
+    });
+
+    const cRad = radFig.cells[0]!;
+    expect(cRad.kind).toBe("radar");
+    if (cRad.kind === "radar") {
+      expect(cRad.grid_shape).toBe("circle");
+      expect(cRad.curve).toBe("smooth");
+      expect(cRad.axes).toHaveLength(4);
+      expect(cRad.thresholds[0]!.label).toBe("SLA");
+
+      // Slot 0 at 90° -> top (0, -r), Slot 1 at 0° -> right (+r, 0)
+      expect(radarSlotToDeg(0, 4, 90, true)).toBeCloseTo(90, 5);
+      expect(radarSlotToDeg(1, 4, 90, true)).toBeCloseTo(0, 5);
+      const pTop = radarPolarXY(100, 100, 50, 90);
+      expect(pTop.x).toBeCloseTo(100, 5);
+      expect(pTop.y).toBeCloseTo(50, 5);
+
+      // Closed Catmull-Rom produces N watertight segments where seg[i].b1 === seg[(i+1)%N].b0
+      const verts = [0, 1, 2, 3].map((k) =>
+        radarPolarXY(100, 100, 50, radarSlotToDeg(k, 4, 90, true)),
+      );
+      const segs = computeClosedCatmullBeziers(verts);
+      expect(segs).toHaveLength(4);
+      for (let i = 0; i < 4; i++) {
+        expect(segs[i]!.b1.x).toBeCloseTo(segs[(i + 1) % 4]!.b0.x, 6);
+        expect(segs[i]!.b1.y).toBeCloseTo(segs[(i + 1) % 4]!.b0.y, 6);
+      }
+
+      applyCellOfflineFrame(cRad, 0.05, radFig.fps);
+      expect(cRad.axes[0]!.slot).toBeCloseTo(0.5, 4);
+      expect(cRad.series[0]!.values[0]).toBeCloseTo(95, 4);
+
+      applyTickMessage(radFig, {
+        type: "tick",
+        t: 0.2,
+        updates: [{ id: "c_rad", ring_ticks: [25, 50, 75, 100] }],
+      });
+      expect(cRad.ring_ticks).toEqual([25, 50, 75, 100]);
     }
   });
 });

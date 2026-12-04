@@ -1268,6 +1268,89 @@ export interface ImageCellSpec extends Field2DBaseFields {
   frames: ImageFrameSpec[] | null;
 }
 
+export type RadarGridShape = "polygon" | "circle";
+export type RadarCurveMode = "linear" | "smooth";
+export type RadarLegendPosition = "top" | "bottom" | "right" | "none";
+
+export interface RadarAxisSpec {
+  uid: string;
+  label: string;
+  slot: number;
+  rmin: number;
+  rmax: number;
+  unit: string;
+  icon_id: string | null;
+}
+
+export interface RadarSeriesSpec {
+  uid: string;
+  label: string;
+  values: number[];
+  norms: number[];
+  color: string;
+  fill: boolean;
+  fill_alpha: number;
+  linewidth: number;
+  linestyle: "solid" | "dashed" | "dotted";
+  marker: string;
+  marker_size: number;
+  alpha: number;
+}
+
+export interface RadarThresholdSpec {
+  uid: string;
+  label: string;
+  values: number[];
+  norms: number[];
+  color: string;
+  linestyle: "solid" | "dashed" | "dotted";
+  linewidth: number;
+  fill: boolean;
+  fill_alpha: number;
+  alpha: number;
+  icon_id?: string | null;
+  icon_spec?: IconSpec | null;
+}
+
+export interface RadarFrameSpec {
+  axes: RadarAxisSpec[];
+  series: RadarSeriesSpec[];
+  ring_ticks: number[];
+}
+
+export interface RadarCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "radar";
+  start_angle: number;
+  clockwise: boolean;
+  grid_shape: RadarGridShape;
+  curve: RadarCurveMode;
+  levels: number;
+  show_values: boolean;
+  show_ticks: boolean;
+  legend: RadarLegendPosition;
+  unit: string;
+  precision: number | null;
+  rmin: number;
+  rmax: number;
+  ring_ticks: number[];
+  heterogeneous_ranges: boolean;
+  label: string;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  axes: RadarAxisSpec[];
+  series: RadarSeriesSpec[];
+  thresholds: RadarThresholdSpec[];
+  frames: RadarFrameSpec[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1285,7 +1368,8 @@ export type CellSpec =
   | EcdfCellSpec
   | PieCellSpec
   | GeomapCellSpec
-  | ImageCellSpec;
+  | ImageCellSpec
+  | RadarCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1334,6 +1418,9 @@ export interface TickUpdate {
   vmin?: number;
   vmax?: number;
   scalar_grid?: number[][] | null;
+  radar_axes?: RadarAxisSpec[];
+  radar_series?: RadarSeriesSpec[];
+  ring_ticks?: number[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3143,6 +3230,127 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "radar") {
+      const parseRadarAxes = (rawA: unknown): RadarAxisSpec[] => {
+        if (!Array.isArray(rawA)) return [];
+        return rawA.map((aRaw, aIdx) => {
+          const ao =
+            aRaw && typeof aRaw === "object"
+              ? (aRaw as Record<string, unknown>)
+              : {};
+          return {
+            uid: String(ao.uid ?? `rax_${aIdx}`),
+            label: String(ao.label ?? `Axis ${aIdx + 1}`),
+            slot: typeof ao.slot === "number" && Number.isFinite(ao.slot) ? ao.slot : aIdx,
+            rmin: Number(ao.rmin ?? 0),
+            rmax: Number(ao.rmax ?? 100),
+            unit: String(ao.unit ?? ""),
+            icon_id: typeof ao.icon_id === "string" ? ao.icon_id : null,
+          };
+        });
+      };
+
+      const parseRadarSeries = (rawS: unknown): RadarSeriesSpec[] => {
+        if (!Array.isArray(rawS)) return [];
+        return rawS.map((sRaw, sIdx) => {
+          const so =
+            sRaw && typeof sRaw === "object"
+              ? (sRaw as Record<string, unknown>)
+              : {};
+          const ls = String(so.linestyle ?? "solid").toLowerCase();
+          return {
+            uid: String(so.uid ?? `rs_${sIdx}`),
+            label: String(so.label ?? ""),
+            values: Array.isArray(so.values) ? so.values.map((n) => Number(n)) : [],
+            norms: Array.isArray(so.norms) ? so.norms.map((n) => Number(n)) : [],
+            color: String(so.color ?? "#38bdf8"),
+            fill: Boolean(so.fill ?? true),
+            fill_alpha: Math.max(0, Math.min(1, Number(so.fill_alpha ?? 0.22))),
+            linewidth: Math.max(0.6, Number(so.linewidth ?? 2.3)),
+            linestyle: ls === "dashed" || ls === "dotted" ? ls : "solid",
+            marker: String(so.marker ?? "circle").toLowerCase(),
+            marker_size: Math.max(0, Number(so.marker_size ?? 4.6)),
+            alpha: Math.max(0.05, Math.min(1, Number(so.alpha ?? 0.94))),
+          };
+        });
+      };
+
+      const parseRadarThresholds = (rawT: unknown): RadarThresholdSpec[] => {
+        if (!Array.isArray(rawT)) return [];
+        return rawT.map((tRaw, tIdx) => {
+          const to =
+            tRaw && typeof tRaw === "object"
+              ? (tRaw as Record<string, unknown>)
+              : {};
+          const ls = String(to.linestyle ?? "dashed").toLowerCase();
+          return {
+            uid: String(to.uid ?? `rth_${tIdx}`),
+            label: String(to.label ?? ""),
+            values: Array.isArray(to.values) ? to.values.map((n) => Number(n)) : [],
+            norms: Array.isArray(to.norms) ? to.norms.map((n) => Number(n)) : [],
+            color: String(to.color ?? "#f59e0b"),
+            linestyle: ls === "solid" || ls === "dotted" ? ls : "dashed",
+            linewidth: Math.max(0.6, Number(to.linewidth ?? 1.8)),
+            fill: Boolean(to.fill ?? false),
+            fill_alpha: Math.max(0, Math.min(1, Number(to.fill_alpha ?? 0.1))),
+            alpha: Math.max(0.05, Math.min(1, Number(to.alpha ?? 0.92))),
+          };
+        });
+      };
+
+      const gsRaw = String(item.grid_shape ?? "polygon").toLowerCase();
+      const gridShape: RadarGridShape = gsRaw === "circle" ? "circle" : "polygon";
+      const cvRaw = String(item.curve ?? "linear").toLowerCase();
+      const curve: RadarCurveMode = cvRaw === "smooth" ? "smooth" : "linear";
+      const legRaw = String(item.legend ?? "none").toLowerCase();
+      const legend: RadarLegendPosition =
+        legRaw === "top" || legRaw === "bottom" || legRaw === "right"
+          ? legRaw
+          : "none";
+
+      const frames: RadarFrameSpec[] | null = Array.isArray(item.frames)
+        ? item.frames.map((frRaw) => {
+            const fo =
+              frRaw && typeof frRaw === "object"
+                ? (frRaw as Record<string, unknown>)
+                : {};
+            return {
+              axes: parseRadarAxes(fo.axes),
+              series: parseRadarSeries(fo.series),
+              ring_ticks: Array.isArray(fo.ring_ticks)
+                ? fo.ring_ticks.map((n) => Number(n))
+                : [],
+            };
+          })
+        : null;
+
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "radar",
+        start_angle: Number(item.start_angle ?? 90),
+        clockwise: Boolean(item.clockwise ?? true),
+        grid_shape: gridShape,
+        curve,
+        levels: Math.max(2, Math.min(10, Math.round(Number(item.levels ?? 4)))),
+        show_values: Boolean(item.show_values ?? false),
+        show_ticks: Boolean(item.show_ticks ?? true),
+        legend,
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        rmin: Number(item.rmin ?? 0),
+        rmax: Number(item.rmax ?? 100),
+        ring_ticks: Array.isArray(item.ring_ticks)
+          ? item.ring_ticks.map((n) => Number(n))
+          : [],
+        heterogeneous_ranges: Boolean(item.heterogeneous_ranges ?? false),
+        icons: parseIconsRecord(item.icons),
+        axes: parseRadarAxes(item.axes),
+        series: parseRadarSeries(item.series),
+        thresholds: parseRadarThresholds(item.thresholds),
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -3369,6 +3577,10 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
       if (upd.scalar_grid !== undefined) cell.scalar_grid = upd.scalar_grid;
+    } else if (cell.kind === "radar") {
+      if (Array.isArray(upd.radar_axes)) cell.axes = upd.radar_axes;
+      if (Array.isArray(upd.radar_series)) cell.series = upd.radar_series;
+      if (Array.isArray(upd.ring_ticks)) cell.ring_ticks = upd.ring_ticks;
     }
   }
 }

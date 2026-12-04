@@ -27,6 +27,7 @@ from .charts import (
     NumberSource,
     Pie,
     Plot,
+    Radar,
     Scatter,
     Stem,
     Step,
@@ -264,6 +265,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "pie",
     "geomap",
     "image",
+    "radar",
 )
 
 
@@ -373,9 +375,9 @@ class SubplotSlot:
             (c for c in self._figure.cells if c.row == self._row and c.col == self._col),
             None,
         )
-        if not isinstance(existing, Axis2D):
+        if not isinstance(existing, (Axis2D, Radar)):
             raise RuntimeError(
-                f"No Axis2D chart at ({self._row}, {self._col}) to attach a threshold to."
+                f"No Axis2D or Radar chart at ({self._row}, {self._col}) to attach a threshold to."
             )
         return existing.threshold(threshold_or_where, **kwargs)
 
@@ -1804,6 +1806,13 @@ class Figure:
         superpose_attr="image",
         require_first_pos_for_superpose=True,
         doc="Create or update an `Image` cell (Light file/PIL or Hard 2D/3D array + circular `loupe` & A/B `compare`) at `(row, col)`.",
+    )
+    radar = _make_figure_chart_method(
+        Radar,
+        "radar",
+        superpose_attr="radar",
+        require_first_pos_for_superpose=True,
+        doc="Create or superpose a multi-series `Radar` / spider chart at `(row, col)`.",
     )
 
     def evaluate_frame(

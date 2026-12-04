@@ -812,6 +812,61 @@ def _build_image_thumb() -> Any:
     return fig
 
 
+def _build_radar_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Radar — Multi-Series Spiderweb, Icons & Smooth Sonar",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+
+    icons = [
+        fx.Icon.lucide("lock", badge="#1e293b", force_color="#38bdf8"),
+        fx.Icon.lucide("wifi", badge="#1e293b", force_color="#10b981"),
+        fx.Icon.lucide("shield", badge="#1e293b", force_color="#a855f7"),
+        fx.Icon.lucide("cpu", badge="#1e293b", force_color="#f97316"),
+        fx.Icon.lucide("eye", badge="#1e293b", force_color="#eab308"),
+    ]
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").radar(
+        ["Auth", "Net", "Crypto", "CPU", "Logs"],
+        {
+            "Legacy": [28, 46, 22, 38, 19],
+            "Hardened": [92, 88, 95, 84, 90],
+        },
+        color=["#f43f5e", "#10b981"],
+        icon=icons,
+        rlim=(0, 100),
+        unit="%",
+        card_title="Polygon Web + Icons + SLA",
+    ).threshold(78, label="SLA", color="#f59e0b")
+
+    fig[0, 1].style(accent="#a855f7", accent_side="right").radar(
+        ["Latency", "Uptime", "RPS", "Energy", "Safety"],
+        {
+            "v1": [125.0, 96.8, 420.0, 62.0, 6.8],
+            "v2": [22.0, 99.7, 910.0, 91.0, 9.4],
+        },
+        ranges={
+            "Latency": (200.0, 0.0, " ms"),
+            "Uptime": (95.0, 100.0, "%"),
+            "RPS": (0.0, 1000.0, ""),
+            "Energy": (0.0, 100.0, "%"),
+            "Safety": (0.0, 10.0, "/10"),
+        },
+        color=["#38bdf8", "#a855f7"],
+        grid_shape="circle",
+        curve="smooth",
+        card_title="Smooth Sonar + Multi-Ranges",
+    )
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -947,6 +1002,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Light file/PIL & Hard 2D/3D NumPy/tensor viewer with 3-mode optical Loupe ('fixed' callout, 'dynamic' 4-input bar, 'follow' cursor) and A/B split slider.",
         builder=_build_image_thumb,
+    ),
+    GalleryEntry(
+        slug="radar",
+        title="Radar — fig.radar()",
+        family="Polar2D",
+        category="7. Polar & Projections",
+        accent_class="fx-purple",
+        summary="Multi-series polygonal or circular spider/radar chart with linear/smooth curves, heterogeneous/inverted axis ranges, fx.Icon spoke badges, and SLA thresholds.",
+        builder=_build_radar_thumb,
     ),
     GalleryEntry(
         slug="number",

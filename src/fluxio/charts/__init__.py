@@ -23,6 +23,7 @@ from .image import Image, image
 from .number import Number, NumberSource
 from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
+from .radar import Radar, radar
 from .scatter import Scatter
 from .stem import Stem
 from .step import Step, stairs, step
@@ -47,6 +48,7 @@ __all__ = [
     "Pie",
     "Plot",
     "Polar2D",
+    "Radar",
     "Scatter",
     "Scene",
     "Space3D",
@@ -70,6 +72,7 @@ __all__ = [
     "image",
     "pie",
     "plot",
+    "radar",
     "stackplot",
     "stairs",
     "step",
