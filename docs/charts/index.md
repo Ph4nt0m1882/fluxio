@@ -135,6 +135,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Light file/PIL & Hard 2D/3D NumPy/tensor viewer with 3-mode optical Loupe ('fixed' callout, 'dynamic' 4-input bar, 'follow' cursor) and A/B split slider.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="colormesh/">
+    <img class="fx-gallery-thumb" src="../assets/charts/colormesh.png" alt="Colormesh — fig.colormesh()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Colormesh — fig.colormesh()</h3>
+      <p class="fx-gallery-desc">2D/3D pseudocolor quad mesh supporting non-uniform 1D axes, curvilinear 2D quads, NaN transparent holes, Gouraud shading, and in-cell annotations.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections

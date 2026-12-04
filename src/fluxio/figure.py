@@ -15,6 +15,7 @@ from .charts import (
     Axis2D,
     Bar,
     Boxplot,
+    Colormesh,
     Ecdf,
     Errorbar,
     Eventplot,
@@ -270,6 +271,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "pie",
     "geomap",
     "image",
+    "colormesh",
     "radar",
     "node_graph",
 )
@@ -1826,6 +1828,11 @@ class Figure:
         superpose_attr="node_graph",
         require_first_pos_for_superpose=True,
         doc="Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`.",
+    )
+    colormesh = _make_figure_chart_method(
+        Colormesh,
+        "colormesh",
+        doc="Add a 2D/3D `Colormesh` (rectilinear, non-uniform, or curvilinear quad mesh) at `(row, col)`.",
     )
 
     def evaluate_frame(

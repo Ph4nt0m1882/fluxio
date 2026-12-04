@@ -255,7 +255,10 @@ def render_field2d_pillow_scaffold(
     x_min, x_max, y_min, y_max = _resolve_field_domain(cell, x_domain, y_domain)
     x_ticks, y_ticks, z_ticks = _compute_field_ticks(x_min, x_max, y_min, y_max, vmin, vmax, cell)
 
-    max_yt_w = max((tdraw.textlength(format_tick_number(t), font=f_tick) for t in y_ticks), default=18.0 * s)
+    x_cat_labels = cell.get("xticklabels")
+    y_cat_labels = cell.get("yticklabels")
+    y_lbl_texts = [str(lb) for lb in y_cat_labels] if y_cat_labels else [format_tick_number(t) for t in y_ticks]
+    max_yt_w = max((tdraw.textlength(txt, font=f_tick) for txt in y_lbl_texts), default=18.0 * s)
     max_zt_w = max((tdraw.textlength(format_tick_number(t), font=f_tick) for t in z_ticks), default=18.0 * s)
     left_pad = (max_yt_w + (34.0 if ylabel else 18.0) * fscale * s) if not is_3d else 24.0 * fscale * s
     cbar_reserve = (22.0 * fscale * s + max_zt_w + 18.0 * s) if show_cbar else 16.0 * s
@@ -280,11 +283,12 @@ def render_field2d_pillow_scaffold(
 
     if not is_3d:
         pw_i, ph_i = max(4, int(round(ax_w))), max(4, int(round(ax_h)))
-        plot_layer = Image.new(
-            "RGBA",
-            (pw_i, ph_i),
-            rgba("#090d16" if not is_rev else str(cs["reverse_ink"]), 0.34 if not is_rev else 0.08),
+        plot_bg = (
+            (0, 0, 0, 0)
+            if cs.get("no_bg")
+            else rgba("#090d16" if not is_rev else str(cs["reverse_ink"]), 0.34 if not is_rev else 0.08)
         )
+        plot_layer = Image.new("RGBA", (pw_i, ph_i), plot_bg)
         pdraw = ImageDraw.Draw(plot_layer)
         frame = Field2DPillowFrame(
             tdraw=tdraw,
@@ -332,12 +336,34 @@ def render_field2d_pillow_scaffold(
         tdraw._image.alpha_composite(frame.plot_layer, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
         tdraw.rectangle([ax_x, ax_y, ax_x + ax_w, ax_y + ax_h], outline=rgba(ink_hex, 0.40), width=max(1, int(round(1.2 * s))))
 
-        for xt in x_ticks:
-            px = ax_x + ((xt - x_min) / x_span) * ax_w
-            tdraw.text((px, ax_y + ax_h + 6.0 * s), format_tick_number(xt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
-        for yt in y_ticks:
-            py = ax_y + ax_h - ((yt - y_min) / y_span) * ax_h
-            tdraw.text((ax_x - 7.0 * s, py), format_tick_number(yt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
+        if x_cat_labels:
+            xe = cell.get("x_edges")
+            n_xl = len(x_cat_labels)
+            for idx_l, lbl in enumerate(x_cat_labels):
+                if xe and idx_l + 1 < len(xe):
+                    xc = 0.5 * (float(xe[idx_l]) + float(xe[idx_l + 1]))
+                else:
+                    xc = x_min + ((idx_l + 0.5) / max(1, n_xl)) * x_span
+                px = ax_x + ((xc - x_min) / x_span) * ax_w
+                tdraw.text((px, ax_y + ax_h + 6.0 * s), str(lbl), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
+        else:
+            for xt in x_ticks:
+                px = ax_x + ((xt - x_min) / x_span) * ax_w
+                tdraw.text((px, ax_y + ax_h + 6.0 * s), format_tick_number(xt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="mt")
+        if y_cat_labels:
+            ye = cell.get("y_edges")
+            n_yl = len(y_cat_labels)
+            for idx_l, lbl in enumerate(y_cat_labels):
+                if ye and idx_l + 1 < len(ye):
+                    yc = 0.5 * (float(ye[idx_l]) + float(ye[idx_l + 1]))
+                else:
+                    yc = y_min + ((idx_l + 0.5) / max(1, n_yl)) * y_span
+                py = ax_y + ax_h - ((yc - y_min) / y_span) * ax_h
+                tdraw.text((ax_x - 7.0 * s, py), str(lbl), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
+        else:
+            for yt in y_ticks:
+                py = ax_y + ax_h - ((yt - y_min) / y_span) * ax_h
+                tdraw.text((ax_x - 7.0 * s, py), format_tick_number(yt), fill=rgba(ink_hex, ink_op), font=f_tick, anchor="rm")
         if xlabel:
             tdraw.text((ax_x + ax_w * 0.5, ax_y + ax_h + 23.0 * fscale * s), xlabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mt")
         if ylabel:
@@ -556,25 +582,49 @@ def render_field2d_svg_scaffold(
     if not is_3d:
         out.append(
             f'  <rect x="{ax_x:.2f}" y="{ax_y:.2f}" width="{ax_w:.2f}" height="{ax_h:.2f}" '
-            f'fill="#090d16" fill-opacity="0.34" />'
+            f'fill="#090d16" fill-opacity="{"0.00" if cs.get("no_bg") else "0.34"}" />'
         )
         out.extend(draw_2d(frame))
         out.append(
             f'  <rect x="{ax_x:.1f}" y="{ax_y:.1f}" width="{ax_w:.1f}" height="{ax_h:.1f}" '
             f'fill="none" stroke="{ink_hex}" stroke-opacity="0.4" stroke-width="1.2" />'
         )
-        for xt in x_ticks:
-            out.append(
-                f'  <text x="{to_svg_x(xt):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" '
-                f'text-anchor="middle" fill="{ink_hex}" fill-opacity="{ink_op:.2f}" '
-                f'font-family="{cell_font}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(xt))}</text>'
-            )
-        for yt in y_ticks:
-            out.append(
-                f'  <text x="{ax_x - 7.0:.1f}" y="{to_svg_y(yt):.1f}" text-anchor="end" '
-                f'dominant-baseline="middle" fill="{ink_hex}" fill-opacity="{ink_op:.2f}" '
-                f'font-family="{cell_font}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(yt))}</text>'
-            )
+        x_cat_labels = cell.get("xticklabels")
+        y_cat_labels = cell.get("yticklabels")
+        if x_cat_labels:
+            xe = cell.get("x_edges")
+            n_xl = len(x_cat_labels)
+            for idx_l, lbl in enumerate(x_cat_labels):
+                xc = 0.5 * (float(xe[idx_l]) + float(xe[idx_l + 1])) if (xe and idx_l + 1 < len(xe)) else (x_min + ((idx_l + 0.5) / max(1, n_xl)) * x_span)
+                out.append(
+                    f'  <text x="{to_svg_x(xc):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" '
+                    f'text-anchor="middle" fill="{ink_hex}" fill-opacity="{ink_op:.2f}" '
+                    f'font-family="{cell_font}" font-size="{10.5 * fscale:.1f}">{html.escape(str(lbl))}</text>'
+                )
+        else:
+            for xt in x_ticks:
+                out.append(
+                    f'  <text x="{to_svg_x(xt):.1f}" y="{ax_y + ax_h + 15.0 * fscale:.1f}" '
+                    f'text-anchor="middle" fill="{ink_hex}" fill-opacity="{ink_op:.2f}" '
+                    f'font-family="{cell_font}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(xt))}</text>'
+                )
+        if y_cat_labels:
+            ye = cell.get("y_edges")
+            n_yl = len(y_cat_labels)
+            for idx_l, lbl in enumerate(y_cat_labels):
+                yc = 0.5 * (float(ye[idx_l]) + float(ye[idx_l + 1])) if (ye and idx_l + 1 < len(ye)) else (y_min + ((idx_l + 0.5) / max(1, n_yl)) * y_span)
+                out.append(
+                    f'  <text x="{ax_x - 7.0:.1f}" y="{to_svg_y(yc):.1f}" text-anchor="end" '
+                    f'dominant-baseline="middle" fill="{ink_hex}" fill-opacity="{ink_op:.2f}" '
+                    f'font-family="{cell_font}" font-size="{10.5 * fscale:.1f}">{html.escape(str(lbl))}</text>'
+                )
+        else:
+            for yt in y_ticks:
+                out.append(
+                    f'  <text x="{ax_x - 7.0:.1f}" y="{to_svg_y(yt):.1f}" text-anchor="end" '
+                    f'dominant-baseline="middle" fill="{ink_hex}" fill-opacity="{ink_op:.2f}" '
+                    f'font-family="{cell_font}" font-size="{10.5 * fscale:.1f}">{html.escape(format_tick_number(yt))}</text>'
+                )
         if xlabel:
             out.append(
                 f'  <text x="{ax_x + ax_w * 0.5:.1f}" y="{ax_y + ax_h + 31.0 * fscale:.1f}" '

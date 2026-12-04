@@ -8,6 +8,7 @@ import type { CellLayerCacheEntry } from "../renderer";
 import type { ResolvedCellStyle } from "../themes";
 import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
 import { renderBoxplotChart } from "./boxplot";
+import { renderColormeshChart } from "./colormesh";
 import { renderEcdfChart } from "./ecdf";
 import { renderErrorbarChart } from "./errorbar";
 import { renderEventplotChart } from "./eventplot";
@@ -363,6 +364,27 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.packet_phase = ((elapsedSec * 0.55) % 1 + 1) % 1;
     },
     isAnimating: isAnyNodeGraphAnimating,
+  },
+  colormesh: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderColormeshChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.mesh_type = fr.mesh_type;
+      cell.shading = fr.shading;
+      cell.x_edges = fr.x_edges;
+      cell.y_edges = fr.y_edges;
+      cell.x_grid = fr.x_grid;
+      cell.y_grid = fr.y_grid;
+      cell.values = fr.values;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+    isAnimating: isAnyField2DCameraAnimating,
   },
 };
 

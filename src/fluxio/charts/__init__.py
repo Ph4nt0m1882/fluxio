@@ -3,6 +3,7 @@
 from .bar import Bar, barh
 from .base import Visual
 from .boxplot import Boxplot, boxplot
+from .colormesh import Colormesh, colormesh
 from .ecdf import Ecdf, ecdf
 from .errorbar import Errorbar, errorbar
 from .eventplot import Eventplot, eventplot
@@ -34,6 +35,7 @@ __all__ = [
     "Axis2D",
     "Bar",
     "Boxplot",
+    "Colormesh",
     "Ecdf",
     "Errorbar",
     "Eventplot",
@@ -60,6 +62,7 @@ __all__ = [
     "Visual",
     "barh",
     "boxplot",
+    "colormesh",
     "ecdf",
     "errorbar",
     "eventplot",

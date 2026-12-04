@@ -6,6 +6,7 @@ from .charts import (
     Axis2D,
     Bar,
     Boxplot,
+    Colormesh,
     Ecdf,
     Errorbar,
     Eventplot,
@@ -31,6 +32,7 @@ from .charts import (
     Visual,
     barh,
     boxplot,
+    colormesh,
     ecdf,
     errorbar,
     eventplot,
@@ -81,6 +83,7 @@ __all__ = [
     "BackgroundImage",
     "Bar",
     "Boxplot",
+    "Colormesh",
     "Ecdf",
     "Errorbar",
     "Eventplot",
@@ -115,6 +118,7 @@ __all__ = [
     "Visual",
     "barh",
     "boxplot",
+    "colormesh",
     "ecdf",
     "errorbar",
     "eventplot",
@@ -182,6 +186,15 @@ def save(
     duration: float = 3.0,
     fps: int | None = None,
     scale: float = 2.0,
+    no_bg: bool = False,
+    frameless: bool = False,
 ) -> Path:
     """Convenience function calling `fig.save(...)`."""
-    return fig.save(path, duration=duration, fps=fps, scale=scale)
+    return fig.save(
+        path,
+        duration=duration,
+        fps=fps,
+        scale=scale,
+        no_bg=no_bg,
+        frameless=frameless,
+    )

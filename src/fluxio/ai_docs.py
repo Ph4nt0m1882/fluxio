@@ -812,6 +812,60 @@ def _build_image_thumb() -> Any:
     return fig
 
 
+def _build_colormesh_thumb() -> Any:
+    import fluxio as fx
+
+    val_acc = [
+        [0.72, 0.81, 0.86, 0.79],
+        [0.78, float("nan"), 0.93, 0.88],
+        [0.84, 0.91, 0.96, 0.90],
+        [0.69, 0.85, 0.92, 0.83],
+    ]
+    radii = [0.8 + 0.42 * i for i in range(8)]
+    angles = [math.pi * j / 14.0 for j in range(15)]
+    xg = [[r * math.cos(th) for th in angles] for r in radii]
+    yg = [[r * math.sin(th) for th in angles] for r in radii]
+    cg = [
+        [math.sin(radii[i] * 1.15) * math.cos(2.0 * angles[j]) for j in range(len(angles) - 1)]
+        for i in range(len(radii) - 1)
+    ]
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Colormesh — Annotated Grids, NaN Holes & Curvilinear Quads",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").colormesh(
+        val_acc,
+        cmap="viridis",
+        xticklabels=["1e-4", "3e-4", "1e-3", "3e-3"],
+        yticklabels=["16", "32", "64", "128"],
+        edgecolors="#0f172a",
+        linewidth=1.2,
+        annotate=".2f",
+        xlabel="Learning Rate",
+        ylabel="Batch Size",
+        card_title="Annotated Grid + NaN Hole",
+    )
+    fig[0, 1].style(accent="#a855f7", accent_side="right").colormesh(
+        xg,
+        yg,
+        cg,
+        cmap="plasma",
+        edgecolors="#0f172a",
+        linewidth=0.7,
+        xlabel="X (Polar)",
+        ylabel="Y (Polar)",
+        card_title="Curvilinear 2D Quad Mesh",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1072,6 +1126,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Light file/PIL & Hard 2D/3D NumPy/tensor viewer with 3-mode optical Loupe ('fixed' callout, 'dynamic' 4-input bar, 'follow' cursor) and A/B split slider.",
         builder=_build_image_thumb,
+    ),
+    GalleryEntry(
+        slug="colormesh",
+        title="Colormesh — fig.colormesh()",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-purple",
+        summary="2D/3D pseudocolor quad mesh supporting non-uniform 1D axes, curvilinear 2D quads, NaN transparent holes, Gouraud shading, and in-cell annotations.",
+        builder=_build_colormesh_thumb,
     ),
     GalleryEntry(
         slug="radar",

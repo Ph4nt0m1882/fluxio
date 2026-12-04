@@ -62,6 +62,7 @@ import {
   computeEdgeCurveGeometry,
   evalQuadBezier,
 } from "../src/charts/node_graph";
+import { iterColormeshCells } from "../src/charts/colormesh";
 import {
   projectFieldPoint3D,
   sampleFieldColormap,
@@ -1893,6 +1894,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "image",
       "radar",
       "node_graph",
+      "colormesh",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2495,6 +2497,72 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_ng", packet_phase: 0.75 }],
       });
       expect(cNg.packet_phase).toBeCloseTo(0.75, 5);
+    }
+  });
+
+  it("parses Colormesh rectilinear & curvilinear quad meshes, skips NaN holes, and applies frames/ticks", () => {
+    const cmFig = parseFigureSpec({
+      rows: 1,
+      cols: 1,
+      fps: 10,
+      cells: [
+        {
+          id: "c_cm",
+          kind: "colormesh",
+          mesh_type: "rectilinear",
+          shading: "flat",
+          x_edges: [0, 1, 3],
+          y_edges: [0, 2, 5],
+          values: [
+            [1.0, null],
+            [3.0, 4.0],
+          ],
+          x_domain: [0, 3],
+          y_domain: [0, 5],
+          vmin: 0,
+          vmax: 4,
+          edgecolors: "#0f172a",
+          annotate: ".1f",
+          dynamic: true,
+          frames: [
+            {
+              mesh_type: "rectilinear",
+              shading: "flat",
+              x_edges: [0, 1, 3],
+              y_edges: [0, 2, 5],
+              values: [
+                [2.0, 5.0],
+                [6.0, 8.0],
+              ],
+              x_domain: [0, 3],
+              y_domain: [0, 5],
+              vmin: 0,
+              vmax: 8,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cCm = cmFig.cells[0]!;
+    expect(cCm.kind).toBe("colormesh");
+    if (cCm.kind === "colormesh") {
+      // 4 grid slots minus 1 null hole => 3 visible quads
+      const quads = iterColormeshCells(cCm);
+      expect(quads).toHaveLength(3);
+      expect(quads[0]!.quad[1].x).toBe(1);
+      expect(quads[2]!.quad[1].x).toBe(3);
+
+      applyCellOfflineFrame(cCm, 0.1, cmFig.fps);
+      expect(cCm.vmax).toBe(8);
+      expect(iterColormeshCells(cCm)).toHaveLength(4);
+
+      applyTickMessage(cmFig, {
+        type: "tick",
+        t: 0.4,
+        updates: [{ id: "c_cm", vmax: 12 }],
+      });
+      expect(cCm.vmax).toBe(12);
     }
   });
 });

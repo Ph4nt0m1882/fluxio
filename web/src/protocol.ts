@@ -1415,6 +1415,42 @@ export interface NodeGraphCellSpec {
   packet_phase: number;
 }
 
+export interface ColormeshFrame {
+  mesh_type: "rectilinear" | "curvilinear";
+  shading: "flat" | "gouraud";
+  x_edges: number[] | null;
+  y_edges: number[] | null;
+  x_grid: number[][] | null;
+  y_grid: number[][] | null;
+  values: Array<Array<number | null>>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface ColormeshCellSpec extends Field2DBaseFields {
+  kind: "colormesh";
+  mesh_type: "rectilinear" | "curvilinear";
+  shading: "flat" | "gouraud";
+  x_edges: number[] | null;
+  y_edges: number[] | null;
+  x_grid: number[][] | null;
+  y_grid: number[][] | null;
+  values: Array<Array<number | null>>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  edgecolors: string | null;
+  linewidth: number;
+  alpha: number;
+  annotate: boolean | string;
+  xticklabels: string[] | null;
+  yticklabels: string[] | null;
+  unit: string;
+  precision: number | null;
+  frames: ColormeshFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1434,7 +1470,8 @@ export type CellSpec =
   | GeomapCellSpec
   | ImageCellSpec
   | RadarCellSpec
-  | NodeGraphCellSpec;
+  | NodeGraphCellSpec
+  | ColormeshCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1487,6 +1524,9 @@ export interface TickUpdate {
   radar_series?: RadarSeriesSpec[];
   ring_ticks?: number[];
   packet_phase?: number;
+  x_grid?: number[][] | null;
+  y_grid?: number[][] | null;
+  values?: Array<Array<number | null>>;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3520,6 +3560,94 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "colormesh") {
+      const parseNumGrid = (raw: unknown): number[][] | null => {
+        if (!Array.isArray(raw)) return null;
+        return raw.map((row) =>
+          Array.isArray(row) ? row.map((v) => Number(v)) : [],
+        );
+      };
+      const parseValGrid = (raw: unknown): Array<Array<number | null>> => {
+        if (!Array.isArray(raw)) return [];
+        return raw.map((row) =>
+          Array.isArray(row)
+            ? row.map((v) =>
+                v === null || v === undefined || !Number.isFinite(Number(v))
+                  ? null
+                  : Number(v),
+              )
+            : [],
+        );
+      };
+      const parseFrame = (frRaw: Record<string, unknown>): ColormeshFrame => {
+        const mt =
+          String(frRaw.mesh_type ?? "rectilinear").toLowerCase() === "curvilinear"
+            ? "curvilinear"
+            : "rectilinear";
+        const sh =
+          String(frRaw.shading ?? "flat").toLowerCase() === "gouraud"
+            ? "gouraud"
+            : "flat";
+        const xd = parseTuple2(frRaw.x_domain) ?? [0, 1];
+        const yd = parseTuple2(frRaw.y_domain) ?? [0, 1];
+        return {
+          mesh_type: mt,
+          shading: sh,
+          x_edges: Array.isArray(frRaw.x_edges)
+            ? frRaw.x_edges.map((v) => Number(v))
+            : null,
+          y_edges: Array.isArray(frRaw.y_edges)
+            ? frRaw.y_edges.map((v) => Number(v))
+            : null,
+          x_grid: parseNumGrid(frRaw.x_grid),
+          y_grid: parseNumGrid(frRaw.y_grid),
+          values: parseValGrid(frRaw.values),
+          x_domain: xd,
+          y_domain: yd,
+          vmin: Number(frRaw.vmin ?? 0),
+          vmax: Number(frRaw.vmax ?? 1),
+        };
+      };
+      const baseFr = parseFrame(item);
+      const frames: ColormeshFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseFrame(f))
+        : null;
+      const annRaw = item.annotate;
+      const annotate: boolean | string =
+        typeof annRaw === "string" ? annRaw : Boolean(annRaw);
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "colormesh",
+        mesh_type: baseFr.mesh_type,
+        shading: baseFr.shading,
+        x_edges: baseFr.x_edges,
+        y_edges: baseFr.y_edges,
+        x_grid: baseFr.x_grid,
+        y_grid: baseFr.y_grid,
+        values: baseFr.values,
+        x_domain: baseFr.x_domain,
+        y_domain: baseFr.y_domain,
+        vmin: baseFr.vmin,
+        vmax: baseFr.vmax,
+        edgecolors: typeof item.edgecolors === "string" ? item.edgecolors : null,
+        linewidth: Math.max(0.2, Number(item.linewidth ?? 0.8)),
+        alpha: Math.max(0.05, Math.min(1, Number(item.alpha ?? 1))),
+        annotate,
+        xticklabels: Array.isArray(item.xticklabels)
+          ? item.xticklabels.map((s) => String(s))
+          : null,
+        yticklabels: Array.isArray(item.yticklabels)
+          ? item.yticklabels.map((s) => String(s))
+          : null,
+        unit: String(item.unit ?? ""),
+        precision:
+          typeof item.precision === "number" ? item.precision : null,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -3752,6 +3880,16 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.ring_ticks)) cell.ring_ticks = upd.ring_ticks;
     } else if (cell.kind === "node_graph") {
       if (typeof upd.packet_phase === "number") cell.packet_phase = upd.packet_phase;
+    } else if (cell.kind === "colormesh") {
+      if (Array.isArray(upd.x_edges)) cell.x_edges = upd.x_edges;
+      if (Array.isArray(upd.y_edges)) cell.y_edges = upd.y_edges;
+      if (upd.x_grid !== undefined) cell.x_grid = upd.x_grid;
+      if (upd.y_grid !== undefined) cell.y_grid = upd.y_grid;
+      if (Array.isArray(upd.values)) cell.values = upd.values;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
     }
   }
 }
