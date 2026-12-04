@@ -66,6 +66,7 @@ import { iterColormeshCells } from "../src/charts/colormesh";
 import { computeMatrixSquareLayout } from "../src/charts/matrix";
 import { computeSparseLayout } from "../src/charts/sparse";
 import { sampleContourBilinear } from "../src/charts/contour";
+import { computeQuiverArrowGeom } from "../src/charts/quiver";
 import {
   projectFieldPoint3D,
   sampleFieldColormap,
@@ -1901,6 +1902,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "matrix",
       "sparse",
       "contour",
+      "quiver",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2825,6 +2827,75 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       });
       expect(cCt.vmin).toBe(-1);
       expect(cCt.vmax).toBe(6);
+    }
+  });
+
+  it("parses Quiver vector field specs, computes arrow geometry, and applies frames/ticks", () => {
+    const qFig = parseFigureSpec({
+      fps: 10,
+      cells: [
+        {
+          id: "c_qv",
+          kind: "quiver",
+          use_cmap: true,
+          normalize: false,
+          pivot: "mid",
+          scale: 1,
+          arrows: [
+            [0, 0, 1, 0, 1, 1],
+            [1, 1, 0, 2, 2, 2],
+          ],
+          x_domain: [-1, 2],
+          y_domain: [-1, 2],
+          cell_dx: 1,
+          cell_dy: 1,
+          max_mag: 2,
+          vmin: 1,
+          vmax: 2,
+          frames: [
+            {
+              arrows: [[0, 0, 1, 0, 1, 1]],
+              x_domain: [-1, 2],
+              y_domain: [-1, 2],
+              cell_dx: 1,
+              cell_dy: 1,
+              max_mag: 1,
+              vmin: 0,
+              vmax: 1,
+            },
+            {
+              arrows: [[0, 0, 0, 3, 3, 3]],
+              x_domain: [-1, 2],
+              y_domain: [-1, 2],
+              cell_dx: 1,
+              cell_dy: 1,
+              max_mag: 3,
+              vmin: 0,
+              vmax: 3,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cQv = qFig.cells[0]!;
+    expect(cQv.kind).toBe("quiver");
+    if (cQv.kind === "quiver") {
+      expect(cQv.arrows).toHaveLength(2);
+      const g = computeQuiverArrowGeom(100, 100, 1, 0, 1, 1, 20, 1, true, "tail");
+      expect(g).not.toBeNull();
+      expect(g!.x0).toBe(100);
+      expect(g!.x1).toBeGreaterThan(100);
+
+      applyCellOfflineFrame(cQv, 0.1, qFig.fps);
+      expect(cQv.max_mag).toBe(3);
+
+      applyTickMessage(qFig, {
+        type: "tick",
+        t: 0.2,
+        updates: [{ id: "c_qv", max_mag: 4.5 }],
+      });
+      expect(cQv.max_mag).toBe(4.5);
     }
   });
 });

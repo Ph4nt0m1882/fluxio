@@ -27,6 +27,7 @@ from .node_graph import NodeGraph, node_graph
 from .number import Number, NumberSource
 from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
+from .quiver import Quiver, quiver
 from .radar import Radar, radar
 from .scatter import Scatter
 from .sparse import MatrixSparseAccessor, Sparse, sparse
@@ -58,6 +59,7 @@ __all__ = [
     "Pie",
     "Plot",
     "Polar2D",
+    "Quiver",
     "Radar",
     "Scatter",
     "Scene",
@@ -88,6 +90,7 @@ __all__ = [
     "node_graph",
     "pie",
     "plot",
+    "quiver",
     "radar",
     "sparse",
     "stackplot",

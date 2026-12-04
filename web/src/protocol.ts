@@ -1562,6 +1562,35 @@ export interface ContourCellSpec extends Field2DBaseFields {
   frames: ContourFrame[] | null;
 }
 
+export interface QuiverFrame {
+  arrows: Array<[number, number, number, number, number, number]>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  cell_dx: number;
+  cell_dy: number;
+  max_mag: number;
+  vmin: number;
+  vmax: number;
+}
+
+export interface QuiverCellSpec extends Field2DBaseFields {
+  kind: "quiver";
+  use_cmap: boolean;
+  arrow_color: string | null;
+  normalize: boolean;
+  pivot: "tail" | "mid" | "tip";
+  scale: number;
+  linewidth: number;
+  alpha: number;
+  arrows: Array<[number, number, number, number, number, number]>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  cell_dx: number;
+  cell_dy: number;
+  max_mag: number;
+  frames: QuiverFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1585,7 +1614,8 @@ export type CellSpec =
   | ColormeshCellSpec
   | MatrixCellSpec
   | SparseCellSpec
-  | ContourCellSpec;
+  | ContourCellSpec
+  | QuiverCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1662,6 +1692,10 @@ export interface TickUpdate {
   levels?: number[];
   band_colors?: string[];
   isolines?: ContourIsolineSpec[];
+  arrows?: Array<[number, number, number, number, number, number]>;
+  cell_dx?: number;
+  cell_dy?: number;
+  max_mag?: number;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3991,6 +4025,65 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "quiver") {
+      const parseQFrame = (frRaw: Record<string, unknown>): QuiverFrame => {
+        const arrows: Array<[number, number, number, number, number, number]> = Array.isArray(frRaw.arrows)
+          ? frRaw.arrows
+              .filter((a): a is unknown[] => Array.isArray(a) && a.length >= 6)
+              .map((a) => [
+                Number(a[0]),
+                Number(a[1]),
+                Number(a[2]),
+                Number(a[3]),
+                Number(a[4]),
+                Number(a[5]),
+              ])
+          : [];
+        const xdRaw =
+          Array.isArray(frRaw.x_domain) && frRaw.x_domain.length >= 2
+            ? ([Number(frRaw.x_domain[0]), Number(frRaw.x_domain[1])] as [number, number])
+            : ([0, 1] as [number, number]);
+        const ydRaw =
+          Array.isArray(frRaw.y_domain) && frRaw.y_domain.length >= 2
+            ? ([Number(frRaw.y_domain[0]), Number(frRaw.y_domain[1])] as [number, number])
+            : ([0, 1] as [number, number]);
+        return {
+          arrows,
+          x_domain: xdRaw,
+          y_domain: ydRaw,
+          cell_dx: Math.max(1e-6, Number(frRaw.cell_dx ?? 1)),
+          cell_dy: Math.max(1e-6, Number(frRaw.cell_dy ?? 1)),
+          max_mag: Math.max(1e-9, Number(frRaw.max_mag ?? 1)),
+          vmin: Number(frRaw.vmin ?? 0),
+          vmax: Number(frRaw.vmax ?? 1),
+        };
+      };
+      const baseFr = parseQFrame(item);
+      const frames: QuiverFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseQFrame(f))
+        : null;
+      const pivRaw = String(item.pivot ?? "mid").toLowerCase();
+      const pivot: "tail" | "mid" | "tip" =
+        pivRaw === "tail" || pivRaw === "tip" ? pivRaw : "mid";
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "quiver",
+        allow_3d: false,
+        view: "2d",
+        use_cmap: Boolean(item.use_cmap ?? true),
+        arrow_color: typeof item.arrow_color === "string" ? item.arrow_color : null,
+        normalize: Boolean(item.normalize ?? false),
+        pivot,
+        scale: Math.max(0.2, Number(item.scale ?? 1)),
+        linewidth: Math.max(0.6, Number(item.linewidth ?? 1.6)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4268,6 +4361,15 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.levels)) cell.levels = upd.levels;
       if (Array.isArray(upd.band_colors)) cell.band_colors = upd.band_colors;
       if (Array.isArray(upd.isolines)) cell.isolines = upd.isolines;
+    } else if (cell.kind === "quiver") {
+      if (Array.isArray(upd.arrows)) cell.arrows = upd.arrows;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.cell_dx === "number") cell.cell_dx = upd.cell_dx;
+      if (typeof upd.cell_dy === "number") cell.cell_dy = upd.cell_dy;
+      if (typeof upd.max_mag === "number") cell.max_mag = upd.max_mag;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
     }
   }
 }

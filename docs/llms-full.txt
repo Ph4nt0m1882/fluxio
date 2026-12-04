@@ -769,6 +769,19 @@ class Plot(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
 
+class Quiver(Field2D):
+    """2D vector field visualization (`fx.Quiver` / `fx.quiver()`)."""
+    def __init__(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, *, x: Any = None, y: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+
 class Radar(Polar2D):
     """Level-3 Multi-Series Radar / Spider Chart (`Visual` -> `Polar2D` -> `Radar`)."""
     def __init__(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1, **figure_kwargs: Any) -> None:
@@ -1036,6 +1049,9 @@ class SubplotSlot:
     def sparse(self, data: Any, *, shape: tuple[int, int] | None = None, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, show_stats: bool = True, max_grid: int = 96, card_title: str = '', label: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Sparse:
         """Add a 2D `Sparse` structural sparsity diagnostic visualization at `(row, col)`."""
         ...
+    def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, *, x: Any = None, y: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Quiver:
+        """Add a 2D `Quiver` vector field chart (accepts `fx.Matrix`, 2D/1D lists, or NumPy arrays) at `(row, col)`."""
+        ...
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
@@ -1152,6 +1168,9 @@ class Figure:
     def contour(self, z: Any, *, x: Sequence[float] | None = None, y: Sequence[float] | None = None, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.6, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Contour:
         """Add a 2D `Contour` isoline chart (accepts `fx.Matrix`, 2D list, or NumPy array) at `(row, col)`."""
         ...
+    def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, *, x: Any = None, y: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Quiver:
+        """Add a 2D `Quiver` vector field chart (accepts `fx.Matrix`, 2D/1D lists, or NumPy arrays) at `(row, col)`."""
+        ...
     def contourf(self, z: Any, *, x: Sequence[float] | None = None, y: Sequence[float] | None = None, levels: int | Sequence[float] = 10, lines: bool = False, clabel: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.1, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Contour:
         """Add a filled 2D contour band chart (`Contour(..., fill=True)`) at `(row, col)`."""
         ...
@@ -1228,6 +1247,9 @@ def plot(x_or_y: Any = None, y: Any = None, **kwargs: Any) -> Plot:
     ...
 def print(fig: Figure | Visual, *, duration: float | None = None, fps: int | None = None, controls: bool = True, ansi: bool = True, width: int | None = None) -> None:
     """Convenience wrapper calling `fig.print(...)` for live in-place terminal/Jupyter display."""
+    ...
+def quiver(u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, *, x: Any = None, y: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Quiver:
+    """Create a standalone 2D `Quiver` vector field visualization."""
     ...
 def radar(axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', **figure_kwargs: Any) -> Radar:
     """Create a standalone multi-series `Radar` / spider chart."""
@@ -3848,6 +3870,98 @@ fig.fill(x_or_poly=None, y=None, *, color=None, alpha=0.24, smooth=False, icon=N
     p.plot(xs, [math.cos(x) for x in xs], label="cos(x)", linestyle="dashed", color="#f97316")
     print(p)    # High-resolution 2x4 Unicode Braille + ANSI TrueColor!
     ```
+
+---
+
+<!-- source: docs/charts/quiver.md -->
+
+# Quiver — `fx.quiver()` & `fig.quiver()`
+
+`Quiver` (`Field2D`) visualizes **2D vector fields** $(u, v)$ as crisp directional arrows across Canvas, Pillow PNG, SVG, and TrueColor Unicode terminals (`→ ↗ ↑ ↖ ← ↙ ↓ ↘`).
+
+- **Flexible inputs**: pass two 2D `fx.Matrix` instances, 2D Python lists, NumPy arrays (`fx.quiver(u, v, x=..., y=...)`), or 1D scattered vectors (`fx.quiver(x, y, u, v)`).
+- **Magnitude Coloring & Normalization**: automatically colors arrows by $|v| = \sqrt{u^2 + v^2}$ (or a custom scalar field `c=...`) via `cmap="viridis"`, with `normalize=True` for unit-length arrows whose color encodes intensity (ideal for electric dipoles or steep gradients).
+- **Interactive Hover**: hovering over any arrow highlights it and displays `(x, y)`, `(u, v)`, magnitude `|v|`, and angle `θ°`.
+
+---
+
+## Quick Start — Vortex & Electric Dipole (`fig.quiver`)
+
+```python
+import math
+import fluxio as fx
+
+n = 13
+xs = [-2.2 + 4.4 * j / (n - 1) for j in range(n)]
+ys = [-2.2 + 4.4 * i / (n - 1) for i in range(n)]
+
+# Build a 2D swirling vortex directly with fx.Matrix
+U = fx.Matrix([[-y * math.exp(-0.22 * (x * x + y * y)) for x in xs] for y in ys])
+V = fx.Matrix([[x * math.exp(-0.22 * (x * x + y * y)) for x in xs] for y in ys])
+
+fig = fx.Figure(rows=1, cols=2, title="2D Vector Fields")
+fig[0, 0].quiver(U, V, x=xs, y=ys, cmap="viridis", card_title="Vortex (Proportional)")
+fig[0, 1].quiver(U, V, x=xs, y=ys, normalize=True, cmap="plasma", card_title="Unit Direction")
+fig.show()
+```
+
+---
+
+## Scattered 1D Vectors & Subsampling (`stride`)
+
+```python
+import fluxio as fx
+
+# 1D scattered vectors (x, y, u, v)
+fx.quiver(
+    [0.0, 1.0, 2.0, 1.0],
+    [0.0, 0.5, 0.0, 1.5],
+    [0.8, 0.2, -0.7, 0.0],
+    [0.4, 0.9, 0.3, -1.0],
+    pivot="tail",
+    color="#38bdf8",
+    card_title="Force Vectors",
+).show()
+```
+
+---
+
+## Dynamic & Animated Vector Fields
+
+Pass a callable `lambda t: (U, V)` or a generator (`yield (U, V)`) to animate rotating flows or oscillating fields:
+
+```python
+import math
+import fluxio as fx
+
+xs = [-2.0 + 4.0 * j / 9.0 for j in range(10)]
+ys = [-2.0 + 4.0 * i / 9.0 for i in range(10)]
+
+def rotating_flow(t: float):
+    ca, sa = math.cos(2.0 * t), math.sin(2.0 * t)
+    u = fx.Matrix([[ca * (-y) - sa * x for x in xs] for y in ys])
+    v = fx.Matrix([[sa * (-y) + ca * x for x in xs] for y in ys])
+    return u, v
+
+fx.quiver(rotating_flow, x=xs, y=ys, cmap="viridis", card_title="Rotating Field").show()
+```
+
+---
+
+## Key Parameters
+
+| Parameter | Default | Description |
+| :--- | :--- | :--- |
+| `u_or_x, v_or_y` | *(required)* | `(u, v)` 2D `fx.Matrix`/lists/arrays, `(x, y, u, v)` 1D vectors, or dynamic callable/generator. |
+| `x`, `y` | `None` | Optional 1D or 2D grid coordinates matching `u`/`v`. |
+| `c` | `None` | Optional custom scalar field for colormap coloring (defaults to vector magnitude `|v|`). |
+| `cmap` | `"viridis"` | Fluxio perceptual colormap (used when `color` is `None`). |
+| `color` | `None` | Fixed monochrome arrow color (disables colormap & colorbar by default). |
+| `normalize` | `False` | Render all non-zero arrows with equal length while keeping color mapped to `|v|` / `c`. |
+| `pivot` | `"mid"` | Arrow anchor point: `"mid"`, `"tail"`, or `"tip"`. |
+| `scale` | `1.0` | Arrow length scale multiplier. |
+| `stride` | `1` | Subsampling step (`stride=2` renders every 2nd row/column). |
+| `no_bg` | `False` | Transparent background for Slidev decks and overlays. |
 
 ---
 

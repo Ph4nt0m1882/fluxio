@@ -31,6 +31,7 @@ from .charts import (
     NumberSource,
     Pie,
     Plot,
+    Quiver,
     Radar,
     Scatter,
     Sparse,
@@ -279,6 +280,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "contourf",
     "matrix",
     "sparse",
+    "quiver",
     "radar",
     "node_graph",
 )
@@ -1855,6 +1857,11 @@ class Figure:
         Contour,
         "contour",
         doc="Add a 2D `Contour` isoline chart (accepts `fx.Matrix`, 2D list, or NumPy array) at `(row, col)`.",
+    )
+    quiver = _make_figure_chart_method(
+        Quiver,
+        "quiver",
+        doc="Add a 2D `Quiver` vector field chart (accepts `fx.Matrix`, 2D/1D lists, or NumPy arrays) at `(row, col)`.",
     )
 
     def contourf(

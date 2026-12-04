@@ -76,6 +76,7 @@ nav:
           - Matrix (Real, Complex & Algebra): charts/matrix.md
           - Sparse (Sparsity & Matrix.sparse): charts/sparse.md
           - Contour & contourf (Isolines & Bands): charts/contour.md
+          - Quiver (2D Vector Fields): charts/quiver.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

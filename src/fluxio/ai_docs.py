@@ -1034,6 +1034,81 @@ def _build_contour_thumb() -> Any:
     return fig
 
 
+def _build_quiver_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Quiver — 2D Vector Fields, Magnitude Coloring & Normalization",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+
+    n = 13
+    xs = [-2.2 + 4.4 * j / (n - 1) for j in range(n)]
+    ys = [-2.2 + 4.4 * i / (n - 1) for i in range(n)]
+
+    # Left: Swirling Rankine-like vortex stored in fx.Matrix
+    u_vortex = fx.Matrix(
+        [[-y * math.exp(-0.22 * (x * x + y * y)) - 0.12 * x for x in xs] for y in ys]
+    )
+    v_vortex = fx.Matrix(
+        [[x * math.exp(-0.22 * (x * x + y * y)) - 0.12 * y for x in xs] for y in ys]
+    )
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").quiver(
+        u_vortex,
+        v_vortex,
+        x=xs,
+        y=ys,
+        cmap="viridis",
+        xlabel="x",
+        ylabel="y",
+        colorbar_label="|v|",
+        card_title="Swirling Vortex (fx.Matrix)",
+    )
+
+    # Right: Electric dipole field with normalize=True (uniform arrow length, color = log-like |E|)
+    u_dip: list[list[float]] = []
+    v_dip: list[list[float]] = []
+    c_dip: list[list[float]] = []
+    for y in ys:
+        ru, rv, rc = [], [], []
+        for x in xs:
+            dx1, dy1 = x + 0.9, y
+            dx2, dy2 = x - 0.9, y
+            r1 = (dx1 * dx1 + dy1 * dy1 + 0.18) ** 1.5
+            r2 = (dx2 * dx2 + dy2 * dy2 + 0.18) ** 1.5
+            ex = dx1 / r1 - dx2 / r2
+            ey = dy1 / r1 - dy2 / r2
+            ru.append(ex)
+            rv.append(ey)
+            rc.append(math.log1p(math.hypot(ex, ey)))
+        u_dip.append(ru)
+        v_dip.append(rv)
+        c_dip.append(rc)
+
+    fig[0, 1].style(accent="#a855f7", accent_side="right").quiver(
+        u_dip,
+        v_dip,
+        x=xs,
+        y=ys,
+        c=c_dip,
+        normalize=True,
+        cmap="plasma",
+        xlabel="x",
+        ylabel="y",
+        colorbar_label="log|E|",
+        card_title="Electric Dipole (normalize=True)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1330,6 +1405,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-orange",
         summary="2D scalar field isolines (contour) and filled contour bands (contourf) with Marching Squares, inline clabel badges, native fx.Matrix support, and bilinear hover.",
         builder=_build_contour_thumb,
+    ),
+    GalleryEntry(
+        slug="quiver",
+        title="Quiver — fig.quiver()",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-purple",
+        summary="2D vector field arrows accepting fx.Matrix, 2D grids, or 1D scattered vectors with magnitude colormaps, normalize=True, pivot control, and Unicode TUI arrows.",
+        builder=_build_quiver_thumb,
     ),
     GalleryEntry(
         slug="radar",

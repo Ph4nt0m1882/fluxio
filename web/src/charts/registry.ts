@@ -24,6 +24,7 @@ import { renderNumberChart } from "./number";
 import { isAnyNodeGraphAnimating, renderNodeGraphChart } from "./node_graph";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
+import { renderQuiverChart } from "./quiver";
 import { renderRadarChart } from "./radar";
 import { renderScatterChart } from "./scatter";
 import { renderSparseChart } from "./sparse";
@@ -446,6 +447,23 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.levels = fr.levels;
       cell.band_colors = fr.band_colors;
       cell.isolines = fr.isolines;
+    },
+  },
+  quiver: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderQuiverChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.arrows = fr.arrows;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.cell_dx = fr.cell_dx;
+      cell.cell_dy = fr.cell_dy;
+      cell.max_mag = fr.max_mag;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
     },
   },
 };
