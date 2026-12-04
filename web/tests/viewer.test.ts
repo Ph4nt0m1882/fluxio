@@ -2114,21 +2114,22 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
           compare_data_url: "data:image/png;base64,iVBORw0KGgo=",
           compare_pos: 0.45,
           compare_labels: ["Raw", "Denoised"],
+          credit: "Source : Danfoss",
           loupes: [
             {
               uid: "lp_fixed",
               mode: "fixed",
-              x: 60,
-              y: 40,
-              size: 20,
-              zoom: 5,
+              x: 0.25,
+              y: 0.5,
+              size: 0.2,
+              zoom: 2.5,
               inset: "top-right",
             },
             {
               uid: "lp_dyn",
               mode: "dynamic",
               x: 100,
-              y: 75,
+              y: 999,
               size: 20,
               zoom: 5,
             },
@@ -2171,7 +2172,13 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cImg.allow_3d).toBe(false);
       expect(cImg.compare_pos).toBeCloseTo(0.45, 3);
       expect(cImg.compare_labels).toEqual(["Raw", "Denoised"]);
+      expect(cImg.caption).toBe("Source : Danfoss");
       expect(cImg.loupes).toHaveLength(3);
+      // Normalized [0..1] on 200x150 -> (50, 75), size=30; out-of-bounds y=999 -> clamped to 150!
+      expect(cImg.loupes[0]!.x).toBeCloseTo(50, 3);
+      expect(cImg.loupes[0]!.y).toBeCloseTo(75, 3);
+      expect(cImg.loupes[0]!.size).toBeCloseTo(30, 3);
+      expect(cImg.loupes[1]!.y).toBeCloseTo(150, 3);
 
       // Fit 200x150 image inside 300x300 box -> 300x225 centered
       const fit = computeFittedImageRect(

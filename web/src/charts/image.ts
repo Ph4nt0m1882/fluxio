@@ -170,18 +170,24 @@ export function resolveLoupeScreenGeometry(
   const pxSy = imgRect.height / Math.max(1, imgHeight);
   const pxS = Math.min(pxSx, pxSy);
 
-  const imgX = overrideImgPos ? overrideImgPos.x : lp.x;
-  const imgY = overrideImgPos ? overrideImgPos.y : lp.y;
-  const sizeImg = Math.max(2, lp.size);
+  const rawImgX = overrideImgPos ? overrideImgPos.x : lp.x;
+  const rawImgY = overrideImgPos ? overrideImgPos.y : lp.y;
+  const imgX = Math.max(0, Math.min(imgWidth, rawImgX));
+  const imgY = Math.max(0, Math.min(imgHeight, rawImgY));
+  const minDim = Math.max(2, Math.min(imgWidth, imgHeight));
+  const sizeImg = Math.max(2, Math.min(minDim, lp.size));
   const zoom = Math.max(1, lp.zoom);
 
   const srcCx = imgRect.x + imgX * pxSx;
   const srcCy = imgRect.y + imgY * pxSy;
-  const rSrc = Math.max(3, sizeImg * 0.5 * pxS);
+  let rSrc = Math.max(3, sizeImg * 0.5 * pxS);
   let rLens = Math.max(10, rSrc * zoom);
-  const maxR = Math.min(imgRect.width, imgRect.height) * 0.45;
-  if (rLens > maxR && maxR > rSrc) {
+  const maxR = Math.min(imgRect.width, imgRect.height) * 0.35;
+  let effSizeImg = sizeImg;
+  if (rLens > maxR && maxR > 8) {
     rLens = maxR;
+    rSrc = Math.max(3, rLens / zoom);
+    effSizeImg = Math.max(2, Math.min(minDim, (2 * rSrc) / Math.max(1e-6, pxS)));
   }
 
   let lensCx = srcCx;
@@ -215,7 +221,7 @@ export function resolveLoupeScreenGeometry(
     rLens,
     imgX,
     imgY,
-    sizeImg,
+    sizeImg: effSizeImg,
     zoom,
   };
 }
@@ -313,9 +319,19 @@ function drawOpticalLoupe(
   ctx.fillStyle = "#0b1120";
   ctx.fillRect(lensCx - rLens, lensCy - rLens, rLens * 2, rLens * 2);
 
-  const scale = (2 * rLens) / sizeImg;
-  const drawX = lensCx - imgX * scale;
-  const drawY = lensCy - imgY * scale;
+  const sizeEff = Math.min(sizeImg, Math.max(2, Math.min(imgWidth, imgHeight)));
+  const halfW = sizeEff * 0.5;
+  const sampCx =
+    imgWidth > sizeEff
+      ? Math.max(halfW, Math.min(imgWidth - halfW, imgX))
+      : imgWidth * 0.5;
+  const sampCy =
+    imgHeight > sizeEff
+      ? Math.max(halfW, Math.min(imgHeight - halfW, imgY))
+      : imgHeight * 0.5;
+  const scale = (2 * rLens) / sizeEff;
+  const drawX = lensCx - sampCx * scale;
+  const drawY = lensCy - sampCy * scale;
   const drawW = imgWidth * scale;
   const drawH = imgHeight * scale;
 
@@ -351,10 +367,10 @@ function drawOpticalLoupe(
 
   // 4. Fine pixel grid inside loupe at high nearest zoom
   if (interpolation === "nearest" && lp.pixel_grid && scale >= 6.5) {
-    const x0Img = Math.max(0, Math.floor(imgX - sizeImg * 0.5));
-    const x1Img = Math.min(imgWidth, Math.ceil(imgX + sizeImg * 0.5));
-    const y0Img = Math.max(0, Math.floor(imgY - sizeImg * 0.5));
-    const y1Img = Math.min(imgHeight, Math.ceil(imgY + sizeImg * 0.5));
+    const x0Img = Math.max(0, Math.floor(sampCx - halfW));
+    const x1Img = Math.min(imgWidth, Math.ceil(sampCx + halfW));
+    const y0Img = Math.max(0, Math.floor(sampCy - halfW));
+    const y1Img = Math.min(imgHeight, Math.ceil(sampCy + halfW));
 
     ctx.beginPath();
     for (let gx = x0Img; gx <= x1Img; gx++) {
@@ -514,7 +530,7 @@ export function renderImageChart(
 
   const hasDynBar = !in3D && cell.loupes.some((lp) => lp.mode === "dynamic");
   const dynBarReserve = hasDynBar ? 34 * s : 0;
-  const topPad = (hasHeader ? 36 : 14) * s;
+  const topPad = (hasHeader ? 34 : 12) * s;
   const botPad = ((cell.axes && !in3D ? (cell.xlabel ? 36 : 24) : 14) * s) + dynBarReserve;
   const leftPad = cell.axes && !in3D ? maxYTicksW + (cell.ylabel ? 30 : 16) * s : 14 * s;
   const cbarReserve = cell.colorbar ? 24 * s + maxZTicksW + 14 * s : 14 * s;
@@ -616,6 +632,15 @@ export function renderImageChart(
 
   // --- 2D Image & Loupe Mode ---
   const imgRect = computeFittedImageRect(plotBox, cell.img_width, cell.img_height, cell.aspect);
+  const captionTxt = cell.caption.trim();
+  if (captionTxt && !cell.axes && !hasDynBar) {
+    const capNeed = 18 * s;
+    const overflowBot = imgRect.y + imgRect.height + capNeed - (rect.y + rect.height);
+    if (overflowBot > 0) {
+      const slackTop = Math.max(0, imgRect.y - (rect.y + topPad));
+      imgRect.y -= Math.min(overflowBot, slackTop + 2 * s);
+    }
+  }
   const mainEntry = getDecodedImage(cell.data_url, onAsyncImageDecode);
   const compEntry = cell.compare_data_url
     ? getDecodedImage(cell.compare_data_url, onAsyncImageDecode)
@@ -810,6 +835,22 @@ export function renderImageChart(
     );
   }
 
+  // Subtle non-compressing source / caption text beneath the image
+  if (captionTxt) {
+    ctx.save();
+    ctx.font = `500 ${Math.max(9, Math.round(9.8 * s))}px ${font}`;
+    ctx.fillStyle = rgbaString(inkBase, Math.min(0.9, inkAlpha * 0.82));
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    const fitCap = truncateCanvasText(ctx, captionTxt, Math.max(40 * s, imgRect.width));
+    const capY = Math.min(
+      rect.y + rect.height - 14 * s - dynBarReserve,
+      imgRect.y + imgRect.height + (cell.axes ? 21 : 4.5) * s,
+    );
+    ctx.fillText(fitCap, imgRect.x + imgRect.width, capY);
+    ctx.restore();
+  }
+
   // Pointer-in-image check
   const overImage = Boolean(
     pointerWorld &&
@@ -915,7 +956,12 @@ export function renderImageChart(
         hud,
       );
     } else {
-      const rows: Array<[string, string]> = [["Pixel", `(${info.px}, ${info.py})`]];
+      const normX = (info.px / Math.max(1, cell.img_width)).toFixed(2);
+      const normY = (info.py / Math.max(1, cell.img_height)).toFixed(2);
+      const rows: Array<[string, string]> = [
+        ["Pixel", `(${info.px}, ${info.py})`],
+        ["Norm", `(${normX}, ${normY})`],
+      ];
       if (info.scalarText !== null) {
         rows.push(["Value", info.scalarText]);
       }

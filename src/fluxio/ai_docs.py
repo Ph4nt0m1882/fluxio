@@ -799,6 +799,7 @@ def _build_image_thumb() -> Any:
         compare=clean_im,
         compare_pos=0.40,
         compare_labels=("Raw", "Clean"),
+        credit="Source : Wafer Fab Lab",
         card_title="RGB + A/B Split + Inset Loupe",
     ).loupe("fixed", x=24, y=42, size=11, zoom=3.3, inset="bottom-right", color="#f43f5e")
 

@@ -168,6 +168,21 @@ def test_image_loupe_three_modes_and_exact_multiplier_math():
     assert l_fol[0]["size"] == pytest.approx(24.0)
     assert l_fol[0]["zoom"] == pytest.approx(4.0)
 
+    # Normalized [0..1] coordinates & out-of-bounds safety clamping + credit/caption line
+    v_norm = fx.image(pil_im, credit="Source : Danfoss").loupe(
+        "fixed", x=0.25, y=0.50, size=0.20, zoom=2.5, inset="bottom-right"
+    ).loupe("fixed", x=9999, y=-50, size=20, zoom=2.2)
+    c_norm = v_norm.to_spec()["cells"][0]
+    assert c_norm["caption"] == "Source : Danfoss"
+    # Standalone size automatically adds vertical room for caption without compressing image!
+    assert v_norm.to_spec()["size"] == [900, 538]
+    lp_n, lp_clamp = c_norm["loupes"]
+    assert lp_n["x"] == pytest.approx(120 * 0.25)
+    assert lp_n["y"] == pytest.approx(90 * 0.50)
+    assert lp_n["size"] == pytest.approx(90 * 0.20)
+    assert lp_clamp["x"] == pytest.approx(120.0)
+    assert lp_clamp["y"] == pytest.approx(0.0)
+
 
 def test_image_ab_compare_and_all_exports_and_variants(tmp_path: Path):
     before = _make_sample_pil(80, 60)

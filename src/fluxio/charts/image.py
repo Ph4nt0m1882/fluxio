@@ -374,12 +374,46 @@ def _compile_loupe_dict(
     mode = str(raw.get("mode", "fixed")).strip().lower()
     if mode not in VALID_LOUPE_MODES:
         raise ValueError(f"Invalid loupe mode '{mode}'. Expected 'fixed', 'dynamic', or 'follow'.")
-    def_size = max(6.0, round(min(img_w, img_h) * 0.16, 1))
-    size = max(2.0, float(raw["size"]) if raw.get("size") is not None else def_size)
+    min_dim = max(2.0, float(min(img_w, img_h)))
+    def_size = max(6.0, round(min_dim * 0.16, 1))
+    raw_size = raw.get("size")
+    if raw_size is None:
+        size = def_size
+    else:
+        s_val = float(raw_size)
+        if 0.0 < s_val <= 1.0 and min_dim >= 8.0:
+            s_val = s_val * min_dim
+        size = max(2.0, min(min_dim, round(s_val, 2)))
+
     zoom = max(1.0, float(raw.get("zoom", 4.0)))
-    x = float(raw["x"]) if raw.get("x") is not None else round(img_w * 0.5, 1)
-    y = float(raw["y"]) if raw.get("y") is not None else round(img_h * 0.5, 1)
+    rx = raw.get("x")
+    ry = raw.get("y")
+    if (
+        rx is not None
+        and ry is not None
+        and img_w >= 8
+        and img_h >= 8
+        and 0.0 <= float(rx) <= 1.0
+        and 0.0 <= float(ry) <= 1.0
+        and (isinstance(rx, float) or isinstance(ry, float))
+        and not (float(rx) == 0.0 and float(ry) == 0.0)
+    ):
+        x = round(float(rx) * img_w, 2)
+        y = round(float(ry) * img_h, 2)
+    else:
+        x = float(rx) if rx is not None else round(img_w * 0.5, 1)
+        y = float(ry) if ry is not None else round(img_h * 0.5, 1)
+
+    # Always clamp inside [0, img_w] x [0, img_h] so the loupe never points into empty void
+    x = max(0.0, min(float(img_w), x))
+    y = max(0.0, min(float(img_h), y))
+
     inset = _normalize_loupe_inset(raw.get("inset")) if mode == "fixed" else None
+    if isinstance(inset, list) and len(inset) == 2:
+        if img_w >= 8 and img_h >= 8 and 0.0 < inset[0] <= 1.0 and 0.0 < inset[1] <= 1.0:
+            inset = [round(inset[0] * img_w, 2), round(inset[1] * img_h, 2)]
+        inset = [max(0.0, min(float(img_w), inset[0])), max(0.0, min(float(img_h), inset[1]))]
+
     return {
         "uid": str(raw.get("uid") or f"lp_{uuid.uuid4().hex[:6]}"),
         "mode": mode,
@@ -415,6 +449,8 @@ class Image(Field2D):
         compare: Any = None,
         compare_pos: float = 0.5,
         compare_labels: Sequence[str] | None = None,
+        caption: str = "",
+        credit: str = "",
         allow_3d: bool = False,
         view: str = "2d",
         elev: float = 38.0,
@@ -456,6 +492,10 @@ class Image(Field2D):
             self.compare_labels: list[str] = [str(compare_labels[0]), str(compare_labels[1])]
         else:
             self.compare_labels = ["Before", "After"]
+
+        self.caption = str(caption or credit or "").strip()
+        if self.caption and "size" not in figure_kwargs:
+            figure_kwargs["size"] = (900, 538)
 
         eff_title = card_title or label
         super().__init__(
@@ -607,6 +647,8 @@ class Image(Field2D):
             self.aspect = _normalize_aspect(kwargs["aspect"])
         if "compare" in kwargs:
             self._compare_source = kwargs["compare"]
+        if "caption" in kwargs or "credit" in kwargs:
+            self.caption = str(kwargs.get("caption") or kwargs.get("credit") or "").strip()
         if "loupe" in kwargs and kwargs["loupe"] is not None:
             self._apply_init_loupe(kwargs["loupe"])
         return self
@@ -710,6 +752,7 @@ class Image(Field2D):
                 "compare_data_url": compare_url,
                 "compare_pos": self.compare_pos,
                 "compare_labels": list(self.compare_labels),
+                "caption": self.caption,
                 "frames": frames,
             }
         )
@@ -731,6 +774,8 @@ def image(
     compare: Any = None,
     compare_pos: float = 0.5,
     compare_labels: Sequence[str] | None = None,
+    caption: str = "",
+    credit: str = "",
     allow_3d: bool = False,
     view: str = "2d",
     elev: float = 38.0,
@@ -769,6 +814,8 @@ def image(
         compare=compare,
         compare_pos=compare_pos,
         compare_labels=compare_labels,
+        caption=caption,
+        credit=credit,
         allow_3d=allow_3d,
         view=view,
         elev=elev,
@@ -830,19 +877,20 @@ def _resolve_loupe_screen_geometry(
     px_sy = ih / max(1, img_h)
     px_s = min(px_sx, px_sy)
 
-    lx = float(lp.get("x", img_w * 0.5))
-    ly = float(lp.get("y", img_h * 0.5))
-    size_img = max(2.0, float(lp.get("size", 16.0)))
+    lx = max(0.0, min(float(img_w), float(lp.get("x", img_w * 0.5))))
+    ly = max(0.0, min(float(img_h), float(lp.get("y", img_h * 0.5))))
+    size_img = max(2.0, min(float(min(img_w, img_h)), float(lp.get("size", 16.0))))
     zoom = max(1.0, float(lp.get("zoom", 4.0)))
 
     src_cx = ix + lx * px_sx
     src_cy = iy + ly * px_sy
     r_src = max(3.0, (size_img * 0.5) * px_s)
     r_lens = max(10.0, r_src * zoom)
-    # Keep lens comfortably within card/image scale if huge multiplier was passed
-    max_r = min(iw, ih) * 0.44
-    if r_lens > max_r > r_src:
+    # Cap lens radius to 35% of min image dim while preserving exact `zoom` magnification
+    max_r = min(iw, ih) * 0.35
+    if r_lens > max_r > 8.0:
         r_lens = max_r
+        r_src = max(3.0, r_lens / zoom)
 
     inset = lp.get("inset")
     margin = max(8.0, r_lens * 0.14)
@@ -1001,6 +1049,7 @@ def _render_image_pillow(
     fs = fscale * card_ui
 
     label = str(cell.get("label", "")).strip()
+    caption = str(cell.get("caption", "")).strip()
     xlabel = str(cell.get("xlabel", "")).strip()
     ylabel = str(cell.get("ylabel", "")).strip()
     cmap_name = str(cell.get("cmap", "viridis"))
@@ -1016,7 +1065,7 @@ def _render_image_pillow(
     f_badge = load_font(int(round(9.8 * fs * s)), bold=True, mono=True)
 
     pad_x = 18.0 * s
-    top_pad = (36.0 if label else 14.0) * fs * s
+    top_pad = (34.0 if label else 12.0) * fs * s
     dyn_bar_h = (32.0 * fs * s) if has_dyn_bar else 0.0
     bot_pad = ((36.0 if xlabel else 24.0) if show_axes else 14.0) * fs * s + dyn_bar_h
 
@@ -1040,6 +1089,14 @@ def _render_image_pillow(
     box_h = max(32.0 * s, ch - top_pad - bot_pad)
 
     ix, iy, iw, ih = _compute_fitted_image_rect(box_x, box_y, box_w, box_h, img_w, img_h, aspect)
+    # If a source/caption line is present, shift `iy` into any natural vertical letterbox slack without shrinking `ih`!
+    if caption and not show_axes and not has_dyn_bar:
+        cap_need = 18.0 * fs * s
+        overflow_bot = (iy + ih + cap_need) - ch
+        if overflow_bot > 0:
+            slack_top = max(0.0, iy - top_pad)
+            shift_up = min(overflow_bot, slack_top + 2.0 * s)
+            iy -= shift_up
     iw_i = max(2, int(round(iw)))
     ih_i = max(2, int(round(ih)))
     ix_i = int(round(ix))
@@ -1152,24 +1209,26 @@ def _render_image_pillow(
                 width=max(2, int(round(1.8 * s))),
             )
 
-        # Render magnified circular crop onto an RGBA patch with circular mask
+        # Render magnified circular crop onto an RGBA patch with circular mask (clamped in-bounds -> 0 black void!)
         diam_i = max(8, int(round(r_lens * 2.0)))
-        half_w = size_img * 0.5
-        # Sample exact region from original full-res PIL image (with out-of-bounds dark pad if near edge)
+        px_s = min(iw / max(1, img_w), ih / max(1, img_h))
+        size_eff = min(float(min(img_w, img_h)), max(2.0, (2.0 * r_src) / max(1e-6, px_s)))
+        half_w = size_eff * 0.5
+        samp_cx = max(half_w, min(float(img_w) - half_w, lx_img)) if img_w > size_eff else img_w * 0.5
+        samp_cy = max(half_w, min(float(img_h) - half_w, ly_img)) if img_h > size_eff else img_h * 0.5
         patch = PILImage.new("RGBA", (diam_i, diam_i), (11, 17, 32, 255))
-        x0_src = lx_img - half_w
-        y0_src = ly_img - half_w
-        # High-precision nearest or bilinear sampling
+        x0_src = samp_cx - half_w
+        y0_src = samp_cy - half_w
         src_crop = src_im.transform(
             (diam_i, diam_i),
             PILImage.Transform.EXTENT,
-            (x0_src, y0_src, x0_src + size_img, y0_src + size_img),
+            (x0_src, y0_src, x0_src + size_eff, y0_src + size_eff),
             resample=resample,
         )
         patch.alpha_composite(src_crop)
 
         # Optional crisp pixel grid alpha-composited onto patch (preserves full 255 pixel alpha!)
-        px_step = diam_i / max(1.0, size_img)
+        px_step = diam_i / max(1.0, size_eff)
         if interp == "nearest" and lp.get("pixel_grid", True) and px_step >= 6.0 * s:
             grid_layer = PILImage.new("RGBA", (diam_i, diam_i), (0, 0, 0, 0))
             gdraw = ImageDraw.Draw(grid_layer)
@@ -1267,6 +1326,21 @@ def _render_image_pillow(
             )
             tdraw.text((ix0 + inp_w * 0.5, cy_bar), v_str, fill=rgba("#f8fafc", 0.98), font=f_badge, anchor="mm")
             cur_x += seg_w + gap_f
+
+    # Subtle source / caption line beneath the image (without compressing image aspect or size)
+    if caption:
+        f_cap = load_font(int(round(9.8 * fs * s)), bold=False, mono=is_mono)
+        fit_cap = _truncate_text_pillow(tdraw, caption, f_cap, max(40.0 * s, iw))
+        cap_y = (
+            min(ch - 5.0 * s - dyn_bar_h, iy + ih + (22.0 if show_axes else 5.0) * fs * s)
+        )
+        tdraw.text(
+            (ix + iw, cap_y),
+            fit_cap,
+            fill=rgba(ink_hex, min(0.9, ink_op * 0.82)),
+            font=f_cap,
+            anchor="rt",
+        )
 
 
 def _render_image_svg(
@@ -1449,13 +1523,17 @@ def _render_image_svg(
             )
 
         clip_id = f"{uid}_lp_{li}"
-        # Scale full image inside circular clip so `size_img` spans `2 * r_lens` centered at `(lx_img, ly_img)`
-        scale_x = (2.0 * r_lens) / size_img
-        scale_y = (2.0 * r_lens) / size_img
+        px_s = min(iw / max(1, img_w), ih / max(1, img_h))
+        size_eff = min(float(min(img_w, img_h)), max(2.0, (2.0 * r_src) / max(1e-6, px_s)))
+        half_w = size_eff * 0.5
+        samp_cx = max(half_w, min(float(img_w) - half_w, lx_img)) if img_w > size_eff else img_w * 0.5
+        samp_cy = max(half_w, min(float(img_h) - half_w, ly_img)) if img_h > size_eff else img_h * 0.5
+        scale_x = (2.0 * r_lens) / size_eff
+        scale_y = (2.0 * r_lens) / size_eff
         draw_w = img_w * scale_x
         draw_h = img_h * scale_y
-        draw_x = lens_cx - lx_img * scale_x
-        draw_y = lens_cy - ly_img * scale_y
+        draw_x = lens_cx - samp_cx * scale_x
+        draw_y = lens_cy - samp_cy * scale_y
 
         out.append(f'  <defs><clipPath id="{clip_id}"><circle cx="{lens_cx:.2f}" cy="{lens_cy:.2f}" r="{r_lens:.2f}" /></clipPath></defs>')
         out.append(f'  <circle cx="{lens_cx:.2f}" cy="{lens_cy:.2f}" r="{r_lens:.2f}" fill="#0b1120" />')
@@ -1468,6 +1546,14 @@ def _render_image_svg(
         )
         out.append(
             f'  <circle cx="{lens_cx:.2f}" cy="{lens_cy:.2f}" r="{r_lens + 1.2:.2f}" fill="none" stroke="{lp_hex}" stroke-width="1.5" />'
+        )
+
+    caption_svg = str(cell.get("caption", "")).strip()
+    if caption_svg:
+        cap_y = min(ry + rh - 5.0, iy + ih + (22.0 if show_axes else 12.0) * fscale)
+        out.append(
+            f'  <text x="{ix + iw:.2f}" y="{cap_y:.2f}" text-anchor="end" fill="{ink_hex}" fill-opacity="0.78" '
+            f'font-family="{font_fam}" font-size="{9.8 * fscale:.1f}">{html.escape(caption_svg)}</text>'
         )
 
     return out

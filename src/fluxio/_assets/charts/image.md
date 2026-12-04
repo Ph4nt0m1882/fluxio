@@ -8,10 +8,10 @@ Unified developer-grade image and 2D/3D matrix inspector supporting both direct 
   - **Light Mode**: pass a file path (`str | Path`), raw `bytes`, `PIL.Image.Image`, or `data:image/...` URI — embedded losslessly with `axes=False` and `colorbar=False` by default.
   - **Hard Mode**: pass any 2D scalar matrix `(H, W)` (mapped via `cmap` such as `"viridis"`, `"magma"`, or `"gray"`, with `vmin`/`vmax`, `colorbar=True`, `axes=True`, exact hover scalar readout, and optional `allow_3d=True` heightfield tilt) or any 3D RGB/RGBA array `(H, W, 3|4)` (`uint8` `[0..255]` or `float` `[0.0..1.0]`), plus automatic `(3|4, H, W)` PyTorch tensor transpose.
 - **Circular Optical Magnifier (`.loupe(...)` / `loupe=...`)** — captures a circular source neighborhood of diameter `size` (in image pixels) centered at `(x, y)` and magnifies it by `zoom` (`rendered_diameter = size * zoom`, e.g. `20 px * 5 = 100 px`) with optional crisp square pixel grid (`interpolation="nearest"`):
-  1. **`"fixed"`**: hardcoded `(x, y, size, zoom)` rendered identically in `<canvas>`, `.png`, and `.svg` — either centered in-place or offset to a corner (`inset="top-right" | "bottom-right" | ...`) with exact external tangent callout lines.
+  1. **`"fixed"`**: hardcoded `(x, y, size, zoom)` (in image pixels **or** normalized `0.0..1.0` fractions!) rendered identically in `<canvas>`, `.png`, and `.svg` — either centered in-place or offset to a corner (`inset="top-right" | "bottom-right" | ...`) with exact external tangent callout lines and automatic in-bounds clamping.
   2. **`"dynamic"`**: mounts a compact bottom bar with **4 live editable inputs** (`X`, `Y`, `Size`, `×Zoom`) — click any pixel or type exact numbers (keyboard events are isolated so typing inside Slidev never triggers slide navigation).
   3. **`"follow"`**: the circular lens smoothly follows the cursor on hover with a live `(x, y)` + pixel value/#hex HUD.
-- **Interactive A/B Split Comparator (`compare=...`)** — drag the vertical `◄►` divider to wipe between raw and processed images/matrices (works simultaneously inside the optical loupe).
+- **Interactive A/B Split Comparator (`compare=...`) & Non-Compressing Source Credit (`credit=...` / `caption=...`)** — drag the vertical `< >` divider to wipe between raw and processed images, and optionally display a subtle source attribution line beneath the image without compressing its aspect ratio.
 
 ## Signatures
 
@@ -32,6 +32,8 @@ fx.Image(
     compare: Any = None,                     # Optional second image/array for A/B split wipe
     compare_pos: float = 0.5,
     compare_labels: Sequence[str] | None = None,
+    caption: str = "",                       # Subtle source/attribution line beneath the image
+    credit: str = "",                        # Alias for `caption` (e.g. "Source : Danfoss")
     allow_3d: bool = False,                  # Enable 2D <-> 3D relief toggle on 2D scalar matrices
     view: str = "2d",
     card_title: str = "",

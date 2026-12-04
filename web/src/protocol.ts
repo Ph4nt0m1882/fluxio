@@ -1264,6 +1264,7 @@ export interface ImageCellSpec extends Field2DBaseFields {
   compare_data_url: string | null;
   compare_pos: number;
   compare_labels: [string, string];
+  caption: string;
   frames: ImageFrameSpec[] | null;
 }
 
@@ -3022,8 +3023,32 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
             const mStr = String(lo.mode ?? "fixed").toLowerCase();
             const mode: ImageLoupeMode =
               mStr === "dynamic" || mStr === "follow" ? mStr : "fixed";
-            const size = Math.max(2, Number(lo.size ?? Math.round(Math.min(imgW, imgH) * 0.16)));
+            const minDim = Math.max(2, Math.min(imgW, imgH));
+            let sVal = Number(lo.size ?? Math.round(minDim * 0.16));
+            if (sVal > 0 && sVal <= 1 && minDim >= 8) {
+              sVal = sVal * minDim;
+            }
+            const size = Math.max(2, Math.min(minDim, sVal));
             const zoom = Math.max(1, Number(lo.zoom ?? 4));
+            let rawX = Number(lo.x ?? imgW * 0.5);
+            let rawY = Number(lo.y ?? imgH * 0.5);
+            if (
+              lo.x !== undefined &&
+              lo.y !== undefined &&
+              imgW >= 8 &&
+              imgH >= 8 &&
+              rawX >= 0 &&
+              rawX <= 1 &&
+              rawY >= 0 &&
+              rawY <= 1 &&
+              !(rawX === 0 && rawY === 0) &&
+              (!Number.isInteger(rawX) || !Number.isInteger(rawY))
+            ) {
+              rawX = rawX * imgW;
+              rawY = rawY * imgH;
+            }
+            const clampedX = Math.max(0, Math.min(imgW, rawX));
+            const clampedY = Math.max(0, Math.min(imgH, rawY));
             let inset: ImageLoupeInset = null;
             if (typeof lo.inset === "string") {
               const ins = lo.inset.toLowerCase();
@@ -3036,13 +3061,22 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
                 inset = ins;
               }
             } else if (Array.isArray(lo.inset) && lo.inset.length >= 2) {
-              inset = [Number(lo.inset[0]), Number(lo.inset[1])];
+              let ix0 = Number(lo.inset[0]);
+              let iy0 = Number(lo.inset[1]);
+              if (imgW >= 8 && imgH >= 8 && ix0 > 0 && ix0 <= 1 && iy0 > 0 && iy0 <= 1) {
+                ix0 *= imgW;
+                iy0 *= imgH;
+              }
+              inset = [
+                Math.max(0, Math.min(imgW, ix0)),
+                Math.max(0, Math.min(imgH, iy0)),
+              ];
             }
             return {
               uid: String(lo.uid ?? `lp_${lIdx}`),
               mode,
-              x: Number(lo.x ?? imgW * 0.5),
-              y: Number(lo.y ?? imgH * 0.5),
+              x: clampedX,
+              y: clampedY,
               size,
               zoom,
               lens_size: Number(lo.lens_size ?? size * zoom),
@@ -3104,6 +3138,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
             : null,
         compare_pos: Math.max(0.02, Math.min(0.98, Number(item.compare_pos ?? 0.5))),
         compare_labels: compareLabels,
+        caption: String(item.caption ?? item.credit ?? "").trim(),
         frames,
       };
     }
