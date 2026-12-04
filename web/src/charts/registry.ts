@@ -9,6 +9,7 @@ import type { ResolvedCellStyle } from "../themes";
 import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
 import { renderBoxplotChart } from "./boxplot";
 import { renderColormeshChart } from "./colormesh";
+import { renderContourChart } from "./contour";
 import { renderEcdfChart } from "./ecdf";
 import { renderErrorbarChart } from "./errorbar";
 import { renderEventplotChart } from "./eventplot";
@@ -424,6 +425,27 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.blocks = fr.blocks;
       cell.row_marginal = fr.row_marginal;
       cell.col_marginal = fr.col_marginal;
+    },
+  },
+  contour: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderContourChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.nrows = fr.nrows;
+      cell.ncols = fr.ncols;
+      cell.x = fr.x;
+      cell.y = fr.y;
+      cell.values = fr.values;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+      cell.levels = fr.levels;
+      cell.band_colors = fr.band_colors;
+      cell.isolines = fr.isolines;
     },
   },
 };

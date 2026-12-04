@@ -65,6 +65,7 @@ import {
 import { iterColormeshCells } from "../src/charts/colormesh";
 import { computeMatrixSquareLayout } from "../src/charts/matrix";
 import { computeSparseLayout } from "../src/charts/sparse";
+import { sampleContourBilinear } from "../src/charts/contour";
 import {
   projectFieldPoint3D,
   sampleFieldColormap,
@@ -1899,6 +1900,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "colormesh",
       "matrix",
       "sparse",
+      "contour",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2724,6 +2726,105 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       });
       expect(cSp.nnz).toBe(120);
       expect(cSp.pattern).toBe("sparse");
+    }
+  });
+
+  it("parses Contour & contourf specs, interpolates bilinear hover z, and applies frames/ticks", () => {
+    const cFig = parseFigureSpec({
+      fps: 10,
+      cells: [
+        {
+          id: "c_ct",
+          kind: "contour",
+          fill: true,
+          lines: true,
+          clabel: true,
+          nrows: 2,
+          ncols: 2,
+          x: [0, 2],
+          y: [0, 2],
+          values: [
+            [0, 2],
+            [2, 4],
+          ],
+          x_domain: [0, 2],
+          y_domain: [0, 2],
+          vmin: 0,
+          vmax: 4,
+          levels: [0, 2, 4],
+          band_colors: ["#440154", "#fde725"],
+          isolines: [
+            {
+              level: 2,
+              label: "2",
+              color: "#f8fafc",
+              paths: [
+                [
+                  [0, 2],
+                  [2, 0],
+                ],
+              ],
+              label_pos: [1, 1, -45],
+            },
+          ],
+          frames: [
+            {
+              nrows: 2,
+              ncols: 2,
+              x: [0, 2],
+              y: [0, 2],
+              values: [
+                [0, 2],
+                [2, 4],
+              ],
+              x_domain: [0, 2],
+              y_domain: [0, 2],
+              vmin: 0,
+              vmax: 4,
+              levels: [0, 2, 4],
+              band_colors: ["#440154", "#fde725"],
+              isolines: [],
+            },
+            {
+              nrows: 2,
+              ncols: 2,
+              x: [0, 2],
+              y: [0, 2],
+              values: [
+                [1, 3],
+                [3, 5],
+              ],
+              x_domain: [0, 2],
+              y_domain: [0, 2],
+              vmin: 1,
+              vmax: 5,
+              levels: [1, 3, 5],
+              band_colors: ["#3b528b", "#5ec962"],
+              isolines: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const cCt = cFig.cells[0]!;
+    expect(cCt.kind).toBe("contour");
+    if (cCt.kind === "contour") {
+      expect(cCt.fill).toBe(true);
+      expect(cCt.clabel).toBe(true);
+      expect(sampleContourBilinear(cCt, 1, 1)).toBeCloseTo(2.0, 5);
+      expect(sampleContourBilinear(cCt, 0.5, 0.5)).toBeCloseTo(1.0, 5);
+
+      applyCellOfflineFrame(cCt, 0.1, cFig.fps);
+      expect(cCt.vmax).toBe(5);
+
+      applyTickMessage(cFig, {
+        type: "tick",
+        t: 0.2,
+        updates: [{ id: "c_ct", vmin: -1, vmax: 6 }],
+      });
+      expect(cCt.vmin).toBe(-1);
+      expect(cCt.vmax).toBe(6);
     }
   });
 });

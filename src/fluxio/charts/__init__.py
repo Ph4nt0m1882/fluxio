@@ -4,6 +4,7 @@ from .bar import Bar, barh
 from .base import Visual
 from .boxplot import Boxplot, boxplot
 from .colormesh import Colormesh, colormesh
+from .contour import Contour, contour, contourf
 from .ecdf import Ecdf, ecdf
 from .errorbar import Errorbar, errorbar
 from .eventplot import Eventplot, eventplot
@@ -38,6 +39,7 @@ __all__ = [
     "Bar",
     "Boxplot",
     "Colormesh",
+    "Contour",
     "Ecdf",
     "Errorbar",
     "Eventplot",
@@ -68,6 +70,8 @@ __all__ = [
     "barh",
     "boxplot",
     "colormesh",
+    "contour",
+    "contourf",
     "ecdf",
     "errorbar",
     "eventplot",

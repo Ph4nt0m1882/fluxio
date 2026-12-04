@@ -1519,6 +1519,49 @@ export interface SparseCellSpec extends Field2DBaseFields {
   frames: SparseFrame[] | null;
 }
 
+export interface ContourIsolineSpec {
+  level: number;
+  label: string;
+  color: string;
+  paths: Array<Array<[number, number]>>;
+  label_pos: [number, number, number] | null;
+}
+
+export interface ContourFrame {
+  nrows: number;
+  ncols: number;
+  x: number[];
+  y: number[];
+  values: Array<Array<number | null>>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  vmin: number;
+  vmax: number;
+  levels: number[];
+  band_colors: string[];
+  isolines: ContourIsolineSpec[];
+}
+
+export interface ContourCellSpec extends Field2DBaseFields {
+  kind: "contour";
+  fill: boolean;
+  lines: boolean;
+  clabel: boolean;
+  linewidth: number;
+  alpha: number;
+  nrows: number;
+  ncols: number;
+  x: number[];
+  y: number[];
+  values: Array<Array<number | null>>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  levels: number[];
+  band_colors: string[];
+  isolines: ContourIsolineSpec[];
+  frames: ContourFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1541,7 +1584,8 @@ export type CellSpec =
   | NodeGraphCellSpec
   | ColormeshCellSpec
   | MatrixCellSpec
-  | SparseCellSpec;
+  | SparseCellSpec
+  | ContourCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1613,6 +1657,11 @@ export interface TickUpdate {
   blocks?: Array<[number, number, number, number]>;
   row_marginal?: number[];
   col_marginal?: number[];
+  x?: number[];
+  y?: number[];
+  levels?: number[];
+  band_colors?: string[];
+  isolines?: ContourIsolineSpec[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3859,6 +3908,89 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "contour") {
+      const parseCFrame = (frRaw: Record<string, unknown>): ContourFrame => {
+        const xs = Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v)) : [0, 1];
+        const ys = Array.isArray(frRaw.y) ? frRaw.y.map((v) => Number(v)) : [0, 1];
+        const vals: Array<Array<number | null>> = Array.isArray(frRaw.values)
+          ? frRaw.values.map((r) =>
+              Array.isArray(r)
+                ? r.map((v) => (v === null || v === undefined ? null : Number(v)))
+                : [],
+            )
+          : [];
+        const xdRaw = Array.isArray(frRaw.x_domain) && frRaw.x_domain.length >= 2
+          ? ([Number(frRaw.x_domain[0]), Number(frRaw.x_domain[1])] as [number, number])
+          : ([xs[0] ?? 0, xs[xs.length - 1] ?? 1] as [number, number]);
+        const ydRaw = Array.isArray(frRaw.y_domain) && frRaw.y_domain.length >= 2
+          ? ([Number(frRaw.y_domain[0]), Number(frRaw.y_domain[1])] as [number, number])
+          : ([ys[0] ?? 0, ys[ys.length - 1] ?? 1] as [number, number]);
+        const levels = Array.isArray(frRaw.levels) ? frRaw.levels.map((v) => Number(v)) : [];
+        const band_colors = Array.isArray(frRaw.band_colors)
+          ? frRaw.band_colors.map((v) => String(v))
+          : [];
+        const isolines: ContourIsolineSpec[] = Array.isArray(frRaw.isolines)
+          ? frRaw.isolines
+              .filter((io): io is Record<string, unknown> => Boolean(io && typeof io === "object"))
+              .map((io) => ({
+                level: Number(io.level ?? 0),
+                label: String(io.label ?? io.level ?? ""),
+                color: String(io.color ?? "#38bdf8"),
+                paths: Array.isArray(io.paths)
+                  ? io.paths
+                      .filter((p): p is unknown[] => Array.isArray(p))
+                      .map((p) =>
+                        p
+                          .filter((pt): pt is unknown[] => Array.isArray(pt) && pt.length >= 2)
+                          .map((pt) => [Number(pt[0]), Number(pt[1])] as [number, number]),
+                      )
+                  : [],
+                label_pos:
+                  Array.isArray(io.label_pos) && io.label_pos.length >= 2
+                    ? ([
+                        Number(io.label_pos[0]),
+                        Number(io.label_pos[1]),
+                        Number(io.label_pos[2] ?? 0),
+                      ] as [number, number, number])
+                    : null,
+              }))
+          : [];
+        return {
+          nrows: Math.max(2, Number(frRaw.nrows ?? ys.length)),
+          ncols: Math.max(2, Number(frRaw.ncols ?? xs.length)),
+          x: xs,
+          y: ys,
+          values: vals,
+          x_domain: xdRaw,
+          y_domain: ydRaw,
+          vmin: Number(frRaw.vmin ?? 0),
+          vmax: Number(frRaw.vmax ?? 1),
+          levels,
+          band_colors,
+          isolines,
+        };
+      };
+      const baseFr = parseCFrame(item);
+      const frames: ContourFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseCFrame(f))
+        : null;
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "contour",
+        allow_3d: false,
+        view: "2d",
+        fill: Boolean(item.fill ?? false),
+        lines: Boolean(item.lines ?? !item.fill),
+        clabel: Boolean(item.clabel ?? false),
+        linewidth: Math.max(0.5, Number(item.linewidth ?? 1.6)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.92))),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4123,6 +4255,19 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.blocks)) cell.blocks = upd.blocks;
       if (Array.isArray(upd.row_marginal)) cell.row_marginal = upd.row_marginal;
       if (Array.isArray(upd.col_marginal)) cell.col_marginal = upd.col_marginal;
+    } else if (cell.kind === "contour") {
+      if (typeof upd.nrows === "number") cell.nrows = upd.nrows;
+      if (typeof upd.ncols === "number") cell.ncols = upd.ncols;
+      if (Array.isArray(upd.x)) cell.x = upd.x;
+      if (Array.isArray(upd.y)) cell.y = upd.y;
+      if (Array.isArray(upd.values)) cell.values = upd.values;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+      if (Array.isArray(upd.levels)) cell.levels = upd.levels;
+      if (Array.isArray(upd.band_colors)) cell.band_colors = upd.band_colors;
+      if (Array.isArray(upd.isolines)) cell.isolines = upd.isolines;
     }
   }
 }

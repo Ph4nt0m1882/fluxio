@@ -159,6 +159,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Modern sparsity pattern inspector with adaptive block-density aggregation, marginal spark-bars, structural diagnostics, and a Pandas-style Matrix.sparse accessor.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-orange" href="contour/">
+    <img class="fx-gallery-thumb" src="../assets/charts/contour.png" alt="Contour & contourf — fig.contour()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Contour & contourf — fig.contour()</h3>
+      <p class="fx-gallery-desc">2D scalar field isolines (contour) and filled contour bands (contourf) with Marching Squares, inline clabel badges, native fx.Matrix support, and bilinear hover.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections

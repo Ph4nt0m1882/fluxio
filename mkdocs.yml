@@ -75,6 +75,7 @@ nav:
           - Colormesh (Quad & Curvilinear Grids): charts/colormesh.md
           - Matrix (Real, Complex & Algebra): charts/matrix.md
           - Sparse (Sparsity & Matrix.sparse): charts/sparse.md
+          - Contour & contourf (Isolines & Bands): charts/contour.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

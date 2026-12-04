@@ -977,6 +977,63 @@ def _build_sparse_thumb() -> Any:
     return fig
 
 
+def _build_contour_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Contour & contourf — Isolines, Filled Bands & fx.Matrix",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+
+    nx, ny = 36, 32
+    xs = [-3.0 + 6.0 * j / (nx - 1) for j in range(nx)]
+    ys = [-2.5 + 5.0 * i / (ny - 1) for i in range(ny)]
+    # Classic two-peak + saddle potential landscape stored as fx.Matrix
+    z_mat = fx.Matrix(
+        [
+            [
+                1.35 * math.exp(-((x - 1.0) ** 2 + (y - 0.65) ** 2) / 1.1)
+                - 1.15 * math.exp(-((x + 1.05) ** 2 + (y + 0.55) ** 2) / 1.25)
+                + 0.45 * math.exp(-((x + 0.2) ** 2 + (y - 1.35) ** 2) / 0.8)
+                for x in xs
+            ]
+            for y in ys
+        ]
+    )
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").contour(
+        z_mat,
+        x=xs,
+        y=ys,
+        levels=9,
+        clabel=True,
+        cmap="viridis",
+        xlabel="x",
+        ylabel="y",
+        card_title="Isolines + clabel (fx.Matrix)",
+    )
+
+    fig[0, 1].style(accent="#f97316", accent_side="right").contourf(
+        z_mat,
+        x=xs,
+        y=ys,
+        levels=10,
+        lines=True,
+        cmap="inferno",
+        xlabel="x",
+        ylabel="y",
+        card_title="Filled Bands + Isolines (contourf)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1264,6 +1321,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Modern sparsity pattern inspector with adaptive block-density aggregation, marginal spark-bars, structural diagnostics, and a Pandas-style Matrix.sparse accessor.",
         builder=_build_sparse_thumb,
+    ),
+    GalleryEntry(
+        slug="contour",
+        title="Contour & contourf — fig.contour()",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-orange",
+        summary="2D scalar field isolines (contour) and filled contour bands (contourf) with Marching Squares, inline clabel badges, native fx.Matrix support, and bilinear hover.",
+        builder=_build_contour_thumb,
     ),
     GalleryEntry(
         slug="radar",
