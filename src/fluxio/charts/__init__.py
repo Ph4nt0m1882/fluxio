@@ -20,6 +20,7 @@ from .hexbin import Hexbin, hexbin
 from .hist import Hist, hist
 from .hist2d import Hist2D, hist2d
 from .image import Image, image
+from .node_graph import NodeGraph, node_graph
 from .number import Number, NumberSource
 from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
@@ -43,6 +44,7 @@ __all__ = [
     "Hist2D",
     "Image",
     "Indicator",
+    "NodeGraph",
     "Number",
     "NumberSource",
     "Pie",
@@ -70,6 +72,7 @@ __all__ = [
     "hist",
     "hist2d",
     "image",
+    "node_graph",
     "pie",
     "plot",
     "radar",

@@ -166,6 +166,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
 ## 10. Topology, Profiling & Cartography
 
 <div class="fx-gallery">
+  <a class="fx-gallery-card fx-purple" href="node_graph/">
+    <img class="fx-gallery-thumb" src="../assets/charts/node_graph.png" alt="NodeGraph — fig.node_graph()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">NodeGraph — fig.node_graph()</h3>
+      <p class="fx-gallery-desc">Network topology & architecture graphs ('layered', 'force', 'circular') with VLAN/DMZ zones, 'card'/'circle' nodes, fx.Icon, animated packets, and live drag.</p>
+    </div>
+  </a>
   <a class="fx-gallery-card fx-cyan" href="geomap/">
     <img class="fx-gallery-thumb" src="../assets/charts/geomap.png" alt="Geomap — fig.geomap()" />
     <div class="fx-gallery-body">

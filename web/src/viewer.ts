@@ -14,6 +14,10 @@ import {
   updateImageCompareFromPointer,
 } from "./charts/image";
 import {
+  dragGraphNodeToWorld,
+  hitTestDraggableGraphNode,
+} from "./charts/node_graph";
+import {
   applyCellOfflineFrame,
   isAnyChartAnimating,
 } from "./charts/registry";
@@ -466,6 +470,7 @@ export class FluxioViewer {
     let dragging = false;
     let orbitingCellId: string | null = null;
     let comparingCellId: string | null = null;
+    let draggingGraphNode: { cellId: string; nodeId: string } | null = null;
     let downClientX = 0;
     let downClientY = 0;
     let lastX = 0;
@@ -505,6 +510,15 @@ export class FluxioViewer {
           downClientX = e.clientX;
           downClientY = e.clientY;
           this.canvas.style.cursor = "ew-resize";
+          this.canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+        const gnHit = hitTestDraggableGraphNode(worldPt.x, worldPt.y);
+        if (gnHit) {
+          draggingGraphNode = gnHit;
+          downClientX = e.clientX;
+          downClientY = e.clientY;
+          this.canvas.style.cursor = "grabbing";
           this.canvas.setPointerCapture(e.pointerId);
           return;
         }
@@ -560,6 +574,22 @@ export class FluxioViewer {
           this.cellCache.clear();
           this.scheduleDraw(true);
         }
+      } else if (draggingGraphNode) {
+        if (stopPtr) e.stopPropagation();
+        this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        const gnCell = this.spec.cells.find(
+          (c) => c.id === draggingGraphNode!.cellId,
+        );
+        if (gnCell && gnCell.kind === "node_graph") {
+          dragGraphNodeToWorld(
+            gnCell,
+            draggingGraphNode.nodeId,
+            this.pointerWorld.x,
+            this.pointerWorld.y,
+          );
+          this.cellCache.clear();
+          this.scheduleDraw(true);
+        }
       } else if (orbitingCellId) {
         if (stopPtr) e.stopPropagation();
         const dx = (e.clientX - lastX) / (scaleX || 1);
@@ -586,14 +616,19 @@ export class FluxioViewer {
         const overCompare = Boolean(
           hitTestImageCompareHandle(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overGraphNode = Boolean(
+          hitTestDraggableGraphNode(this.pointerWorld.x, this.pointerWorld.y),
+        );
         const overToggle = Boolean(
           hitTestField2DToggle(this.pointerWorld.x, this.pointerWorld.y),
         );
         this.canvas.style.cursor = overCompare
           ? "ew-resize"
-          : overToggle
-            ? "pointer"
-            : "";
+          : overGraphNode
+            ? "grab"
+            : overToggle
+              ? "pointer"
+              : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
         const prevHit = this.hoveredCellId;
         this.setHoveredCell(hit);
@@ -609,7 +644,14 @@ export class FluxioViewer {
     });
 
     const endDrag = (e: PointerEvent): void => {
-      if (!dragging && !orbitingCellId && !comparingCellId) return;
+      if (
+        !dragging &&
+        !orbitingCellId &&
+        !comparingCellId &&
+        !draggingGraphNode
+      ) {
+        return;
+      }
       if (stopPtr) e.stopPropagation();
       const wasCleanClick =
         dragging &&
@@ -617,6 +659,10 @@ export class FluxioViewer {
       dragging = false;
       orbitingCellId = null;
       comparingCellId = null;
+      if (draggingGraphNode) {
+        draggingGraphNode = null;
+        this.canvas.style.cursor = "grab";
+      }
       this.canvas.classList.remove("fx-dragging");
       try {
         this.canvas.releasePointerCapture(e.pointerId);

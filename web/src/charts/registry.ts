@@ -18,6 +18,7 @@ import { renderHistChart } from "./hist";
 import { renderHist2DChart } from "./hist2d";
 import { renderImageChart } from "./image";
 import { renderNumberChart } from "./number";
+import { isAnyNodeGraphAnimating, renderNodeGraphChart } from "./node_graph";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
 import { renderRadarChart } from "./radar";
@@ -353,6 +354,15 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.series = fr.series;
       cell.ring_ticks = fr.ring_ticks;
     },
+  },
+  node_graph: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap }) {
+      renderNodeGraphChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec) {
+      cell.packet_phase = ((elapsedSec * 0.55) % 1 + 1) % 1;
+    },
+    isAnimating: isAnyNodeGraphAnimating,
   },
 };
 

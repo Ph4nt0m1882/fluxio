@@ -33,6 +33,7 @@
 - [`Hist` — 1D Statistical Histogram & KDE (`fx.Hist` / `fx.hist` / `fig.hist()`)](charts/hist.md)
 - [`Hist2D` — 2D Density Histogram & 3D Prism Desynchronization (`fx.Hist2D` / `fx.hist2d` / `fig.hist2d()`)](charts/hist2d.md)
 - [`Image` — Light File & Hard 2D/3D Array Viewer with Optical Loupe (`fx.Image` / `fx.image` / `fig.image()`)](charts/image.md)
+- [`NodeGraph` — Network Topologies & Architecture Graphs (`fx.NodeGraph` / `fx.node_graph` / `fig.node_graph()`)](charts/node_graph.md)
 - [`Number` / `fig.number()` — Numeric KPI & Live Value Card](charts/number.md)
 - [`Pie` — Grafana-Style Pie & Donut Charts (`fx.Pie` / `fx.pie` / `fig.pie()`)](charts/pie.md)
 - [`Plot` & `stackplot` — 2D Line, Time-Series & Grafana Stacked Area (`fx.Plot` / `fig.plot` / `fig.stackplot`)](charts/plot.md)
@@ -454,6 +455,28 @@ class Image(Field2D):
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
 
+class NodeGraph(Scene):
+    """Level-3 Network Topology & Directed Graph Visualization (`Visual` -> `Scene` -> `NodeGraph`)."""
+    def __init__(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, **figure_kwargs: Any) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def node(self, node_id: str, label: str | None = None, *, subtitle: str = '', icon: Icon | None = None, status: str | None = None, zone: str | None = None, color: str | None = None, shape: str | None = None, pos: Sequence[float] | None = None, layer: int | None = None, details: Mapping[str, Any] | None = None) -> NodeGraph:
+        """Add or update a topology node (`id`, `label`, `subtitle`, `icon`, `status`, `zone`)."""
+        ...
+    def edge(self, source: str, target: str, *, label: str = '', color: str | None = None, linestyle: str = 'solid', linewidth: float = 2.0, directed: bool | None = None, bidirectional: bool = False, animate: bool = False, curvature: float | None = None) -> NodeGraph:
+        """Add a network link between `source` and `target` (auto-creates missing endpoints)."""
+        ...
+    def zone(self, zone_id: str, *, label: str | None = None, color: str | None = None) -> NodeGraph:
+        """Configure display title or accent border color for a network subnet / VLAN `zone`."""
+        ...
+    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, **kwargs: Any) -> NodeGraph:
+        """Append nodes/edges onto an existing `NodeGraph` grid slot."""
+        ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
 class Number(Indicator):
     """Numeric KPI / live metric card supporting static numbers, `f(t)` callables, and Python generators."""
     def __init__(self, value: NumberSource, *, label: str = '', unit: str = '', prefix: str = '', precision: int | None = None, color: str | None = None, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (780, 340), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
@@ -769,6 +792,9 @@ class SubplotSlot:
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
+    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> NodeGraph:
+        """Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -864,6 +890,9 @@ class Figure:
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
+    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> NodeGraph:
+        """Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -913,6 +942,9 @@ def image(source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = 
     ...
 def llm_context(mode: str = 'compact', *, chart: str | None = None) -> str:
     """Return AI-optimized Fluxio documentation at runtime (`'compact'`, `'full'`, `'stub'`, or `chart='...'`)."""
+    ...
+def node_graph(nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> NodeGraph:
+    """Create a standalone network topology `NodeGraph` visualization."""
     ...
 def pie(data: Any = None, *, labels: Sequence[str] | None = None, donut: bool | float = False, inner_radius: float | None = None, wedge_width: float | None = None, start_angle: float = 90.0, clockwise: bool = True, pad_angle: float = 1.8, corner_radius: float = 5.0, explode: float | Sequence[float] | Mapping[str, float] | None = None, gradient: bool = True, linewidth: float = 1.8, show_labels: str | bool = 'percent', callout: bool = False, center_label: str | None = None, center_value: str | bool | None = None, legend: str | bool = 'right', sort: str | bool | None = None, transition_duration: float = 0.45, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.88, unit: str = '', precision: int | None = None, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Pie:
     """Functional alias creating a standalone Grafana-style `Pie` / Donut chart."""

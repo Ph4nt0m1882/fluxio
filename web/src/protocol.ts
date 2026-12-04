@@ -1351,6 +1351,70 @@ export interface RadarCellSpec {
   frames: RadarFrameSpec[] | null;
 }
 
+export type NodeGraphLayout = "layered" | "force" | "circular" | "manual";
+export type NodeGraphDirection = "LR" | "RL" | "TB" | "BT";
+export type NodeGraphShape = "card" | "circle";
+
+export interface NodeGraphNodeSpec {
+  id: string;
+  label: string;
+  subtitle: string;
+  x: number;
+  y: number;
+  shape: NodeGraphShape;
+  status: string | null;
+  status_color: string | null;
+  zone: string | null;
+  color: string;
+  icon_id: string | null;
+  details: Record<string, string>;
+}
+
+export interface NodeGraphEdgeSpec {
+  uid: string;
+  source: string;
+  target: string;
+  label: string;
+  color: string;
+  linestyle: "solid" | "dashed" | "dotted";
+  linewidth: number;
+  directed: boolean;
+  bidirectional: boolean;
+  animate: boolean;
+  curvature: number;
+}
+
+export interface NodeGraphZoneSpec {
+  id: string;
+  label: string;
+  color: string;
+  node_ids: string[];
+}
+
+export interface NodeGraphCellSpec {
+  id: string;
+  row: number;
+  col: number;
+  row_span: number;
+  col_span: number;
+  kind: "node_graph";
+  layout: NodeGraphLayout;
+  direction: NodeGraphDirection;
+  node_shape: NodeGraphShape;
+  directed: boolean;
+  draggable: boolean;
+  label: string;
+  color: string | null;
+  style: CellStyleOverride | null;
+  description: string;
+  dynamic: boolean;
+  icons?: Record<string, IconSpec>;
+  nodes: NodeGraphNodeSpec[];
+  edges: NodeGraphEdgeSpec[];
+  zones: NodeGraphZoneSpec[];
+  packet_phase: number;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1369,7 +1433,8 @@ export type CellSpec =
   | PieCellSpec
   | GeomapCellSpec
   | ImageCellSpec
-  | RadarCellSpec;
+  | RadarCellSpec
+  | NodeGraphCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1421,6 +1486,7 @@ export interface TickUpdate {
   radar_axes?: RadarAxisSpec[];
   radar_series?: RadarSeriesSpec[];
   ring_ticks?: number[];
+  packet_phase?: number;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3351,6 +3417,109 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "node_graph") {
+      const layStr = String(item.layout ?? "layered").toLowerCase();
+      const layout: NodeGraphLayout =
+        layStr === "force" || layStr === "circular" || layStr === "manual"
+          ? layStr
+          : "layered";
+      const dirStr = String(item.direction ?? "LR").toUpperCase();
+      const direction: NodeGraphDirection =
+        dirStr === "RL" || dirStr === "TB" || dirStr === "BT" ? dirStr : "LR";
+      const defShape: NodeGraphShape =
+        String(item.node_shape ?? "card").toLowerCase() === "circle"
+          ? "circle"
+          : "card";
+
+      const nodes: NodeGraphNodeSpec[] = Array.isArray(item.nodes)
+        ? item.nodes.map((nRaw, nIdx) => {
+            const no =
+              nRaw && typeof nRaw === "object"
+                ? (nRaw as Record<string, unknown>)
+                : {};
+            const shRaw = String(no.shape ?? defShape).toLowerCase();
+            const rawDet =
+              no.details && typeof no.details === "object"
+                ? (no.details as Record<string, unknown>)
+                : {};
+            const details: Record<string, string> = {};
+            for (const [dk, dv] of Object.entries(rawDet)) {
+              details[dk] = String(dv ?? "");
+            }
+            return {
+              id: String(no.id ?? `n_${nIdx}`),
+              label: String(no.label ?? no.id ?? `Node ${nIdx + 1}`),
+              subtitle: String(no.subtitle ?? ""),
+              x: Number(no.x ?? 0.5),
+              y: Number(no.y ?? 0.5),
+              shape: shRaw === "circle" ? "circle" : "card",
+              status: typeof no.status === "string" ? no.status : null,
+              status_color:
+                typeof no.status_color === "string" ? no.status_color : null,
+              zone: typeof no.zone === "string" ? no.zone : null,
+              color: String(no.color ?? "#38bdf8"),
+              icon_id: typeof no.icon_id === "string" ? no.icon_id : null,
+              details,
+            };
+          })
+        : [];
+
+      const edges: NodeGraphEdgeSpec[] = Array.isArray(item.edges)
+        ? item.edges.map((eRaw, eIdx) => {
+            const eo =
+              eRaw && typeof eRaw === "object"
+                ? (eRaw as Record<string, unknown>)
+                : {};
+            const ls = String(eo.linestyle ?? "solid").toLowerCase();
+            return {
+              uid: String(eo.uid ?? `ed_${eIdx}`),
+              source: String(eo.source ?? ""),
+              target: String(eo.target ?? ""),
+              label: String(eo.label ?? ""),
+              color: String(eo.color ?? "#64748b"),
+              linestyle: ls === "dashed" || ls === "dotted" ? ls : "solid",
+              linewidth: Math.max(0.8, Number(eo.linewidth ?? 2)),
+              directed: Boolean(eo.directed ?? item.directed ?? true),
+              bidirectional: Boolean(eo.bidirectional ?? false),
+              animate: Boolean(eo.animate ?? false),
+              curvature: Number(eo.curvature ?? 0),
+            };
+          })
+        : [];
+
+      const zones: NodeGraphZoneSpec[] = Array.isArray(item.zones)
+        ? item.zones.map((zRaw, zIdx) => {
+            const zo =
+              zRaw && typeof zRaw === "object"
+                ? (zRaw as Record<string, unknown>)
+                : {};
+            return {
+              id: String(zo.id ?? `z_${zIdx}`),
+              label: String(zo.label ?? zo.id ?? `Zone ${zIdx + 1}`),
+              color: String(zo.color ?? "#38bdf8"),
+              node_ids: Array.isArray(zo.node_ids)
+                ? zo.node_ids.map((v) => String(v))
+                : [],
+            };
+          })
+        : [];
+
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "node_graph",
+        layout,
+        direction,
+        node_shape: defShape,
+        directed: Boolean(item.directed ?? true),
+        draggable: Boolean(item.draggable ?? true),
+        icons: parseIconsRecord(item.icons),
+        nodes,
+        edges,
+        zones,
+        packet_phase: Number(item.packet_phase ?? 0.35),
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -3581,6 +3750,8 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.radar_axes)) cell.axes = upd.radar_axes;
       if (Array.isArray(upd.radar_series)) cell.series = upd.radar_series;
       if (Array.isArray(upd.ring_ticks)) cell.ring_ticks = upd.ring_ticks;
+    } else if (cell.kind === "node_graph") {
+      if (typeof upd.packet_phase === "number") cell.packet_phase = upd.packet_phase;
     }
   }
 }

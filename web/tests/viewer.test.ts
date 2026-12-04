@@ -58,6 +58,11 @@ import {
   radarSlotToDeg,
 } from "../src/charts/radar";
 import {
+  clipRayFromNode,
+  computeEdgeCurveGeometry,
+  evalQuadBezier,
+} from "../src/charts/node_graph";
+import {
   projectFieldPoint3D,
   sampleFieldColormap,
   toggleField2DCamera,
@@ -1887,6 +1892,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "geomap",
       "image",
       "radar",
+      "node_graph",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2359,6 +2365,125 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_rad", ring_ticks: [25, 50, 75, 100] }],
       });
       expect(cRad.ring_ticks).toEqual([25, 50, 75, 100]);
+    }
+  });
+
+  it("parses NodeGraph topologies, clips Bezier rays to card/circle perimeters, separates bidirectional curves, and updates packet phase", () => {
+    const ngFig = parseFigureSpec({
+      rows: 1,
+      cols: 1,
+      fps: 20,
+      cells: [
+        {
+          id: "c_ng",
+          row: 0,
+          col: 0,
+          kind: "node_graph",
+          layout: "layered",
+          direction: "LR",
+          node_shape: "card",
+          directed: true,
+          draggable: true,
+          packet_phase: 0,
+          dynamic: true,
+          zones: [
+            { id: "dmz", label: "DMZ (VLAN 10)", color: "#38bdf8", node_ids: ["fw", "waf"] },
+          ],
+          nodes: [
+            {
+              id: "fw",
+              label: "Edge Firewall",
+              subtitle: "10.0.10.1",
+              x: 0.15,
+              y: 0.5,
+              shape: "card",
+              status: "ok",
+              status_color: "#10b981",
+              zone: "dmz",
+              color: "#10b981",
+              icon_id: null,
+              details: { Vendor: "pfSense" },
+            },
+            {
+              id: "waf",
+              label: "WAF Proxy",
+              subtitle: "10.0.10.12",
+              x: 0.85,
+              y: 0.5,
+              shape: "circle",
+              status: "warn",
+              status_color: "#f59e0b",
+              zone: "dmz",
+              color: "#f59e0b",
+              icon_id: null,
+              details: {},
+            },
+          ],
+          edges: [
+            {
+              uid: "e0",
+              source: "fw",
+              target: "waf",
+              label: "TLS 1.3 :443",
+              color: "#38bdf8",
+              linestyle: "solid",
+              linewidth: 2.2,
+              directed: true,
+              bidirectional: false,
+              animate: true,
+              curvature: 0.2,
+            },
+            {
+              uid: "e1",
+              source: "waf",
+              target: "fw",
+              label: "Syslog :514",
+              color: "#94a3b8",
+              linestyle: "dashed",
+              linewidth: 1.6,
+              directed: true,
+              bidirectional: false,
+              animate: false,
+              curvature: 0.2,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cNg = ngFig.cells[0]!;
+    expect(cNg.kind).toBe("node_graph");
+    if (cNg.kind === "node_graph") {
+      expect(cNg.nodes).toHaveLength(2);
+      expect(cNg.zones[0]!.label).toBe("DMZ (VLAN 10)");
+      expect(cNg.nodes[0]!.details.Vendor).toBe("pfSense");
+
+      // Ray clipping hits exact card right edge (cx + hw + pad) and circle perimeter (cx - r - pad)
+      const pCard = clipRayFromNode(100, 100, 1, 0, "card", 50, 20, 2);
+      expect(pCard.x).toBeCloseTo(152, 5);
+      expect(pCard.y).toBeCloseTo(100, 5);
+      const pCirc = clipRayFromNode(300, 100, -1, 0, "circle", 24, 24, 2);
+      expect(pCirc.x).toBeCloseTo(274, 5);
+
+      // Opposing edges (A->B and B->A) with curvature=0.2 bend to opposite sides of y=100
+      const nA = { spec: cNg.nodes[0]!, sx: 100, sy: 100, hw: 50, hh: 20 };
+      const nB = { spec: cNg.nodes[1]!, sx: 300, sy: 100, hw: 24, hh: 24 };
+      const gAB = computeEdgeCurveGeometry(nA, nB, 0.2, 2, 5);
+      const gBA = computeEdgeCurveGeometry(nB, nA, 0.2, 2, 5);
+      const midAB = evalQuadBezier(gAB.p0, gAB.ctrl, gAB.p1, 0.5);
+      const midBA = evalQuadBezier(gBA.p0, gBA.ctrl, gBA.p1, 0.5);
+      expect(midAB.y).toBeGreaterThan(105);
+      expect(midBA.y).toBeLessThan(95);
+
+      applyCellOfflineFrame(cNg, 0.5, ngFig.fps);
+      expect(cNg.packet_phase).toBeCloseTo(0.275, 4);
+
+      applyTickMessage(ngFig, {
+        type: "tick",
+        t: 1.0,
+        updates: [{ id: "c_ng", packet_phase: 0.75 }],
+      });
+      expect(cNg.packet_phase).toBeCloseTo(0.75, 5);
     }
   });
 });

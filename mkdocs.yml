@@ -77,6 +77,7 @@ nav:
       - 8. Indicators & KPIs:
           - Number: charts/number.md
       - 10. Topology, Profiling & Cartography:
+          - NodeGraph (Network Topologies): charts/node_graph.md
           - Geomap (Global & 2.5D Local): charts/geomap.md
   - AI & LLM:
       - Chatbot & Prompting Guide: ai-integration.md

@@ -867,6 +867,76 @@ def _build_radar_thumb() -> Any:
     return fig
 
 
+def _build_node_graph_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=1,
+        title="NodeGraph — Segmented Network Topology, Zones & Live Flows",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    g = fig[0, 0].style(accent="#38bdf8", accent_side="left").node_graph(
+        layout="layered",
+        direction="LR",
+        card_title="DMZ / Core Segmentation & Lateral Pivot Path",
+    )
+    g.zone("dmz", label="DMZ (VLAN 10)", color="#38bdf8")
+    g.zone("core", label="Internal Core (VLAN 20)", color="#a855f7")
+
+    g.node(
+        "inet",
+        "WAN Edge",
+        shape="circle",
+        icon=fx.Icon.lucide("globe", force_color=True),
+        color="#38bdf8",
+        status="ok",
+    )
+    g.node(
+        "waf",
+        "WAF Proxy",
+        subtitle="10.0.10.4 :443",
+        zone="dmz",
+        status="ok",
+        icon=fx.Icon.lucide("shield", force_color=True),
+    )
+    g.node(
+        "vpn",
+        "Legacy VPN",
+        subtitle="10.0.10.9 :1194",
+        zone="dmz",
+        status="warn",
+        icon=fx.Icon.lucide("key", force_color=True),
+    )
+    g.node(
+        "api",
+        "API Cluster",
+        subtitle="10.0.20.15",
+        zone="core",
+        status="ok",
+        icon=fx.Icon.lucide("server", force_color=True),
+    )
+    g.node(
+        "plc",
+        "Cold-Room PLC",
+        subtitle="10.0.20.88 :502",
+        zone="core",
+        status="crit",
+        icon=fx.Icon.lucide("cpu", force_color=True),
+    )
+
+    g.edge("inet", "waf", label="TLS 1.3", color="#38bdf8", animate=True)
+    g.edge("inet", "vpn", label="UDP :1194", color="#f59e0b", linestyle="dashed")
+    g.edge("waf", "api", label="mTLS", color="#10b981", animate=True)
+    g.edge("vpn", "plc", label="Pivot :502", color="#f43f5e", linestyle="dashed", animate=True)
+    g.edge("api", "plc", label="MQTT", color="#a855f7")
+    return fig
+
+
 GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
     GalleryEntry(
         slug="plot",
@@ -1020,6 +1090,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Single KPI metric card supporting static values, f(t) functions, generators, and classic/reverse/text variants.",
         builder=_build_number_thumb,
+    ),
+    GalleryEntry(
+        slug="node_graph",
+        title="NodeGraph — fig.node_graph()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-purple",
+        summary="Network topology & architecture graphs ('layered', 'force', 'circular') with VLAN/DMZ zones, 'card'/'circle' nodes, fx.Icon, animated packets, and live drag.",
+        builder=_build_node_graph_thumb,
     ),
     GalleryEntry(
         slug="geomap",

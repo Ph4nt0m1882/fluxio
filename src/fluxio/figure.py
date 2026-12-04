@@ -23,6 +23,7 @@ from .charts import (
     Hist,
     Hist2D,
     Image,
+    NodeGraph,
     Number,
     NumberSource,
     Pie,
@@ -266,6 +267,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "geomap",
     "image",
     "radar",
+    "node_graph",
 )
 
 
@@ -1813,6 +1815,13 @@ class Figure:
         superpose_attr="radar",
         require_first_pos_for_superpose=True,
         doc="Create or superpose a multi-series `Radar` / spider chart at `(row, col)`.",
+    )
+    node_graph = _make_figure_chart_method(
+        NodeGraph,
+        "node_graph",
+        superpose_attr="node_graph",
+        require_first_pos_for_superpose=True,
+        doc="Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`.",
     )
 
     def evaluate_frame(

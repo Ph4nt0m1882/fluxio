@@ -1609,6 +1609,8 @@ def _render_image_tui(
                 chars.append(shades[min(len(shades) - 1, int(lum * len(shades)))])
             lines.append("".join(chars))
 
+    while len(lines) < inner_h:
+        lines.append("")
     return lines[:inner_h]
 
 

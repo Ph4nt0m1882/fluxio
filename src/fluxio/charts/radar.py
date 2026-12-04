@@ -1433,6 +1433,8 @@ def _render_radar_tui(
     pad = " " * max(0, (inner_w - char_w) // 2)
     for row_str in bc.render_rows(ansi=ansi, restore_seq=rst):
         lines.append(pad + row_str)
+    while len(lines) < inner_h:
+        lines.append("")
     return lines[:inner_h]
 
 
