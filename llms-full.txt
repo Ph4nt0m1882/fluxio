@@ -63,6 +63,39 @@ class MorphItem:
     def __setitem__(self, key: str, val: Any) -> None: ...
     def clone(self) -> MorphItem: ...
 
+class MatrixSparseAccessor:
+    """Pandas-style `.sparse` diagnostic & visualization accessor attached to `fx.Matrix`."""
+    def __init__(self, matrix: Matrix) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def nnz(self) -> int: ...
+    @property
+    def density(self) -> float: ...
+    @property
+    def sparsity(self) -> float: ...
+    def bandwidth(self, precision: float = 0.0) -> tuple[int, int]:
+        """Return `(lower_bandwidth, upper_bandwidth)` of non-zero entries."""
+        ...
+    def pattern(self, precision: float = 0.0) -> str:
+        """Auto-detect structural matrix type (`diagonal`, `tridiagonal`, `banded`, `upper_triangular`, etc.)."""
+        ...
+    def to_coo(self, precision: float = 0.0) -> tuple[list[int], list[int], list[float | complex]]:
+        """Export non-zero entries in Coordinate (COO) format `(rows, cols, values)`."""
+        ...
+    def to_csr(self, precision: float = 0.0) -> tuple[list[int], list[int], list[float | complex]]:
+        """Export non-zero entries in Compressed Sparse Row (CSR) format `(indptr, indices, data)`."""
+        ...
+    def view(self, *, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, max_grid: int = 96, card_title: str = '', **kwargs: Any) -> Sparse:
+        """Build a `Sparse` diagnostic visualization for this `Matrix`."""
+        ...
+    def show(self, *, precision: float = 0.0, **kwargs: Any) -> str:
+        """Open this matrix's sparsity pattern directly in an interactive Fluxio window."""
+        ...
+    def save(self, path: str | Path, *, precision: float = 0.0, scale: float = 2.0, no_bg: bool = False, frameless: bool = False, **kwargs: Any) -> Path:
+        """Export this matrix's sparsity pattern directly to `.png`, `.svg`, `.html`, `.json`, etc."""
+        ...
+
 class Threshold:
     """Reusable `Axis2D` threshold / zone primitive (`y=...`, `x=...`, `center`/`radius`, `polygon`, or `where=...`)."""
     def __init__(self, where_pos: str | Callable[[float, float], bool | float] | None = None, *, y: float | str | Sequence[float | None] | None = None, x: float | str | Sequence[float | None] | None = None, center: tuple[float, float] | Sequence[float] | None = None, radius: float | Sequence[float] | None = None, polygon: Sequence[Sequence[float]] | None = None, smooth: bool = False, where: str | Callable[[float, float], bool | float] | None = None, outside: bool = False, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#ef4444', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.9, fill: bool | None = None, fill_alpha: float = 0.14, icon: Icon | str | None = None, icon_pos: Any = 'center', icon_size: float = 11.0, marker: str | None = None) -> None:
@@ -496,6 +529,8 @@ class Matrix(Field2D):
     def ncols(self) -> int: ...
     @property
     def is_complex(self) -> bool: ...
+    @property
+    def sparse(self) -> Any: ...
     def copy(self) -> Matrix:
         """Return an independent deep copy of this `Matrix`."""
         ...
@@ -778,6 +813,19 @@ class Scatter(Axis2D):
     def evaluate_tick_update(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 60) -> dict[str, Any]: ...
 
+class Sparse(Field2D):
+    """2D structural sparsity diagnostic visualization (`Visual -> Field2D -> Sparse`)."""
+    def __init__(self, data: Any, *, shape: tuple[int, int] | None = None, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, show_stats: bool = True, max_grid: int = 96, card_title: str = '', label: str = '', description: str = '', **figure_kwargs: Any) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
 class Stem(Axis2D):
     """2D discrete stem / lollipop chart (`Visual` -> `Axis2D` -> `Stem`) supporting numeric & categorical inputs,"""
     def __init__(self, x_or_y: Any = None, y: Any = None, *, orientation: str = 'v', baseline: float = 0.0, linestyle: str = 'solid', linewidth: float = 2.0, s: Any = 7.0, sizes: Any = None, color: Any = None, neg_color: str | None = None, cmap: str = 'viridis', marker: Any = 'circle', sort: str | bool | None = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
@@ -966,6 +1014,9 @@ class SubplotSlot:
     def matrix(self, data: Any, *, labels: Sequence[str] | None = None, row_labels: Sequence[str] | None = None, col_labels: Sequence[str] | None = None, cmap: str = 'viridis', vmin: float | None = None, vmax: float | None = None, center: float | None = None, complex_mode: str = 'phase_mag', triangle: str = 'full', diagonal: bool = True, annotate: bool | str = 'auto', grid: bool = True, colorbar: bool = True, colorbar_label: str = '', unit: str = '', precision: int | None = None, xlabel: str = '', ylabel: str = '', card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Matrix:
         """Add a strict 2D real or complex `Matrix` visualization at `(row, col)`."""
         ...
+    def sparse(self, data: Any, *, shape: tuple[int, int] | None = None, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, show_stats: bool = True, max_grid: int = 96, card_title: str = '', label: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Sparse:
+        """Add a 2D `Sparse` structural sparsity diagnostic visualization at `(row, col)`."""
+        ...
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
@@ -1076,6 +1127,9 @@ class Figure:
     def matrix(self, data: Any, *, labels: Sequence[str] | None = None, row_labels: Sequence[str] | None = None, col_labels: Sequence[str] | None = None, cmap: str = 'viridis', vmin: float | None = None, vmax: float | None = None, center: float | None = None, complex_mode: str = 'phase_mag', triangle: str = 'full', diagonal: bool = True, annotate: bool | str = 'auto', grid: bool = True, colorbar: bool = True, colorbar_label: str = '', unit: str = '', precision: int | None = None, xlabel: str = '', ylabel: str = '', card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Matrix:
         """Add a strict 2D real or complex `Matrix` visualization at `(row, col)`."""
         ...
+    def sparse(self, data: Any, *, shape: tuple[int, int] | None = None, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, show_stats: bool = True, max_grid: int = 96, card_title: str = '', label: str = '', description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Sparse:
+        """Add a 2D `Sparse` structural sparsity diagnostic visualization at `(row, col)`."""
+        ...
     def evaluate_frame(self, t: float, *, step_index: int | None = None) -> list[dict[str, Any]]: ...
     def to_spec(self, *, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None) -> dict[str, Any]: ...
     def to_text(self, *, ansi: bool = True, width: int | None = None, t: float = 0.0, step_index: int | None = 0) -> str: ...
@@ -1155,6 +1209,9 @@ def setup_slidev(project_dir: str | Path, *, dark_theme: Mapping[str, Any] | Non
     ...
 def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, host: str = '127.0.0.1', port: int = 0, close_after: float | None = None) -> str:
     """Open an interactive Fluxio window (like `matplotlib.pyplot.show()`)."""
+    ...
+def sparse(data: Any, *, shape: tuple[int, int] | None = None, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, show_stats: bool = True, max_grid: int = 96, card_title: str = '', label: str = '', description: str = '', **figure_kwargs: Any) -> Sparse:
+    """Create a standalone 2D `Sparse` structural sparsity diagnostic visualization."""
     ...
 def stackplot(x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Plot:
     """Create a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
@@ -3929,6 +3986,142 @@ fig.scatter(x_or_y, y=None, *, s=8.0, color=None, marker="circle", merge_overlap
     sc.save("scatter_anim.gif", duration=2.0, fps=15)
     print(sc)
     ```
+
+---
+
+<!-- source: docs/charts/sparse.md -->
+
+# Sparse — `fx.sparse()` & `Matrix.sparse`
+
+`Sparse` (`Field2D`) is Fluxio's modern replacement for MATLAB/Matplotlib's `spy()`. It inspects the **non-zero sparsity pattern** of small or massive matrices with:
+
+- **Adaptive Block-Density Aggregation** (`max_grid=96` default): matrices larger than `max_grid` are binned into density blocks (encoded by opacity and optional `cmap`) so `400×400` or `50 000×50 000` COO matrices render at 60 FPS with zero dense allocation.
+- **Structural Diagnostics** (`show_stats=True`): displays `nnz`, `sparsity %`, and automatic structure classification (`"diagonal"`, `"tridiagonal"`, `"banded"`, `"upper_triangular"`, `"lower_triangular"`, `"sparse"`, `"dense"`, `"empty"`).
+- **Marginal Density Spark-Bars** (`marginals=True`): right-side row density and bottom column density histograms reveal hub rows/columns and bottlenecks at a glance.
+- **Pandas-Style `Matrix.sparse` Accessor**: inspect and visualize any `fx.Matrix` directly via `M.sparse.nnz`, `M.sparse.sparsity`, `M.sparse.bandwidth()`, `M.sparse.pattern()`, `M.sparse.to_coo()`, `M.sparse.to_csr()`, and `M.sparse.view()`.
+
+---
+
+## Quick Start — `Matrix.sparse` Accessor
+
+Every `fx.Matrix` exposes a zero-copy `.sparse` accessor (`MatrixSparseAccessor`) for structural diagnostics and one-line visualization:
+
+```python
+import fluxio as fx
+
+# Build a tridiagonal 1D Laplacian matrix
+n = 32
+L = fx.Matrix.diag([2.0] * n)
+for i in range(n - 1):
+    L[i, i + 1] = -1.0
+    L[i + 1, i] = -1.0
+
+print(L.sparse.nnz)          # 94
+print(L.sparse.sparsity)     # 0.9082... (90.8% zeros)
+print(L.sparse.bandwidth())  # (1, 1) -> (kl, ku)
+print(L.sparse.pattern())    # "tridiagonal"
+
+# Convert to COO or CSR without SciPy
+rows, cols, vals = L.sparse.to_coo()
+indptr, indices, data = L.sparse.to_csr()
+
+# Render directly via the accessor
+L.sparse.view(color="#38bdf8", marginals=True, card_title="1D Laplacian").show()
+```
+
+---
+
+## Standalone & Multi-Panel Dashboard (`fig.sparse`)
+
+`fx.sparse()` and `fig.sparse()` accept:
+
+1. An `fx.Matrix` instance.
+2. A dense 2D Python list or NumPy array.
+3. A `scipy.sparse`-like object (anything exposing `.tocoo()`).
+4. A raw COO tuple `(rows, cols)` or `(rows, cols, values)` with `shape=(nrows, ncols)` — **no dense matrix is ever allocated**.
+
+```python
+import fluxio as fx
+
+fig = fx.Figure(rows=1, cols=2, title="Sparsity Diagnostics")
+
+# 1. From fx.Matrix
+M = fx.Matrix.eye(24)
+for i in range(23):
+    M[i, i + 1] = 0.5
+fig[0, 0].sparse(M, color="#38bdf8", card_title="Upper Bidiagonal")
+
+# 2. From raw COO coordinates (zero dense allocation)
+n = 300
+rows = [i for i in range(n)] + [0] * n + [i for i in range(n)]
+cols = [i for i in range(n)] + [i for i in range(n)] + [0] * n
+fig[0, 1].sparse(
+    (rows, cols),
+    shape=(n, n),
+    max_grid=64,
+    color="#f43f5e",
+    marginals=True,
+    card_title="300×300 Arrowhead COO",
+)
+
+fig.show()
+```
+
+---
+
+## Thresholding (`precision`) & Colormap Density (`cmap`)
+
+- Set `precision=1e-2` to treat entries with `|x| <= precision` as structural zeros (ideal for inspecting pruned neural network weights or near-zero couplings).
+- Pass `cmap="viridis"` (or `"plasma"`, `"magma"`, `"inferno"`, `"cividis"`, `"turbo"`) to map aggregated block densities through a perceptual colormap instead of monochrome opacity.
+
+```python
+import fluxio as fx
+
+W = fx.Matrix.randn((48, 48), sigma=0.4, seed=7)
+fx.sparse(
+    W,
+    precision=0.5,
+    cmap="magma",
+    marginals=True,
+    card_title="Pruned Weights (|w| > 0.5)",
+).show()
+```
+
+---
+
+## Dynamic & Live Animations
+
+Pass a callable `lambda t: ...` or a Python generator (`yield`) to animate sparsity evolution (e.g. iterative magnitude pruning or LU fill-in):
+
+```python
+import fluxio as fx
+
+W = fx.Matrix.randn((32, 32), sigma=1.0, seed=42)
+
+def prune_step(t: float):
+    thresh = 0.2 + 1.8 * (t % 2.0) / 2.0
+    return W.map(lambda v: v if abs(v) > thresh else 0.0)
+
+fx.sparse(prune_step, color="#a855f7", card_title="Iterative Pruning").show()
+```
+
+---
+
+## Key Parameters
+
+| Parameter | Default | Description |
+| :--- | :--- | :--- |
+| `data` | *(required)* | `fx.Matrix`, dense 2D array, `.tocoo()` sparse object, `(rows, cols)` / `(rows, cols, values)` COO tuple, or callable/generator. |
+| `shape` | `None` | Explicit `(nrows, ncols)` tuple (recommended for raw COO tuples). |
+| `precision` | `0.0` | Threshold below which entries (`|x| <= precision`) are treated as zero. |
+| `max_grid` | `96` | Maximum block grid resolution (`block_rows`, `block_cols`) before automatic density binning. |
+| `color` | `None` | Accent color for monochrome density rendering (defaults to card accent). |
+| `cmap` | `None` | Optional perceptual colormap (`"viridis"`, `"magma"`, `"plasma"`, ...) for block density. |
+| `marginals` | `True` | Draw right-side row density and bottom column density spark-bars. |
+| `show_stats` | `True` | Display diagnostic subtitle (`nnz · sparsity% · pattern`). |
+| `show_grid` | `True` | Show subtle grid lines when the matrix is small enough (`<= 24×24`). |
+| `square` | `True` | Preserve 1:1 square aspect ratio for matrix cells. |
+| `no_bg` | `False` | Transparent background for Slidev decks and overlays. |
 
 ---
 

@@ -25,6 +25,7 @@ import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
 import { renderRadarChart } from "./radar";
 import { renderScatterChart } from "./scatter";
+import { renderSparseChart } from "./sparse";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderViolinplotChart } from "./violinplot";
@@ -402,6 +403,27 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.cell_colors = fr.cell_colors;
       cell.vmin = fr.vmin;
       cell.vmax = fr.vmax;
+    },
+  },
+  sparse: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderSparseChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.nrows = fr.nrows;
+      cell.ncols = fr.ncols;
+      cell.nnz = fr.nnz;
+      cell.density = fr.density;
+      cell.sparsity = fr.sparsity;
+      cell.bandwidth = fr.bandwidth;
+      cell.pattern = fr.pattern;
+      cell.block_rows = fr.block_rows;
+      cell.block_cols = fr.block_cols;
+      cell.blocks = fr.blocks;
+      cell.row_marginal = fr.row_marginal;
+      cell.col_marginal = fr.col_marginal;
     },
   },
 };

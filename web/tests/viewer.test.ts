@@ -64,6 +64,7 @@ import {
 } from "../src/charts/node_graph";
 import { iterColormeshCells } from "../src/charts/colormesh";
 import { computeMatrixSquareLayout } from "../src/charts/matrix";
+import { computeSparseLayout } from "../src/charts/sparse";
 import {
   projectFieldPoint3D,
   sampleFieldColormap,
@@ -1897,6 +1898,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "node_graph",
       "colormesh",
       "matrix",
+      "sparse",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2646,6 +2648,82 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_mat", vmax: 5 }],
       });
       expect(cMat.vmax).toBe(5);
+    }
+  });
+
+  it("parses Sparse block-density specs, computes square layout with marginals, and applies frames/ticks", () => {
+    const spFig = parseFigureSpec({
+      rows: 1,
+      cols: 1,
+      fps: 10,
+      cells: [
+        {
+          id: "c_sp",
+          kind: "sparse",
+          nrows: 200,
+          ncols: 200,
+          nnz: 598,
+          density: 0.01495,
+          sparsity: 0.98505,
+          bandwidth: [1, 1],
+          pattern: "tridiagonal",
+          block_rows: 50,
+          block_cols: 50,
+          blocks: [
+            [0, 0, 10, 0.625],
+            [1, 1, 12, 0.75],
+          ],
+          row_marginal: [0.8, 1.0],
+          col_marginal: [0.8, 1.0],
+          marginals: true,
+          dynamic: true,
+          frames: [
+            {
+              nrows: 200,
+              ncols: 200,
+              nnz: 200,
+              density: 0.005,
+              sparsity: 0.995,
+              bandwidth: [0, 0],
+              pattern: "diagonal",
+              block_rows: 50,
+              block_cols: 50,
+              blocks: [[0, 0, 4, 0.25]],
+              row_marginal: [1.0],
+              col_marginal: [1.0],
+            },
+          ],
+        },
+      ],
+    });
+
+    const cSp = spFig.cells[0]!;
+    expect(cSp.kind).toBe("sparse");
+    if (cSp.kind === "sparse") {
+      expect(cSp.allow_3d).toBe(false);
+      expect(cSp.pattern).toBe("tridiagonal");
+      const lay = computeSparseLayout(
+        { id: "c_sp", x: 0, y: 0, width: 400, height: 320 },
+        50,
+        50,
+        true,
+        true,
+        1,
+      );
+      expect(lay.mw).toBeCloseTo(lay.mh, 5);
+      expect(lay.margPx).toBeGreaterThan(10);
+
+      applyCellOfflineFrame(cSp, 0.1, spFig.fps);
+      expect(cSp.nnz).toBe(200);
+      expect(cSp.pattern).toBe("diagonal");
+
+      applyTickMessage(spFig, {
+        type: "tick",
+        t: 0.3,
+        updates: [{ id: "c_sp", nnz: 120, pattern: "sparse" }],
+      });
+      expect(cSp.nnz).toBe(120);
+      expect(cSp.pattern).toBe("sparse");
     }
   });
 });

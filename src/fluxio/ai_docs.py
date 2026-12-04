@@ -903,6 +903,80 @@ def _build_matrix_thumb() -> Any:
     return fig
 
 
+def _build_sparse_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Sparse — Block-Density Spy, Marginals & Matrix.sparse",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+
+    # Left: 36x36 block-diagonal + sparse cross-couplings built with fx.Matrix
+    n = 36
+    block_mat = fx.Matrix.zeros(n, n)
+    for blk in range(0, n, 9):
+        for i in range(blk, blk + 9):
+            for j in range(blk, blk + 9):
+                if abs(i - j) <= 2 or ((i * 5 + j * 3) % 7 == 0):
+                    block_mat[i, j] = 1.0
+    # Add a few long-range skip connections
+    for k in range(0, n, 6):
+        block_mat[k, (k + 15) % n] = 1.0
+        block_mat[(k + 15) % n, k] = 1.0
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").sparse(
+        block_mat,
+        color="#38bdf8",
+        marginals=True,
+        show_stats=True,
+        card_title="36×36 Block-Diagonal Matrix",
+    )
+
+    # Right: Large 240x240 banded + arrowhead COO matrix (auto block-aggregated)
+    m = 240
+    rows_coo: list[int] = []
+    cols_coo: list[int] = []
+    for i in range(m):
+        for d in (-18, -6, -1, 0, 1, 6, 18):
+            j = i + d
+            if 0 <= j < m:
+                rows_coo.append(i)
+                cols_coo.append(j)
+        # Arrowhead hub border every 2 rows
+        if i % 2 == 0:
+            rows_coo.append(0)
+            cols_coo.append(i)
+            rows_coo.append(i)
+            cols_coo.append(0)
+            rows_coo.append(m - 1)
+            cols_coo.append(i)
+            rows_coo.append(i)
+            cols_coo.append(m - 1)
+        # Periodic harmonic coupling
+        j_harm = int((m - 1) * (0.5 + 0.42 * math.sin(i * 0.08)))
+        if i % 3 == 0:
+            rows_coo.append(i)
+            cols_coo.append(j_harm)
+
+    fig[0, 1].style(accent="#f43f5e", accent_side="right").sparse(
+        (rows_coo, cols_coo),
+        shape=(m, m),
+        max_grid=60,
+        color="#f43f5e",
+        marginals=True,
+        show_stats=True,
+        card_title="240×240 Arrowhead COO (Aggregated)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1181,6 +1255,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Strict 2D real & complex algebraic matrix viewer with HLS domain coloring, triangle masking, and built-in linear algebra (+, @, .T, .H, .det(), .inv(), .dft()).",
         builder=_build_matrix_thumb,
+    ),
+    GalleryEntry(
+        slug="sparse",
+        title="Sparse — fig.sparse() & M.sparse",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-cyan",
+        summary="Modern sparsity pattern inspector with adaptive block-density aggregation, marginal spark-bars, structural diagnostics, and a Pandas-style Matrix.sparse accessor.",
+        builder=_build_sparse_thumb,
     ),
     GalleryEntry(
         slug="radar",
@@ -1752,6 +1835,7 @@ def generate_stub_pyi() -> str:
         fx.BackgroundImage,
         fx.Icon,
         fx.MorphItem,
+        fx.MatrixSparseAccessor,
         fx.Threshold,
         fx.ToolbarConfig,
         fx.Visual,

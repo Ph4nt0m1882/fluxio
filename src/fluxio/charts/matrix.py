@@ -437,6 +437,13 @@ class Matrix(Field2D):
             return is_c
         return self._has_complex
 
+    @property
+    def sparse(self) -> Any:
+        """Sparsity diagnostic & visualization accessor (`M.sparse.nnz`, `.pattern()`, `.to_coo()`, `.show()`)."""
+        from .sparse import MatrixSparseAccessor
+
+        return MatrixSparseAccessor(self)
+
     def copy(self) -> Matrix:
         """Return an independent deep copy of this `Matrix`."""
         flat, m, n = self._get_flat_and_shape()

@@ -32,6 +32,7 @@ from .charts import (
     Plot,
     Radar,
     Scatter,
+    Sparse,
     Stem,
     Step,
     Violinplot,
@@ -274,6 +275,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "image",
     "colormesh",
     "matrix",
+    "sparse",
     "radar",
     "node_graph",
 )
@@ -1840,6 +1842,11 @@ class Figure:
         Matrix,
         "matrix",
         doc="Add a strict 2D real or complex `Matrix` visualization at `(row, col)`.",
+    )
+    sparse = _make_figure_chart_method(
+        Sparse,
+        "sparse",
+        doc="Add a 2D `Sparse` structural sparsity diagnostic visualization at `(row, col)`.",
     )
 
     def evaluate_frame(

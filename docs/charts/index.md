@@ -151,6 +151,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Strict 2D real & complex algebraic matrix viewer with HLS domain coloring, triangle masking, and built-in linear algebra (+, @, .T, .H, .det(), .inv(), .dft()).</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="sparse/">
+    <img class="fx-gallery-thumb" src="../assets/charts/sparse.png" alt="Sparse — fig.sparse() & M.sparse" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Sparse — fig.sparse() & M.sparse</h3>
+      <p class="fx-gallery-desc">Modern sparsity pattern inspector with adaptive block-density aggregation, marginal spark-bars, structural diagnostics, and a Pandas-style Matrix.sparse accessor.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections

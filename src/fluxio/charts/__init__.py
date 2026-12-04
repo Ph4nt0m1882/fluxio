@@ -28,6 +28,7 @@ from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
 from .radar import Radar, radar
 from .scatter import Scatter
+from .sparse import MatrixSparseAccessor, Sparse, sparse
 from .stem import Stem
 from .step import Step, stairs, step
 from .violinplot import Violinplot, violinplot
@@ -48,6 +49,7 @@ __all__ = [
     "Image",
     "Indicator",
     "Matrix",
+    "MatrixSparseAccessor",
     "NodeGraph",
     "Number",
     "NumberSource",
@@ -58,6 +60,7 @@ __all__ = [
     "Scatter",
     "Scene",
     "Space3D",
+    "Sparse",
     "Stem",
     "Step",
     "Violinplot",
@@ -82,6 +85,7 @@ __all__ = [
     "pie",
     "plot",
     "radar",
+    "sparse",
     "stackplot",
     "stairs",
     "step",

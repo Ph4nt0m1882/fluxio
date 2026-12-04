@@ -1483,6 +1483,42 @@ export interface MatrixCellSpec extends Field2DBaseFields {
   frames: MatrixFrame[] | null;
 }
 
+export interface SparseFrame {
+  nrows: number;
+  ncols: number;
+  nnz: number;
+  density: number;
+  sparsity: number;
+  bandwidth: [number, number];
+  pattern: string;
+  block_rows: number;
+  block_cols: number;
+  blocks: Array<[number, number, number, number]>;
+  row_marginal: number[];
+  col_marginal: number[];
+}
+
+export interface SparseCellSpec extends Field2DBaseFields {
+  kind: "sparse";
+  use_cmap: boolean;
+  marginals: boolean;
+  show_stats: boolean;
+  precision: number;
+  nrows: number;
+  ncols: number;
+  nnz: number;
+  density: number;
+  sparsity: number;
+  bandwidth: [number, number];
+  pattern: string;
+  block_rows: number;
+  block_cols: number;
+  blocks: Array<[number, number, number, number]>;
+  row_marginal: number[];
+  col_marginal: number[];
+  frames: SparseFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1504,7 +1540,8 @@ export type CellSpec =
   | RadarCellSpec
   | NodeGraphCellSpec
   | ColormeshCellSpec
-  | MatrixCellSpec;
+  | MatrixCellSpec
+  | SparseCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1566,6 +1603,16 @@ export interface TickUpdate {
   real_values?: Array<Array<number | null>>;
   imag_values?: Array<Array<number | null>> | null;
   cell_colors?: Array<Array<string | null>>;
+  nnz?: number;
+  density?: number;
+  sparsity?: number;
+  bandwidth?: [number, number];
+  pattern?: string;
+  block_rows?: number;
+  block_cols?: number;
+  blocks?: Array<[number, number, number, number]>;
+  row_marginal?: number[];
+  col_marginal?: number[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3765,6 +3812,53 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "sparse") {
+      const parseSFrame = (frRaw: Record<string, unknown>): SparseFrame => {
+        const bw = parseTuple2(frRaw.bandwidth) ?? [0, 0];
+        const blocks: Array<[number, number, number, number]> = Array.isArray(frRaw.blocks)
+          ? frRaw.blocks
+              .filter((b): b is unknown[] => Array.isArray(b) && b.length >= 4)
+              .map((b) => [Number(b[0]), Number(b[1]), Number(b[2]), Number(b[3])])
+          : [];
+        return {
+          nrows: Math.max(1, Number(frRaw.nrows ?? 1)),
+          ncols: Math.max(1, Number(frRaw.ncols ?? 1)),
+          nnz: Math.max(0, Number(frRaw.nnz ?? 0)),
+          density: Number(frRaw.density ?? 0),
+          sparsity: Number(frRaw.sparsity ?? 1),
+          bandwidth: bw,
+          pattern: String(frRaw.pattern ?? "sparse"),
+          block_rows: Math.max(1, Number(frRaw.block_rows ?? frRaw.nrows ?? 1)),
+          block_cols: Math.max(1, Number(frRaw.block_cols ?? frRaw.ncols ?? 1)),
+          blocks,
+          row_marginal: Array.isArray(frRaw.row_marginal)
+            ? frRaw.row_marginal.map((v) => Number(v))
+            : [],
+          col_marginal: Array.isArray(frRaw.col_marginal)
+            ? frRaw.col_marginal.map((v) => Number(v))
+            : [],
+        };
+      };
+      const baseFr = parseSFrame(item);
+      const frames: SparseFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseSFrame(f))
+        : null;
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "sparse",
+        allow_3d: false,
+        view: "2d",
+        use_cmap: Boolean(item.use_cmap ?? false),
+        marginals: Boolean(item.marginals ?? true),
+        show_stats: Boolean(item.show_stats ?? true),
+        precision: Math.max(0, Number(item.precision ?? 0)),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4016,6 +4110,19 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.cell_colors)) cell.cell_colors = upd.cell_colors;
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "sparse") {
+      if (typeof upd.nrows === "number") cell.nrows = upd.nrows;
+      if (typeof upd.ncols === "number") cell.ncols = upd.ncols;
+      if (typeof upd.nnz === "number") cell.nnz = upd.nnz;
+      if (typeof upd.density === "number") cell.density = upd.density;
+      if (typeof upd.sparsity === "number") cell.sparsity = upd.sparsity;
+      if (upd.bandwidth) cell.bandwidth = upd.bandwidth;
+      if (typeof upd.pattern === "string") cell.pattern = upd.pattern;
+      if (typeof upd.block_rows === "number") cell.block_rows = upd.block_rows;
+      if (typeof upd.block_cols === "number") cell.block_cols = upd.block_cols;
+      if (Array.isArray(upd.blocks)) cell.blocks = upd.blocks;
+      if (Array.isArray(upd.row_marginal)) cell.row_marginal = upd.row_marginal;
+      if (Array.isArray(upd.col_marginal)) cell.col_marginal = upd.col_marginal;
     }
   }
 }
