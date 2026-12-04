@@ -21,6 +21,7 @@ from .hexbin import Hexbin, hexbin
 from .hist import Hist, hist
 from .hist2d import Hist2D, hist2d
 from .image import Image, image
+from .matrix import Matrix, matrix
 from .node_graph import NodeGraph, node_graph
 from .number import Number, NumberSource
 from .pie import Pie, pie
@@ -46,6 +47,7 @@ __all__ = [
     "Hist2D",
     "Image",
     "Indicator",
+    "Matrix",
     "NodeGraph",
     "Number",
     "NumberSource",
@@ -75,6 +77,7 @@ __all__ = [
     "hist",
     "hist2d",
     "image",
+    "matrix",
     "node_graph",
     "pie",
     "plot",

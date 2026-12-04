@@ -1451,6 +1451,38 @@ export interface ColormeshCellSpec extends Field2DBaseFields {
   frames: ColormeshFrame[] | null;
 }
 
+export type MatrixComplexMode = "phase_mag" | "magnitude" | "phase" | "real" | "imag";
+
+export interface MatrixFrame {
+  nrows: number;
+  ncols: number;
+  is_complex: boolean;
+  real_values: Array<Array<number | null>>;
+  imag_values: Array<Array<number | null>> | null;
+  cell_colors: Array<Array<string | null>>;
+  vmin: number;
+  vmax: number;
+}
+
+export interface MatrixCellSpec extends Field2DBaseFields {
+  kind: "matrix";
+  nrows: number;
+  ncols: number;
+  is_complex: boolean;
+  complex_mode: MatrixComplexMode;
+  triangle: "full" | "lower" | "upper";
+  diagonal: boolean;
+  annotate: boolean | string;
+  row_labels: string[] | null;
+  col_labels: string[] | null;
+  unit: string;
+  precision: number | null;
+  real_values: Array<Array<number | null>>;
+  imag_values: Array<Array<number | null>> | null;
+  cell_colors: Array<Array<string | null>>;
+  frames: MatrixFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1471,7 +1503,8 @@ export type CellSpec =
   | ImageCellSpec
   | RadarCellSpec
   | NodeGraphCellSpec
-  | ColormeshCellSpec;
+  | ColormeshCellSpec
+  | MatrixCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1527,6 +1560,12 @@ export interface TickUpdate {
   x_grid?: number[][] | null;
   y_grid?: number[][] | null;
   values?: Array<Array<number | null>>;
+  nrows?: number;
+  ncols?: number;
+  is_complex?: boolean;
+  real_values?: Array<Array<number | null>>;
+  imag_values?: Array<Array<number | null>> | null;
+  cell_colors?: Array<Array<string | null>>;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -3648,6 +3687,84 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "matrix") {
+      const parseOptGrid = (raw: unknown): Array<Array<number | null>> => {
+        if (!Array.isArray(raw)) return [];
+        return raw.map((row) =>
+          Array.isArray(row)
+            ? row.map((v) =>
+                v === null || v === undefined || !Number.isFinite(Number(v))
+                  ? null
+                  : Number(v),
+              )
+            : [],
+        );
+      };
+      const parseColGrid = (raw: unknown): Array<Array<string | null>> => {
+        if (!Array.isArray(raw)) return [];
+        return raw.map((row) =>
+          Array.isArray(row)
+            ? row.map((v) => (typeof v === "string" ? v : null))
+            : [],
+        );
+      };
+      const parseMFrame = (frRaw: Record<string, unknown>): MatrixFrame => ({
+        nrows: Math.max(1, Number(frRaw.nrows ?? 1)),
+        ncols: Math.max(1, Number(frRaw.ncols ?? 1)),
+        is_complex: Boolean(frRaw.is_complex ?? false),
+        real_values: parseOptGrid(frRaw.real_values),
+        imag_values: Array.isArray(frRaw.imag_values)
+          ? parseOptGrid(frRaw.imag_values)
+          : null,
+        cell_colors: parseColGrid(frRaw.cell_colors),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseMFrame(item);
+      const frames: MatrixFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseMFrame(f))
+        : null;
+      const cmRaw = String(item.complex_mode ?? "phase_mag").toLowerCase();
+      const complex_mode: MatrixComplexMode =
+        cmRaw === "magnitude" || cmRaw === "phase" || cmRaw === "real" || cmRaw === "imag"
+          ? cmRaw
+          : "phase_mag";
+      const triRaw = String(item.triangle ?? "full").toLowerCase();
+      const triangle = triRaw === "lower" || triRaw === "upper" ? triRaw : "full";
+      const annRaw = item.annotate;
+      const annotate: boolean | string =
+        typeof annRaw === "string" ? annRaw : Boolean(annRaw ?? true);
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "matrix",
+        allow_3d: false,
+        view: "2d",
+        nrows: baseFr.nrows,
+        ncols: baseFr.ncols,
+        is_complex: baseFr.is_complex,
+        complex_mode,
+        triangle,
+        diagonal: Boolean(item.diagonal ?? true),
+        annotate,
+        row_labels: Array.isArray(item.row_labels)
+          ? item.row_labels.map((s) => String(s))
+          : null,
+        col_labels: Array.isArray(item.col_labels)
+          ? item.col_labels.map((s) => String(s))
+          : null,
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        real_values: baseFr.real_values,
+        imag_values: baseFr.imag_values,
+        cell_colors: baseFr.cell_colors,
+        vmin: baseFr.vmin,
+        vmax: baseFr.vmax,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -3888,6 +4005,15 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.values)) cell.values = upd.values;
       if (upd.x_domain) cell.x_domain = upd.x_domain;
       if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "matrix") {
+      if (typeof upd.nrows === "number") cell.nrows = upd.nrows;
+      if (typeof upd.ncols === "number") cell.ncols = upd.ncols;
+      if (typeof upd.is_complex === "boolean") cell.is_complex = upd.is_complex;
+      if (Array.isArray(upd.real_values)) cell.real_values = upd.real_values;
+      if (upd.imag_values !== undefined) cell.imag_values = upd.imag_values;
+      if (Array.isArray(upd.cell_colors)) cell.cell_colors = upd.cell_colors;
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
     }

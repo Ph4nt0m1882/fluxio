@@ -73,6 +73,7 @@ nav:
       - 3. 2D Grids, Images & Scalar Fields:
           - Image (Loupe & A/B Split): charts/image.md
           - Colormesh (Quad & Curvilinear Grids): charts/colormesh.md
+          - Matrix (Real, Complex & Algebra): charts/matrix.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

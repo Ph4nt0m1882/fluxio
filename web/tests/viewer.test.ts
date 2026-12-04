@@ -63,6 +63,7 @@ import {
   evalQuadBezier,
 } from "../src/charts/node_graph";
 import { iterColormeshCells } from "../src/charts/colormesh";
+import { computeMatrixSquareLayout } from "../src/charts/matrix";
 import {
   projectFieldPoint3D,
   sampleFieldColormap,
@@ -1895,6 +1896,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "radar",
       "node_graph",
       "colormesh",
+      "matrix",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2563,6 +2565,87 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_cm", vmax: 12 }],
       });
       expect(cCm.vmax).toBe(12);
+    }
+  });
+
+  it("parses Matrix real & complex specs, computes square-cell layout, and applies offline frames/ticks", () => {
+    const matFig = parseFigureSpec({
+      rows: 1,
+      cols: 1,
+      fps: 10,
+      cells: [
+        {
+          id: "c_mat",
+          kind: "matrix",
+          nrows: 2,
+          ncols: 2,
+          is_complex: true,
+          complex_mode: "phase_mag",
+          real_values: [
+            [1, 0],
+            [0, -1],
+          ],
+          imag_values: [
+            [0, 1],
+            [-1, 0],
+          ],
+          cell_colors: [
+            ["#ef4444", "#22c55e"],
+            ["#8b5cf6", "#06b6d4"],
+          ],
+          vmin: 0,
+          vmax: 1,
+          dynamic: true,
+          frames: [
+            {
+              nrows: 2,
+              ncols: 2,
+              is_complex: true,
+              real_values: [
+                [2, 0],
+                [0, -2],
+              ],
+              imag_values: [
+                [0, 2],
+                [-2, 0],
+              ],
+              cell_colors: [
+                ["#f87171", "#4ade80"],
+                ["#a78bfa", "#22d3ee"],
+              ],
+              vmin: 0,
+              vmax: 2,
+            },
+          ],
+        },
+      ],
+    });
+
+    const cMat = matFig.cells[0]!;
+    expect(cMat.kind).toBe("matrix");
+    if (cMat.kind === "matrix") {
+      expect(cMat.allow_3d).toBe(false);
+      expect(cMat.is_complex).toBe(true);
+      const lay = computeMatrixSquareLayout(
+        { id: "c_mat", x: 0, y: 0, width: 400, height: 300 },
+        4,
+        4,
+        true,
+        true,
+        24,
+        1,
+      );
+      expect(lay.mw).toBeCloseTo(lay.mh, 5);
+
+      applyCellOfflineFrame(cMat, 0.1, matFig.fps);
+      expect(cMat.vmax).toBe(2);
+
+      applyTickMessage(matFig, {
+        type: "tick",
+        t: 0.3,
+        updates: [{ id: "c_mat", vmax: 5 }],
+      });
+      expect(cMat.vmax).toBe(5);
     }
   });
 });

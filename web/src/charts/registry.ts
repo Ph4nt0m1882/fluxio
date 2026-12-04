@@ -18,6 +18,7 @@ import { isAnyHexIconZoomAnimating, renderHexbinChart } from "./hexbin";
 import { renderHistChart } from "./hist";
 import { renderHist2DChart } from "./hist2d";
 import { renderImageChart } from "./image";
+import { renderMatrixChart } from "./matrix";
 import { renderNumberChart } from "./number";
 import { isAnyNodeGraphAnimating, renderNodeGraphChart } from "./node_graph";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
@@ -385,6 +386,23 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.vmax = fr.vmax;
     },
     isAnimating: isAnyField2DCameraAnimating,
+  },
+  matrix: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderMatrixChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.nrows = fr.nrows;
+      cell.ncols = fr.ncols;
+      cell.is_complex = fr.is_complex;
+      cell.real_values = fr.real_values;
+      cell.imag_values = fr.imag_values;
+      cell.cell_colors = fr.cell_colors;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
   },
 };
 

@@ -24,6 +24,7 @@ from .charts import (
     Hist,
     Hist2D,
     Image,
+    Matrix,
     NodeGraph,
     Number,
     NumberSource,
@@ -272,6 +273,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "geomap",
     "image",
     "colormesh",
+    "matrix",
     "radar",
     "node_graph",
 )
@@ -1833,6 +1835,11 @@ class Figure:
         Colormesh,
         "colormesh",
         doc="Add a 2D/3D `Colormesh` (rectilinear, non-uniform, or curvilinear quad mesh) at `(row, col)`.",
+    )
+    matrix = _make_figure_chart_method(
+        Matrix,
+        "matrix",
+        doc="Add a strict 2D real or complex `Matrix` visualization at `(row, col)`.",
     )
 
     def evaluate_frame(

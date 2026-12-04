@@ -866,6 +866,43 @@ def _build_colormesh_thumb() -> Any:
     return fig
 
 
+def _build_matrix_thumb() -> Any:
+    import fluxio as fx
+
+    corr = [
+        [1.00, 0.82, -0.45, 0.12],
+        [0.82, 1.00, -0.30, 0.55],
+        [-0.45, -0.30, 1.00, -0.78],
+        [0.12, 0.55, -0.78, 1.00],
+    ]
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Matrix — Real Correlation & Complex Domain Coloring",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").matrix(
+        corr,
+        labels=["CPU", "RAM", "Lat", "Err"],
+        cmap="coolwarm",
+        center=0.0,
+        triangle="lower",
+        annotate=".2f",
+        card_title="Lower Correlation (Real)",
+    )
+    fig[0, 1].style(accent="#a855f7", accent_side="right").matrix(
+        fx.Matrix.dft(8),
+        complex_mode="phase_mag",
+        annotate=False,
+        card_title="8×8 Complex DFT (ℂ)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1135,6 +1172,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="2D/3D pseudocolor quad mesh supporting non-uniform 1D axes, curvilinear 2D quads, NaN transparent holes, Gouraud shading, and in-cell annotations.",
         builder=_build_colormesh_thumb,
+    ),
+    GalleryEntry(
+        slug="matrix",
+        title="Matrix — fig.matrix()",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-emerald",
+        summary="Strict 2D real & complex algebraic matrix viewer with HLS domain coloring, triangle masking, and built-in linear algebra (+, @, .T, .H, .det(), .inv(), .dft()).",
+        builder=_build_matrix_thumb,
     ),
     GalleryEntry(
         slug="radar",

@@ -143,6 +143,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">2D/3D pseudocolor quad mesh supporting non-uniform 1D axes, curvilinear 2D quads, NaN transparent holes, Gouraud shading, and in-cell annotations.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-emerald" href="matrix/">
+    <img class="fx-gallery-thumb" src="../assets/charts/matrix.png" alt="Matrix — fig.matrix()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Matrix — fig.matrix()</h3>
+      <p class="fx-gallery-desc">Strict 2D real & complex algebraic matrix viewer with HLS domain coloring, triangle masking, and built-in linear algebra (+, @, .T, .H, .det(), .inv(), .dft()).</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections
