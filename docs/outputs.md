@@ -47,12 +47,12 @@ All exports run headlessly in milliseconds without Chromium:
 
 | Extension | Format | Key Options |
 | :--- | :--- | :--- |
-| `.png` | High-DPI raster image (RGBA, supports `transparent=True`) | `scale=2.0` |
-| `.svg` | Crisp infinite-resolution vector graphic (ideal for PowerPoint) | — |
-| `.gif` | Animated GIF evaluated over time | `duration=3.0, fps=20, scale=1.0` |
-| `.mp4` / `.webm` | Hardware-compatible H.264 / VP9 video (requires `ffmpeg`) | `duration=3.0, fps=30, scale=1.0` |
-| `.html` | 100% self-contained interactive offline web page | `duration=3.0, fps=24` |
-| `.json` | Compact declarative `FigureSpec` JSON (ideal for Slidev `<Fluxio />` & web apps) | `duration=3.0, fps=24` |
+| `.png` | High-DPI raster image (RGBA, supports `no_bg=True` / `frameless=True`) | `scale=2.0, no_bg=False, frameless=False` |
+| `.svg` | Crisp infinite-resolution vector graphic (ideal for PowerPoint / Keynote) | `no_bg=False, frameless=False` |
+| `.gif` | Animated GIF evaluated over time (true GIF alpha transparency when `no_bg=True`) | `duration=3.0, fps=20, scale=1.0, no_bg=False` |
+| `.mp4` / `.webm` | Hardware-compatible H.264 / VP9 video (`yuva420p` alpha channel on `.webm` when `no_bg=True`) | `duration=3.0, fps=30, scale=1.0, no_bg=False` |
+| `.html` | 100% self-contained interactive offline web page (`?embed=1` activates `noBg` automatically) | `duration=3.0, fps=24, no_bg=False` |
+| `.json` | Compact declarative `FigureSpec` JSON (ideal for Slidev `<Fluxio />` & web apps) | `duration=3.0, fps=24, no_bg=False` |
 | `.txt` / `.ans` | Plain UTF-8 Unicode box-art (`.txt`) or ANSI TrueColor (`.ans`) | — |
 | `.term.svg` | Pixel-locked ANSI TrueColor Terminal SVG (zero font misalignment for docs & READMEs) | — |
 
@@ -78,15 +78,19 @@ fig.save("my-talk/charts/bench.json")
 Then drop `<Fluxio>` anywhere in `slides.md` (no `<script setup>` import needed):
 
 ```html
-<!-- Automatically follows Slidev's live Dark / Light toggle & restarts animations on slide/v-click entry -->
+<!-- Zero-background by default (`no-bg` enabled: slide grid/gradient shows right through cards & map oceans!) -->
 <Fluxio name="bench" height="380px" />
 
-<!-- Optional per-slide customization -->
+<!-- Strip the card border & accent crescent too so the raw visual floats directly on the slide -->
+<Fluxio name="bench" height="380px" frameless />
+
+<!-- Optional per-slide customization (use :no-bg="false" to restore a translucent card veil) -->
 <Fluxio
   name="bench"
   height="360px"
   theme="auto"
   accent="#10b981"
+  :no-bg="false"
   :dark-theme="{ surface_opacity: 0.12 }"
   :light-theme="{ surface_opacity: 0.06 }"
   toolbar="hover"

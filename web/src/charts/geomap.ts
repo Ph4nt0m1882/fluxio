@@ -795,8 +795,10 @@ export function renderGeomapChart(
   ctx.clip();
 
   const drawStaticBaseLayer = (tctx: CanvasRenderingContext2D): void => {
-    tctx.fillStyle = rgbaString(bgCol, 0.94);
-    tctx.fillRect(mx0, my0, mw, mh);
+    if (!cs.no_bg) {
+      tctx.fillStyle = rgbaString(bgCol, 0.94);
+      tctx.fillRect(mx0, my0, mw, mh);
+    }
 
     if (cell.scope === "global") {
       if (cell.graticule) {
@@ -1078,7 +1080,7 @@ export function renderGeomapChart(
     const qZoom = Math.min(2.5, Math.round(viewZoom * 2) / 2);
     const maxScaleByTex = Math.min(3.5, 2200 / Math.max(1, Math.max(mw, mh)));
     const rasterScale = Math.max(1, Math.min(maxScaleByTex, _dpr * qZoom));
-    const rKey = `${projKey}|rs:${rasterScale.toFixed(2)}|sz:${strokeZ.toFixed(2)}|g:${cell.graticule ? 1 : 0}`;
+    const rKey = `${projKey}|rs:${rasterScale.toFixed(2)}|sz:${strokeZ.toFixed(2)}|g:${cell.graticule ? 1 : 0}|nb:${cs.no_bg ? 1 : 0}`;
     if (!baked.canvas || baked.rasterKey !== rKey) {
       if (!baked.canvas) {
         baked.canvas = document.createElement("canvas");
@@ -1377,14 +1379,16 @@ export function renderGeomapChart(
 
   ctx.restore(); // end map clip
 
-  // Outer viewport border
-  ctx.save();
-  ctx.beginPath();
-  addRoundedRectSubpath(ctx, mx0, my0, mw, mh, 9 * s);
-  ctx.strokeStyle = rgbaString(mutedBase, 0.32);
-  ctx.lineWidth = 1.1 * s;
-  ctx.stroke();
-  ctx.restore();
+  // Outer viewport border (omitted in no_bg mode so map floats cleanly)
+  if (!cs.no_bg) {
+    ctx.save();
+    ctx.beginPath();
+    addRoundedRectSubpath(ctx, mx0, my0, mw, mh, 9 * s);
+    ctx.strokeStyle = rgbaString(mutedBase, 0.32);
+    ctx.lineWidth = 1.1 * s;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Vertical Colorbar for country heatmaps
   if (showCbar) {

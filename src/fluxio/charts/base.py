@@ -328,12 +328,21 @@ class Visual:
         duration: float = 3.0,
         fps: int | None = None,
         scale: float = 2.0,
+        no_bg: bool = False,
+        frameless: bool = False,
     ) -> Path:
         """Export this visual to `.png`, `.svg`, `.gif`, `.mp4`, `.webm`, `.html`, `.json`, `.txt`, or `.ans`."""
         fig = self._get_standalone_figure()
         saved = (self.row, self.col, self.row_span, self.col_span)
         try:
             self.row, self.col, self.row_span, self.col_span = 0, 0, 1, 1
-            return fig.save(path, duration=duration, fps=fps, scale=scale)
+            return fig.save(
+                path,
+                duration=duration,
+                fps=fps,
+                scale=scale,
+                no_bg=no_bg,
+                frameless=frameless,
+            )
         finally:
             self.row, self.col, self.row_span, self.col_span = saved

@@ -22,6 +22,8 @@ export type BackgroundSpec =
 
 export interface CellStyleOverride {
   variant?: StyleVariant;
+  no_bg?: boolean;
+  frameless?: boolean;
   surface?: string;
   surface_opacity?: number;
   border?: string;
@@ -42,6 +44,8 @@ export interface CellStyleOverride {
 
 export interface ResolvedCellStyle {
   variant: StyleVariant;
+  no_bg: boolean;
+  frameless: boolean;
   surface: string;
   surface_opacity: number;
   border: string;
@@ -220,8 +224,11 @@ export function resolveTheme(
   const preset = PRESET_BASES[baseName]!;
   const variant: StyleVariant = (partial?.variant as StyleVariant) ?? "classic";
 
+  const frameless = Boolean(partial?.frameless);
+  const noBg = Boolean(partial?.no_bg) || frameless;
   const transparent = Boolean(
     partial?.transparent ||
+      noBg ||
       partial?.background === "transparent" ||
       partial?.background_spec?.type === "transparent",
   );
@@ -231,17 +238,19 @@ export function resolveTheme(
       ? partial.background
       : defaultBg;
 
-  const bgSpec: BackgroundSpec = partial?.background_spec
-    ? partial.background_spec
-    : transparent
+  const bgSpec: BackgroundSpec =
+    noBg || transparent
       ? { type: "transparent" }
-      : { type: "solid", color: bgHex };
+      : partial?.background_spec
+        ? partial.background_spec
+        : { type: "solid", color: bgHex };
 
   const lum = computeBackgroundLuminance(bgSpec, bgHex);
   const isDarkBg = lum < 0.5;
 
   const autoSurface = isDarkBg ? "#ffffff" : "#0f172a";
-  const autoSurfaceOpacity = variant === "reverse" ? 1.0 : isDarkBg ? 0.10 : 0.08;
+  const autoSurfaceOpacity =
+    variant === "reverse" ? 1.0 : noBg ? 0.0 : isDarkBg ? 0.10 : 0.08;
   const autoText = isDarkBg ? "#f8fafc" : "#0f172a";
   const autoMuted = isDarkBg ? "#cbd5e1" : "#475569";
 
@@ -265,7 +274,9 @@ export function resolveTheme(
     background: bgHex,
     background_spec: bgSpec,
     transparent,
-    padding: Number(partial?.padding ?? preset.padding),
+    no_bg: noBg,
+    frameless,
+    padding: Number(partial?.padding ?? (frameless ? 4 : preset.padding)),
     gap: Number(partial?.gap ?? preset.gap),
     hover_ms: Number(partial?.hover_ms ?? 200),
     title_color: partial?.title_color ?? text,
@@ -273,12 +284,12 @@ export function resolveTheme(
     surface: partial?.surface ?? autoSurface,
     surface_opacity: Number(partial?.surface_opacity ?? autoSurfaceOpacity),
     border: partial?.border ?? accent,
-    border_opacity: Number(partial?.border_opacity ?? 0.45),
-    border_width: Number(partial?.border_width ?? 1.6),
-    hover_border_width: Number(partial?.hover_border_width ?? 2.6),
+    border_opacity: Number(partial?.border_opacity ?? (frameless ? 0 : 0.45)),
+    border_width: Number(partial?.border_width ?? (frameless ? 0 : 1.6)),
+    hover_border_width: Number(partial?.hover_border_width ?? (frameless ? 0 : 2.6)),
     radius: Number(partial?.radius ?? (variant === "text" ? 8 : preset.radius)),
     accent,
-    accent_side: (partial?.accent_side as AccentSide) ?? "top",
+    accent_side: (partial?.accent_side as AccentSide) ?? (frameless ? "none" : "top"),
     accent_width: Number(partial?.accent_width ?? 7.0),
     text,
     text_opacity: textOpacity,
@@ -304,12 +315,22 @@ export function resolveCellStyle(
     override?.border ??
     (override?.accent || legacyColor ? accent : theme.border);
 
+  const cellFrameless =
+    override?.frameless !== undefined
+      ? Boolean(override.frameless)
+      : theme.frameless;
+  const cellNoBg =
+    (override?.no_bg !== undefined ? Boolean(override.no_bg) : theme.no_bg) ||
+    cellFrameless;
+
   const surfaceOpacity =
     override?.surface_opacity !== undefined
       ? Number(override.surface_opacity)
       : variant === "reverse" && theme.variant !== "reverse"
         ? 1.0
-        : theme.surface_opacity;
+        : cellNoBg && variant !== "reverse"
+          ? 0.0
+          : theme.surface_opacity;
 
   const textOpacity =
     override?.text_opacity !== undefined
@@ -329,21 +350,29 @@ export function resolveCellStyle(
 
   return {
     variant,
+    no_bg: cellNoBg,
+    frameless: cellFrameless,
     surface: override?.surface ?? theme.surface,
     surface_opacity: surfaceOpacity,
     border,
     border_opacity:
       override?.border_opacity !== undefined
         ? Number(override.border_opacity)
-        : theme.border_opacity,
+        : cellFrameless
+          ? 0
+          : theme.border_opacity,
     border_width:
       override?.border_width !== undefined
         ? Number(override.border_width)
-        : theme.border_width,
+        : cellFrameless
+          ? 0
+          : theme.border_width,
     hover_border_width:
       override?.hover_border_width !== undefined
         ? Number(override.hover_border_width)
-        : theme.hover_border_width,
+        : cellFrameless
+          ? 0
+          : theme.hover_border_width,
     radius:
       override?.radius !== undefined
         ? Number(override.radius)
@@ -351,7 +380,8 @@ export function resolveCellStyle(
           ? 8
           : theme.radius,
     accent,
-    accent_side: override?.accent_side ?? theme.accent_side,
+    accent_side:
+      override?.accent_side ?? (cellFrameless ? "none" : theme.accent_side),
     accent_width:
       override?.accent_width !== undefined
         ? Number(override.accent_width)
@@ -376,6 +406,7 @@ export const SLIDEV_DARK_THEME: SlidevThemeInput = {
   name: "dark",
   background: "#121212",
   transparent: true,
+  no_bg: true,
   accent: "#38bdf8",
   padding: 12,
   gap: 14,
@@ -386,6 +417,7 @@ export const SLIDEV_LIGHT_THEME: SlidevThemeInput = {
   name: "light",
   background: "#ffffff",
   transparent: true,
+  no_bg: true,
   accent: "#2563eb",
   padding: 12,
   gap: 14,
@@ -403,6 +435,7 @@ export interface ResolveSlidevThemeOptions {
 
 const PORTABLE_SPEC_OVERRIDE_KEYS = new Set([
   "variant",
+  "frameless",
   "accent",
   "accent_side",
   "accent_width",
@@ -427,8 +460,12 @@ export function resolveSlidevTheme(
       if (v === undefined || v === null) continue;
       if (
         PORTABLE_SPEC_OVERRIDE_KEYS.has(k) ||
+        (k === "no_bg" && v === true) ||
         (options.preserveSpecBackground &&
-          (k === "background" || k === "background_spec" || k === "transparent"))
+          (k === "background" ||
+            k === "background_spec" ||
+            k === "transparent" ||
+            k === "no_bg"))
       ) {
         portableSpec[k] = v;
       }
@@ -440,5 +477,14 @@ export function resolveSlidevTheme(
     ...(portableSpec as SlidevThemeInput),
     ...(options.styleOverride ?? {}),
   };
+  const explicitSolidOverride =
+    options.styleOverride?.transparent === false ||
+    (options.styleOverride?.background !== undefined &&
+      options.styleOverride.background !== "transparent") ||
+    deckMode?.transparent === false ||
+    (options.preserveSpecBackground && portableSpec.transparent === false);
+  if (explicitSolidOverride && options.styleOverride?.no_bg !== true) {
+    merged.no_bg = false;
+  }
   return resolveTheme(merged);
 }

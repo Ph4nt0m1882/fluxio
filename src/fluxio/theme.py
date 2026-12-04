@@ -227,12 +227,15 @@ def resolve_theme(
 
     preset = PRESET_BASES[effective_theme]
     default_bg = "#0a0e14" if variant == "text" else preset["background"]
-    transparent_flag = bool(s.get("transparent", False))
+    frameless_flag = bool(s.get("frameless", False))
+    no_bg_flag = bool(s.get("no_bg", False)) or frameless_flag
+    transparent_flag = bool(s.get("transparent", False)) or no_bg_flag
     bg_hex, bg_spec, is_trans, lum = _normalize_background(
         s.get("background"), transparent_flag, default_bg
     )
 
-    accent_side = str(s.get("accent_side", "top"))
+    default_accent_side = "none" if frameless_flag else "top"
+    accent_side = str(s.get("accent_side", default_accent_side))
     if accent_side not in VALID_ACCENT_SIDES:
         raise ValueError(
             f"Invalid accent_side '{accent_side}'. Expected one of: {', '.join(VALID_ACCENT_SIDES)}"
@@ -240,7 +243,11 @@ def resolve_theme(
 
     is_dark = lum < 0.5
     auto_surface = "#ffffff" if is_dark else "#0f172a"
-    auto_surface_opacity = 1.0 if variant == "reverse" else (0.10 if is_dark else 0.08)
+    auto_surface_opacity = (
+        1.0
+        if variant == "reverse"
+        else (0.0 if no_bg_flag else (0.10 if is_dark else 0.08))
+    )
     auto_text = "#f8fafc" if is_dark else "#0f172a"
     auto_muted = "#cbd5e1" if is_dark else "#475569"
 
@@ -266,7 +273,9 @@ def resolve_theme(
         "background": bg_hex,
         "background_spec": bg_spec,
         "transparent": is_trans,
-        "padding": float(s.get("padding", preset["padding"])),
+        "no_bg": no_bg_flag,
+        "frameless": frameless_flag,
+        "padding": float(s.get("padding", 4.0 if frameless_flag else preset["padding"])),
         "gap": float(s.get("gap", preset["gap"])),
         "hover_ms": float(s.get("hover_ms", 200)),
         "title_color": str(s.get("title_color") or text),
@@ -274,9 +283,9 @@ def resolve_theme(
         "surface": str(s.get("surface") or auto_surface),
         "surface_opacity": float(s.get("surface_opacity", auto_surface_opacity)),
         "border": str(s.get("border") or accent),
-        "border_opacity": float(s.get("border_opacity", 0.45)),
-        "border_width": float(s.get("border_width", 1.6)),
-        "hover_border_width": float(s.get("hover_border_width", 2.6)),
+        "border_opacity": float(s.get("border_opacity", 0.0 if frameless_flag else 0.45)),
+        "border_width": float(s.get("border_width", 0.0 if frameless_flag else 1.6)),
+        "hover_border_width": float(s.get("hover_border_width", 0.0 if frameless_flag else 2.6)),
         "radius": float(s.get("radius", default_radius)),
         "accent": accent,
         "accent_side": accent_side,
@@ -305,7 +314,21 @@ def resolve_cell_style(
             f"Invalid variant '{variant}'. Expected one of: {', '.join(VALID_VARIANTS)}"
         )
 
-    side = str(cs.get("accent_side") or theme_dict["accent_side"])
+    cell_frameless = (
+        bool(cs["frameless"])
+        if "frameless" in cs and cs["frameless"] is not None
+        else bool(theme_dict.get("frameless", False))
+    )
+    cell_no_bg = (
+        (
+            bool(cs["no_bg"])
+            if "no_bg" in cs and cs["no_bg"] is not None
+            else bool(theme_dict.get("no_bg", False))
+        )
+        or cell_frameless
+    )
+
+    side = str(cs.get("accent_side") or ("none" if cell_frameless else theme_dict["accent_side"]))
     if side not in VALID_ACCENT_SIDES:
         raise ValueError(
             f"Invalid accent_side '{side}'. Expected one of: {', '.join(VALID_ACCENT_SIDES)}"
@@ -323,6 +346,8 @@ def resolve_cell_style(
         surf_op = float(cs["surface_opacity"])
     elif variant == "reverse" and theme_dict["variant"] != "reverse":
         surf_op = 1.0
+    elif cell_no_bg and variant != "reverse":
+        surf_op = 0.0
     else:
         surf_op = float(theme_dict["surface_opacity"])
 
@@ -353,23 +378,25 @@ def resolve_cell_style(
 
     return {
         "variant": variant,
+        "no_bg": cell_no_bg,
+        "frameless": cell_frameless,
         "surface": str(cs.get("surface") or theme_dict["surface"]),
         "surface_opacity": surf_op,
         "border": border,
         "border_opacity": float(
             cs["border_opacity"]
             if "border_opacity" in cs and cs["border_opacity"] is not None
-            else theme_dict["border_opacity"]
+            else (0.0 if cell_frameless else theme_dict["border_opacity"])
         ),
         "border_width": float(
             cs["border_width"]
             if "border_width" in cs and cs["border_width"] is not None
-            else theme_dict["border_width"]
+            else (0.0 if cell_frameless else theme_dict["border_width"])
         ),
         "hover_border_width": float(
             cs["hover_border_width"]
             if "hover_border_width" in cs and cs["hover_border_width"] is not None
-            else theme_dict["hover_border_width"]
+            else (0.0 if cell_frameless else theme_dict["hover_border_width"])
         ),
         "radius": rad,
         "accent": accent,

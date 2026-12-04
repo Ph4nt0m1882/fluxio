@@ -1919,18 +1919,29 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     expect(SLIDEV_DARK_THEME.transparent).toBe(true);
     expect(SLIDEV_LIGHT_THEME.transparent).toBe(true);
 
-    // 1. Default dynamic switch between Slidev dark and light themes
+    // 1. Default dynamic switch between Slidev dark and light themes (no_bg=true by default!)
     const defDark = resolveSlidevTheme({ isDark: true });
     const defLight = resolveSlidevTheme({ isDark: false });
     expect(defDark.name).toBe("dark");
     expect(defDark.transparent).toBe(true);
+    expect(defDark.no_bg).toBe(true);
+    expect(defDark.surface_opacity).toBe(0);
     expect(defDark.text).toBe("#f8fafc");
     expect(defDark.accent).toBe("#38bdf8");
 
     expect(defLight.name).toBe("light");
     expect(defLight.transparent).toBe(true);
+    expect(defLight.no_bg).toBe(true);
+    expect(defLight.surface_opacity).toBe(0);
     expect(defLight.text).toBe("#0f172a");
     expect(defLight.accent).toBe("#2563eb");
+
+    // Frameless strips borders, accent crescent, and outer padding
+    const flDark = resolveSlidevTheme({ isDark: true, styleOverride: { frameless: true } });
+    expect(flDark.frameless).toBe(true);
+    expect(flDark.no_bg).toBe(true);
+    expect(flDark.border_width).toBe(0);
+    expect(flDark.accent_side).toBe("none");
 
     // 2. Preserves intentional Python fig.style(...) overrides across dark/light toggles
     const parsed = parseFigureSpec({

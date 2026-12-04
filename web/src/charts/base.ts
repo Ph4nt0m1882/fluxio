@@ -140,13 +140,18 @@ export function renderCardSurfaceAndFrame(
   rawHoverProgress: number,
 ): { eased: number; effectiveRadius: number } {
   const eased = smoothstep(rawHoverProgress);
+  if (cs.frameless) {
+    return { eased, effectiveRadius: cs.radius };
+  }
 
   if (cs.variant === "text") {
     const radius = Math.min(10, cs.radius);
-    ctx.beginPath();
-    addRoundedRectSubpath(ctx, rect.x, rect.y, rect.width, rect.height, radius);
-    ctx.fillStyle = rgbaString("#090d16", 0.72 + 0.08 * eased);
-    ctx.fill();
+    if (!cs.no_bg) {
+      ctx.beginPath();
+      addRoundedRectSubpath(ctx, rect.x, rect.y, rect.width, rect.height, radius);
+      ctx.fillStyle = rgbaString("#090d16", 0.72 + 0.08 * eased);
+      ctx.fill();
+    }
 
     const frameColor = lerpRgba(cs.border, 0.45, cs.accent, 0.98, eased);
     fillInsetRoundedRing(
@@ -182,7 +187,10 @@ export function renderCardSurfaceAndFrame(
       ctx.fill();
     }
   } else {
-    const veilAlpha = Math.min(1, Math.max(0, cs.surface_opacity + 0.035 * eased));
+    const veilAlpha =
+      cs.no_bg && cs.surface_opacity <= 0.001
+        ? 0
+        : Math.min(1, Math.max(0, cs.surface_opacity + 0.035 * eased));
     if (veilAlpha > 0) {
       ctx.beginPath();
       addRoundedRectSubpath(ctx, rect.x, rect.y, rect.width, rect.height, cs.radius);

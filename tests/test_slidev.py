@@ -110,3 +110,26 @@ def test_slidev_cli_entrypoint(tmp_path: Path) -> None:
     themes_src = (deck_dir / "components" / "fluxio-themes.ts").read_text(encoding="utf-8")
     assert "#22d3ee" in themes_src
     assert "#0284c7" in themes_src
+
+
+def test_slidev_default_no_bg_and_save_json_no_bg(tmp_path: Path) -> None:
+    assert fx.SLIDEV_DARK_THEME["no_bg"] is True
+    assert fx.SLIDEV_LIGHT_THEME["no_bg"] is True
+
+    deck_dir = tmp_path / "nobg-talk"
+    paths = fx.setup_slidev(deck_dir)
+    comp_src = paths["component"].read_text(encoding="utf-8")
+    assert "noBg: true" in comp_src
+    assert "frameless: false" in comp_src
+    assert "background: transparent !important" in comp_src
+
+    fig = fx.Figure(title="Deck Chart")
+    fig.bar({"A": 3, "B": 7})
+    out_json = fig.save(deck_dir / "charts" / "nobg.json", no_bg=True)
+    spec = json.loads(out_json.read_text(encoding="utf-8"))
+    assert spec["theme"]["no_bg"] is True
+    assert spec["theme"]["transparent"] is True
+    assert spec["theme"]["surface_opacity"] == 0.0
+    # Non-mutating: subsequent normal spec still has default background
+    assert fig.to_spec()["theme"]["no_bg"] is False
+

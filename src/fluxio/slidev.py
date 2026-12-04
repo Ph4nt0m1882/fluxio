@@ -15,6 +15,7 @@ SLIDEV_DARK_THEME: dict[str, Any] = {
     "name": "dark",
     "background": "#121212",
     "transparent": True,
+    "no_bg": True,
     "accent": "#38bdf8",
     "padding": 12,
     "gap": 14,
@@ -25,6 +26,7 @@ SLIDEV_LIGHT_THEME: dict[str, Any] = {
     "name": "light",
     "background": "#ffffff",
     "transparent": True,
+    "no_bg": True,
     "accent": "#2563eb",
     "padding": 12,
     "gap": 14,
@@ -65,6 +67,10 @@ const props = withDefaults(
     accent?: string;
     variant?: "classic" | "reverse" | "text";
     transparent?: boolean;
+    /** Strip outer canvas background, card fill veil, and opaque chart boxes (enabled by default in Slidev). */
+    noBg?: boolean;
+    /** Strip the outer card border, crescent, and padding so the raw visual floats directly on the slide. */
+    frameless?: boolean;
     background?: string;
     fontScale?: number;
     padding?: number;
@@ -83,6 +89,8 @@ const props = withDefaults(
     height: "380px",
     theme: "auto",
     toolbar: "hover",
+    noBg: true,
+    frameless: false,
     preserveSpecBackground: false,
     autoplay: true,
     restartOnEnter: true,
@@ -164,11 +172,22 @@ function buildInlineOverride(): SlidevFluxioThemeConfig {
   const out: SlidevFluxioThemeConfig = { ...(props.styleOverride ?? {}) };
   if (props.accent !== undefined) out.accent = props.accent;
   if (props.variant !== undefined) out.variant = props.variant;
+  if (props.frameless) {
+    out.frameless = true;
+    out.no_bg = true;
+    out.transparent = true;
+  } else if (props.noBg !== undefined && !props.preserveSpecBackground) {
+    out.no_bg = props.noBg;
+    if (props.noBg) out.transparent = true;
+  }
   if (props.transparent !== undefined) out.transparent = props.transparent;
   if (props.background !== undefined) {
     out.background = props.background;
     if (props.transparent === undefined) {
       out.transparent = props.background === "transparent";
+      if (props.background !== "transparent") {
+        out.no_bg = false;
+      }
     }
   }
   if (props.fontScale !== undefined) out.font_scale = props.fontScale;
@@ -362,6 +381,8 @@ watch(
     props.accent,
     props.variant,
     props.transparent,
+    props.noBg,
+    props.frameless,
     props.background,
     props.fontScale,
     props.padding,
@@ -400,9 +421,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.fluxio-slidev-wrap {
+.fluxio-slidev-wrap,
+.fluxio-slidev-host {
   display: block;
   box-sizing: border-box;
+  background: transparent !important;
 }
 .fluxio-slidev-error {
   position: absolute;
@@ -435,6 +458,8 @@ _FLUXIO_VIEWER_DTS = """export interface FluxioViewerInstance {
 export interface FluxioMountOptions {
   wsUrl?: string;
   embed?: boolean;
+  noBg?: boolean;
+  frameless?: boolean;
   toolbar?: "always" | "hover" | "none";
   stopWheelPropagation?: boolean;
   stopPointerPropagation?: boolean;
@@ -482,6 +507,8 @@ export interface SlidevFluxioThemeConfig {{
   variant?: "classic" | "reverse" | "text";
   background?: string;
   transparent?: boolean;
+  no_bg?: boolean;
+  frameless?: boolean;
   accent?: string;
   accent_side?: "left" | "right" | "top" | "bottom" | "none";
   accent_width?: number;

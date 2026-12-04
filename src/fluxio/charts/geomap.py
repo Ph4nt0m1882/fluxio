@@ -1093,8 +1093,10 @@ def _render_geomap_pillow(
     ldraw = ImageDraw.Draw(layer)
     lw_i, lh_i = layer.size
 
-    # Rounded map background
-    ldraw.rounded_rectangle([0, 0, lw_i - 1, lh_i - 1], radius=max(4, round(9.0 * s)), fill=rgba(pal["bg"], 0.94))
+    is_no_bg = bool(cs.get("no_bg"))
+    # Rounded map background (omitted in no_bg mode so map polygons float directly over slide/page!)
+    if not is_no_bg:
+        ldraw.rounded_rectangle([0, 0, lw_i - 1, lh_i - 1], radius=max(4, round(9.0 * s)), fill=rgba(pal["bg"], 0.94))
 
     def _proj(lon: float, lat: float) -> tuple[float, float]:
         return project_lon_lat(lon, lat, bbox, 0.0, 0.0, float(lw_i), float(lh_i))
@@ -1390,13 +1392,14 @@ def _render_geomap_pillow(
         ldraw.line([(sx0 + bar_px, sy0 - 4.0 * s), (sx0 + bar_px, sy0)], fill=rgba("#f8fafc", 0.92), width=max(1, round(1.6 * s)))
         ldraw.text((sx0 + bar_px * 0.5, sy0 - 5.0 * s), sc_lbl, fill=rgba("#f8fafc", 0.95), font=f_sc, anchor="mb")
 
-    # Subtle outer frame border around map viewport
-    ldraw.rounded_rectangle(
-        [0, 0, lw_i - 1, lh_i - 1],
-        radius=max(4, round(9.0 * s)),
-        outline=rgba(muted_hex, 0.32),
-        width=max(1, round(1.2 * s)),
-    )
+    # Subtle outer frame border around map viewport (omitted in no_bg mode)
+    if not is_no_bg:
+        ldraw.rounded_rectangle(
+            [0, 0, lw_i - 1, lh_i - 1],
+            radius=max(4, round(9.0 * s)),
+            outline=rgba(muted_hex, 0.32),
+            width=max(1, round(1.2 * s)),
+        )
     tdraw._image.alpha_composite(layer, dest=(int(round(mx0)), int(round(my0))))  # type: ignore[attr-defined]
 
     # Optional vertical colorbar for country heatmap
@@ -1474,6 +1477,7 @@ def _render_geomap_svg(
     map_style = str(cell.get("map_style", "lowpoly"))
     pal = _resolve_map_palette(cs, scope, map_style)
 
+    is_no_bg = bool(cs.get("no_bg"))
     clip_id = f"geo_clip_{html.escape(str(cell.get('id', 'c')))}"
     out.append(
         f'<defs><clipPath id="{clip_id}">'
@@ -1481,7 +1485,8 @@ def _render_geomap_svg(
         f"</clipPath></defs>"
     )
     out.append(f'<g clip-path="url(#{clip_id})">')
-    out.append(f'<rect x="{mx0:.1f}" y="{my0:.1f}" width="{mw:.1f}" height="{mh:.1f}" fill="{pal["bg"]}" fill-opacity="0.94" />')
+    if not is_no_bg:
+        out.append(f'<rect x="{mx0:.1f}" y="{my0:.1f}" width="{mw:.1f}" height="{mh:.1f}" fill="{pal["bg"]}" fill-opacity="0.94" />')
 
     def _proj(lon: float, lat: float) -> tuple[float, float]:
         return project_lon_lat(lon, lat, bbox, mx0, my0, mw, mh)
@@ -1603,7 +1608,8 @@ def _render_geomap_svg(
             out.append(f'<circle cx="{hcx:.1f}" cy="{hcy:.1f}" r="{r_head * 0.24:.1f}" fill="{p_col}" />')
 
     out.append("</g>")
-    out.append(f'<rect x="{mx0:.1f}" y="{my0:.1f}" width="{mw:.1f}" height="{mh:.1f}" rx="9" fill="none" stroke="{muted_hex}" stroke-opacity="0.35" stroke-width="1.1" />')
+    if not is_no_bg:
+        out.append(f'<rect x="{mx0:.1f}" y="{my0:.1f}" width="{mw:.1f}" height="{mh:.1f}" rx="9" fill="none" stroke="{muted_hex}" stroke-opacity="0.35" stroke-width="1.1" />')
     return out
 
 

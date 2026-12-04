@@ -50,6 +50,8 @@ export type ToolbarVisibility = "always" | "hover" | "none";
 export interface MountOptions {
   wsUrl?: string;
   embed?: boolean;
+  noBg?: boolean;
+  frameless?: boolean;
   toolbar?: ToolbarVisibility;
   stopWheelPropagation?: boolean;
   stopPointerPropagation?: boolean;
@@ -92,6 +94,10 @@ const VIEWER_CSS = `
 .fx-root.fx-embed {
   min-height: 120px;
   border-radius: 0;
+  background: transparent !important;
+}
+.fx-root.fx-embed .fx-canvas {
+  background: transparent !important;
 }
 .fx-root.fx-toolbar-hover .fx-toolbar {
   opacity: 0;
@@ -271,6 +277,12 @@ export class FluxioViewer {
     this.baseTheme = this.spec.theme;
     if (this.mountOpts.themeOverride) {
       this.spec.theme = resolveTheme(this.mountOpts.themeOverride);
+    } else if (this.mountOpts.noBg || this.mountOpts.frameless) {
+      this.spec.theme = resolveTheme({
+        ...this.baseTheme,
+        no_bg: true,
+        ...(this.mountOpts.frameless ? { frameless: true } : {}),
+      });
     }
 
     const isEmbed = Boolean(this.mountOpts.embed);
@@ -957,6 +969,12 @@ export class FluxioViewer {
     this.baseTheme = this.spec.theme;
     if (this.mountOpts.themeOverride) {
       this.spec.theme = resolveTheme(this.mountOpts.themeOverride);
+    } else if (this.mountOpts.noBg || this.mountOpts.frameless) {
+      this.spec.theme = resolveTheme({
+        ...this.baseTheme,
+        no_bg: true,
+        ...(this.mountOpts.frameless ? { frameless: true } : {}),
+      });
     }
     this.prepareBackgroundImage();
     this.scheduleDraw(true);

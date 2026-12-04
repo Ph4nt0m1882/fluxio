@@ -63,6 +63,8 @@ class FigureStyle(MutableMapping[str, Any]):
         variant: str | None = None,
         background: str | Gradient | BackgroundImage | dict[str, Any] | None = None,
         transparent: bool | None = None,
+        no_bg: bool | None = None,
+        frameless: bool | None = None,
         padding: float | None = None,
         gap: float | None = None,
         hover_ms: float | None = None,
@@ -92,6 +94,8 @@ class FigureStyle(MutableMapping[str, Any]):
             "variant": variant,
             "background": background,
             "transparent": transparent,
+            "no_bg": no_bg,
+            "frameless": frameless,
             "padding": padding,
             "gap": gap,
             "hover_ms": hover_ms,
@@ -1991,62 +1995,74 @@ class Figure:
         duration: float = 3.0,
         fps: int | None = None,
         scale: float = 2.0,
+        no_bg: bool = False,
+        frameless: bool = False,
     ) -> Path:
-        out = Path(path)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        ext = out.suffix.lower()
-        default_export_fps = min(20, self.fps) if ext == ".gif" else min(30, self.fps)
-        effective_fps = fps if fps is not None else default_export_fps
+        saved_style: dict[str, Any] | None = None
+        if no_bg or frameless:
+            saved_style = dict(self.style)
+            self.style(no_bg=True, frameless=True if frameless else None)
 
-        if ext == ".png":
-            save_png(self, out, scale=scale)
-        elif out.name.lower().endswith(".term.svg"):
-            svg_title = f"terminal — {self.title}" if self.title else "terminal — print(fig)"
-            out.write_text(
-                render_ansi_to_svg(self.to_text(ansi=True, width=76), title=svg_title),
-                encoding="utf-8",
-            )
-        elif ext == ".svg":
-            save_svg(self, out)
-        elif ext == ".gif":
-            save_gif(self, out, duration=duration, fps=effective_fps, scale=scale)
-        elif ext in (".mp4", ".webm"):
-            save_video(self, out, duration=duration, fps=effective_fps, scale=scale)
-        elif ext in (".html", ".htm"):
-            bake = duration if self.is_dynamic else None
-            old_fps = self.fps
-            self.fps = effective_fps
-            try:
-                spec = self.to_spec(t=0.0, step_index=0, bake_duration=bake)
-            finally:
-                self.fps = old_fps
-            html_doc = render_standalone_html(spec, ws_url=None, full_viewport=True)
-            out.write_text(html_doc, encoding="utf-8")
-        elif ext == ".json":
-            bake = max(duration, self.morph_duration) if self.is_dynamic else None
-            old_fps = self.fps
-            self.fps = effective_fps
-            try:
-                spec = self.to_spec(t=0.0, step_index=0, bake_duration=bake)
-            finally:
-                self.fps = old_fps
-            out.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-            # Auto-sync components/fluxio-viewer.js when saving into an existing Slidev project
-            resolved_parent = out.resolve().parent
-            for cand in (resolved_parent, resolved_parent.parent, resolved_parent.parent.parent):
-                if (cand / "components" / "fluxio-viewer.js").is_file():
-                    from .slidev import setup_slidev
+        try:
+            out = Path(path)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            ext = out.suffix.lower()
+            default_export_fps = min(20, self.fps) if ext == ".gif" else min(30, self.fps)
+            effective_fps = fps if fps is not None else default_export_fps
 
-                    setup_slidev(cand)
-                    break
-        elif ext == ".txt":
-            out.write_text(self.to_text(ansi=False) + "\n", encoding="utf-8")
-        elif ext == ".ans":
-            out.write_text(self.to_text(ansi=True) + "\n", encoding="utf-8")
-        else:
-            raise ValueError(
-                f"Unsupported export format '{ext}'. Supported: .png, .svg, .gif, .mp4, .webm, .html, .json, .txt, .ans"
-            )
-        return out
+            if ext == ".png":
+                save_png(self, out, scale=scale)
+            elif out.name.lower().endswith(".term.svg"):
+                svg_title = f"terminal — {self.title}" if self.title else "terminal — print(fig)"
+                out.write_text(
+                    render_ansi_to_svg(self.to_text(ansi=True, width=76), title=svg_title),
+                    encoding="utf-8",
+                )
+            elif ext == ".svg":
+                save_svg(self, out)
+            elif ext == ".gif":
+                save_gif(self, out, duration=duration, fps=effective_fps, scale=scale)
+            elif ext in (".mp4", ".webm"):
+                save_video(self, out, duration=duration, fps=effective_fps, scale=scale)
+            elif ext in (".html", ".htm"):
+                bake = duration if self.is_dynamic else None
+                old_fps = self.fps
+                self.fps = effective_fps
+                try:
+                    spec = self.to_spec(t=0.0, step_index=0, bake_duration=bake)
+                finally:
+                    self.fps = old_fps
+                html_doc = render_standalone_html(spec, ws_url=None, full_viewport=True)
+                out.write_text(html_doc, encoding="utf-8")
+            elif ext == ".json":
+                bake = max(duration, self.morph_duration) if self.is_dynamic else None
+                old_fps = self.fps
+                self.fps = effective_fps
+                try:
+                    spec = self.to_spec(t=0.0, step_index=0, bake_duration=bake)
+                finally:
+                    self.fps = old_fps
+                out.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+                # Auto-sync components/fluxio-viewer.js when saving into an existing Slidev project
+                resolved_parent = out.resolve().parent
+                for cand in (resolved_parent, resolved_parent.parent, resolved_parent.parent.parent):
+                    if (cand / "components" / "fluxio-viewer.js").is_file():
+                        from .slidev import setup_slidev
+
+                        setup_slidev(cand)
+                        break
+            elif ext == ".txt":
+                out.write_text(self.to_text(ansi=False) + "\n", encoding="utf-8")
+            elif ext == ".ans":
+                out.write_text(self.to_text(ansi=True) + "\n", encoding="utf-8")
+            else:
+                raise ValueError(
+                    f"Unsupported export format '{ext}'. Supported: .png, .svg, .gif, .mp4, .webm, .html, .json, .txt, .ans"
+                )
+            return out
+        finally:
+            if saved_style is not None:
+                self.style.clear()
+                self.style.update(saved_style)
 
 _bind_subplot_slot_chart_methods(SubplotSlot, Figure)

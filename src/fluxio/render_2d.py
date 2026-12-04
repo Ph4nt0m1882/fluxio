@@ -410,7 +410,11 @@ def render_spec_to_image(spec: dict[str, Any], scale: float = 1.0) -> Image.Imag
         card_layer = Image.new("RGBA", (cw_i, ch_i), (0, 0, 0, 0))
         cdraw = ImageDraw.Draw(card_layer)
 
-        if variant == "reverse":
+        is_frameless = bool(cs.get("frameless"))
+        is_no_bg = bool(cs.get("no_bg"))
+        if is_frameless:
+            pass
+        elif variant == "reverse":
             fill_col = _rgba(cs["accent"], float(cs["surface_opacity"]))
             cdraw.rounded_rectangle(
                 [0, 0, cw_i - 1, ch_i - 1], radius=radius, fill=fill_col
@@ -429,11 +433,12 @@ def render_spec_to_image(spec: dict[str, Any], scale: float = 1.0) -> Image.Imag
                 _rgba(rev_ink, 0.30),
             )
         elif variant == "text":
-            cdraw.rounded_rectangle(
-                [0, 0, cw_i - 1, ch_i - 1],
-                radius=radius,
-                fill=_rgba("#090d16", 0.74),
-            )
+            if not is_no_bg:
+                cdraw.rounded_rectangle(
+                    [0, 0, cw_i - 1, ch_i - 1],
+                    radius=radius,
+                    fill=_rgba("#090d16", 0.74),
+                )
             card_layer = _paste_ring_and_crescent(
                 card_layer,
                 cw_i,
@@ -611,38 +616,45 @@ def render_spec_to_svg(spec: dict[str, Any]) -> str:
         )
 
         is_rev = variant == "reverse"
+        is_frameless = bool(cs.get("frameless"))
+        is_no_bg = bool(cs.get("no_bg"))
         rev_ink = cs["reverse_ink"]
         surf_col = (
             cs["accent"]
             if is_rev
             else ("#090d16" if variant == "text" else cs["surface"])
         )
-        surf_op = float(cs["surface_opacity"]) if variant != "text" else 0.74
+        surf_op = (
+            0.0
+            if (is_no_bg and not is_rev)
+            else (float(cs["surface_opacity"]) if variant != "text" else 0.74)
+        )
         b_col = rev_ink if is_rev else cs["border"]
         b_op = 0.20 if is_rev else float(cs["border_opacity"])
 
-        parts.append(
-            f'  <rect x="{rx:.1f}" y="{ry:.1f}" width="{rw:.1f}" height="{rh:.1f}" '
-            f'rx="{radius:.1f}" fill="{html.escape(surf_col)}" fill-opacity="{surf_op:.3f}" '
-            f'stroke="{html.escape(b_col)}" stroke-opacity="{b_op:.3f}" '
-            f'stroke-width="{float(cs["border_width"]):.2f}" />'
-        )
-
-        acc_w = (
-            max(4.0, float(cs["accent_width"]) * 0.75)
-            if variant == "text"
-            else float(cs["accent_width"])
-        )
-        d_path = _svg_tapered_accent_path(
-            rx, ry, rw, rh, radius, str(cs["accent_side"]), acc_w
-        )
-        if d_path:
-            c_col = rev_ink if is_rev else cs["accent"]
-            c_op = 0.30 if is_rev else 1.0
+        if not is_frameless:
             parts.append(
-                f'  <path d="{d_path}" fill="{html.escape(c_col)}" fill-opacity="{c_op:.3f}" '
-                f'fill-rule="evenodd" clip-path="url(#{clip_id})" />'
+                f'  <rect x="{rx:.1f}" y="{ry:.1f}" width="{rw:.1f}" height="{rh:.1f}" '
+                f'rx="{radius:.1f}" fill="{html.escape(surf_col)}" fill-opacity="{surf_op:.3f}" '
+                f'stroke="{html.escape(b_col)}" stroke-opacity="{b_op:.3f}" '
+                f'stroke-width="{float(cs["border_width"]):.2f}" />'
             )
+
+            acc_w = (
+                max(4.0, float(cs["accent_width"]) * 0.75)
+                if variant == "text"
+                else float(cs["accent_width"])
+            )
+            d_path = _svg_tapered_accent_path(
+                rx, ry, rw, rh, radius, str(cs["accent_side"]), acc_w
+            )
+            if d_path:
+                c_col = rev_ink if is_rev else cs["accent"]
+                c_op = 0.30 if is_rev else 1.0
+                parts.append(
+                    f'  <path d="{d_path}" fill="{html.escape(c_col)}" fill-opacity="{c_op:.3f}" '
+                    f'fill-rule="evenodd" clip-path="url(#{clip_id})" />'
+                )
 
         svg_fn = get_svg_renderer(str(cell.get("kind", "number")))
         if svg_fn is not None:
@@ -673,7 +685,9 @@ def save_gif(
     scale: float = 1.0,
 ) -> None:
     n_frames = max(2, int(round(duration * fps)))
-    bg_hex = fig.resolved_theme["background"]
+    r_theme = fig.resolved_theme
+    is_trans = bool(r_theme.get("transparent") or r_theme.get("no_bg"))
+    bg_hex = r_theme["background"]
     bg_rgb = ImageColor.getrgb(bg_hex)[:3]
 
     frames: list[Image.Image] = []
@@ -681,20 +695,29 @@ def save_gif(
         t = (i / fps) if i > 0 else 1e-7
         spec = fig.to_spec(t=t, step_index=i)
         rgba = render_spec_to_image(spec, scale=scale)
-        flat = Image.new("RGB", rgba.size, bg_rgb)
-        flat.paste(rgba, mask=rgba.split()[3])
-        frames.append(flat.quantize(colors=256, method=Image.Quantize.MEDIANCUT))
+        if is_trans:
+            alpha = rgba.getchannel("A")
+            p_im = rgba.convert("RGB").quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+            p_im.paste(255, mask=alpha.point(lambda a: 255 if a < 96 else 0))
+            frames.append(p_im)
+        else:
+            flat = Image.new("RGB", rgba.size, bg_rgb)
+            flat.paste(rgba, mask=rgba.split()[3])
+            frames.append(flat.quantize(colors=256, method=Image.Quantize.MEDIANCUT))
 
     frame_ms = max(20, int(round(1000 / fps)))
-    frames[0].save(
-        path,
-        format="GIF",
-        save_all=True,
-        append_images=frames[1:],
-        duration=frame_ms,
-        loop=0,
-        optimize=False,
-    )
+    gif_kwargs: dict[str, Any] = {
+        "format": "GIF",
+        "save_all": True,
+        "append_images": frames[1:],
+        "duration": frame_ms,
+        "loop": 0,
+        "optimize": False,
+    }
+    if is_trans:
+        gif_kwargs["transparency"] = 255
+        gif_kwargs["disposal"] = 2
+    frames[0].save(path, **gif_kwargs)
 
 
 def save_video(
@@ -717,13 +740,20 @@ def save_video(
 
     w = sample_img.width - (sample_img.width % 2)
     h = sample_img.height - (sample_img.height % 2)
-    bg_rgb = ImageColor.getrgb(fig.resolved_theme["background"])[:3]
+    r_theme = fig.resolved_theme
+    bg_rgb = ImageColor.getrgb(r_theme["background"])[:3]
 
     ext = path.suffix.lower()
+    use_alpha = ext == ".webm" and bool(r_theme.get("transparent") or r_theme.get("no_bg"))
+    in_pix_fmt = "rgba" if use_alpha else "rgb24"
     codec_args = (
-        ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p"]
-        if ext == ".webm"
-        else ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0"]
+        if use_alpha
+        else (
+            ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p"]
+            if ext == ".webm"
+            else ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        )
     )
 
     cmd = [
@@ -736,7 +766,7 @@ def save_video(
         "-vcodec",
         "rawvideo",
         "-pix_fmt",
-        "rgb24",
+        in_pix_fmt,
         "-s",
         f"{w}x{h}",
         "-r",
@@ -759,9 +789,12 @@ def save_video(
             )
             if rgba.size != (w, h):
                 rgba = rgba.crop((0, 0, w, h))
-            rgb = Image.new("RGB", (w, h), bg_rgb)
-            rgb.paste(rgba, mask=rgba.split()[3])
-            proc.stdin.write(rgb.tobytes())
+            if use_alpha:
+                proc.stdin.write(rgba.tobytes())
+            else:
+                rgb = Image.new("RGB", (w, h), bg_rgb)
+                rgb.paste(rgba, mask=rgba.split()[3])
+                proc.stdin.write(rgb.tobytes())
     finally:
         proc.stdin.close()
 

@@ -86,6 +86,9 @@ def render_standalone_html(
       var opts = {opts_json};
       if (typeof window !== "undefined" && window.location && window.location.search.indexOf("embed=1") !== -1) {{
         opts.embed = true;
+        opts.noBg = true;
+        document.documentElement.style.background = "transparent";
+        document.body.style.background = "transparent";
       }}
       window.Fluxio.mount("fluxio-mount", {spec_json}, opts);
     }})();
