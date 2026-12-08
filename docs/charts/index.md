@@ -185,6 +185,19 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 4. Unstructured Grids & Triangulation
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-emerald" href="triplot/">
+    <img class="fx-gallery-thumb" src="../assets/charts/triplot.png" alt="Triplot — fig.triplot() & Sierpinski" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Triplot — fig.triplot() & Sierpinski</h3>
+      <p class="fx-gallery-desc">Unstructured 2D triangular meshes with pure-Python Bowyer-Watson Delaunay triangulation, recursive Sierpinski/midpoint subdivision, and 60 FPS mathematical LOD zoom.</p>
+    </div>
+  </a>
+</div>
+
 ## 7. Polar & Projections
 
 <div class="fx-gallery">

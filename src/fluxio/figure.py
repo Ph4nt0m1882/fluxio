@@ -38,6 +38,7 @@ from .charts import (
     Stem,
     Step,
     Streamplot,
+    Triplot,
     Violinplot,
     Visual,
 )
@@ -283,6 +284,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "sparse",
     "quiver",
     "streamplot",
+    "triplot",
     "radar",
     "node_graph",
 )
@@ -1869,6 +1871,11 @@ class Figure:
         Streamplot,
         "streamplot",
         doc="Add a 2D `Streamplot` continuous flow streamline chart (RK2 integration, segment colormapping, `fx.Matrix`) at `(row, col)`.",
+    )
+    triplot = _make_figure_chart_method(
+        Triplot,
+        "triplot",
+        doc="Add a 2D `Triplot` unstructured triangular mesh (Delaunay, Sierpinski/midpoint subdivision, mathematical LOD zoom) at `(row, col)`.",
     )
 
     def contourf(

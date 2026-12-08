@@ -31,6 +31,7 @@ import { renderSparseChart } from "./sparse";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
+import { renderTriplotChart } from "./triplot";
 import { renderViolinplotChart } from "./violinplot";
 
 export interface ChartRenderContext<C extends CellSpec = CellSpec> {
@@ -486,6 +487,25 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.vmin = fr.vmin;
       cell.vmax = fr.vmax;
       cell.streamlines = fr.streamlines;
+    },
+  },
+  triplot: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderTriplotChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.x = fr.x;
+      cell.y = fr.y;
+      cell.triangles = fr.triangles;
+      cell.tri_values = fr.tri_values;
+      cell.base_triangles = fr.base_triangles;
+      cell.render_triangles = fr.render_triangles;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
     },
   },
 };

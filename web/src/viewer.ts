@@ -21,6 +21,12 @@ import {
   applyCellOfflineFrame,
   isAnyChartAnimating,
 } from "./charts/registry";
+import {
+  isTriplotMathZoomed,
+  panTriplotMath,
+  resetTriplotMathZoom,
+  zoomTriplotMathAt,
+} from "./charts/triplot";
 import { preloadIcons } from "./icons";
 import {
   createInitialViewport,
@@ -481,6 +487,7 @@ export class FluxioViewer {
   private bindInteractions(): void {
     let dragging = false;
     let orbitingCellId: string | null = null;
+    let mathPanningCellId: string | null = null;
     let comparingCellId: string | null = null;
     let draggingGraphNode: { cellId: string; nodeId: string } | null = null;
     let downClientX = 0;
@@ -561,6 +568,22 @@ export class FluxioViewer {
         return;
       }
 
+      if (
+        hitCell &&
+        hitCell.kind === "triplot" &&
+        hitCell.math_zoom &&
+        e.button === 0 &&
+        (isTriplotMathZoomed(hitCell.id) || hitCell.subdivide !== null)
+      ) {
+        e.preventDefault();
+        mathPanningCellId = hitCell.id;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        this.canvas.classList.add("fx-dragging");
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
       if (e.button !== 0) return;
       dragging = true;
       downClientX = e.clientX;
@@ -614,6 +637,15 @@ export class FluxioViewer {
         orbitField2DCamera(orbitingCellId, dx, dy, defElev, defAzim);
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
         this.scheduleDraw(true);
+      } else if (mathPanningCellId) {
+        if (stopPtr) e.stopPropagation();
+        const dx = (e.clientX - lastX) / ((scaleX || 1) * this.viewport.scale);
+        const dy = (e.clientY - lastY) / ((scaleY || 1) * this.viewport.scale);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        panTriplotMath(mathPanningCellId, dx, dy);
+        this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        this.scheduleDraw(true);
       } else if (dragging) {
         if (stopPtr) e.stopPropagation();
         const dx = (e.clientX - lastX) / (scaleX || 1);
@@ -659,6 +691,7 @@ export class FluxioViewer {
       if (
         !dragging &&
         !orbitingCellId &&
+        !mathPanningCellId &&
         !comparingCellId &&
         !draggingGraphNode
       ) {
@@ -670,6 +703,7 @@ export class FluxioViewer {
         Math.hypot(e.clientX - downClientX, e.clientY - downClientY) < 4;
       dragging = false;
       orbitingCellId = null;
+      mathPanningCellId = null;
       comparingCellId = null;
       if (draggingGraphNode) {
         draggingGraphNode = null;
@@ -702,16 +736,36 @@ export class FluxioViewer {
 
     this.canvas.addEventListener("dblclick", (e) => {
       if (stopPtr) e.stopPropagation();
+      const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
+      const hit = hitTestCell(this.rects, this.viewport, sx, sy);
+      const hitCell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
+      if (hitCell && hitCell.kind === "triplot" && hitCell.math_zoom) {
+        resetTriplotMathZoom(hitCell.id);
+        this.scheduleDraw(true);
+        return;
+      }
       this.resetViewport();
     });
 
     this.canvas.addEventListener(
       "wheel",
       (e) => {
+        const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
+        const worldPt = screenToWorld(this.viewport, sx, sy);
+        const hit = hitTestCell(this.rects, this.viewport, sx, sy);
+        const hitCell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
+        if (hitCell && hitCell.kind === "triplot" && hitCell.math_zoom) {
+          const factor = e.deltaY < 0 ? 1.22 : 1 / 1.22;
+          if (zoomTriplotMathAt(hitCell.id, worldPt.x, worldPt.y, factor)) {
+            e.preventDefault();
+            if (stopWheel) e.stopPropagation();
+            this.scheduleDraw(true);
+            return;
+          }
+        }
         if (!this.spec.toolbar.zoom) return;
         e.preventDefault();
         if (stopWheel) e.stopPropagation();
-        const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
         const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
         this.viewport = zoomViewportAt(this.viewport, factor, sx, sy);
         this.updateZoomLabel();

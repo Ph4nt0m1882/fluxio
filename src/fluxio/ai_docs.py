@@ -1176,6 +1176,63 @@ def _build_streamplot_thumb() -> Any:
     return fig
 
 
+def _build_triplot_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Triplot — Delaunay Mesh, Sierpinski Recursion & Math Zoom",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+
+    # Left: Concentric Delaunay ring mesh with radial scalar coloring + nodes
+    xs = [0.0]
+    ys = [0.0]
+    for count, rad, phase in ((7, 0.36, 0.0), (14, 0.72, 0.2), (20, 1.08, 0.1)):
+        for k in range(count):
+            ang = 2.0 * math.pi * k / count + phase
+            xs.append(rad * math.cos(ang))
+            ys.append(rad * math.sin(ang))
+    c_vals = [math.cos(2.0 * x) * math.cos(2.0 * y) + 0.5 * math.hypot(x, y) for x, y in zip(xs, ys)]
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").triplot(
+        xs,
+        ys,
+        c=c_vals,
+        cmap="plasma",
+        edgecolor="#0f172a",
+        linewidth=1.0,
+        show_nodes=True,
+        node_size=2.8,
+        xlabel="x",
+        ylabel="y",
+        card_title="Delaunay Mesh + Nodes",
+    )
+
+    # Right: Recursive Sierpinski Triangle with infinite mathematical LOD zoom
+    fig[0, 1].style(accent="#10b981", accent_side="right").triplot(
+        [0.0, 1.0, 0.5],
+        [0.0, 0.0, math.sqrt(3.0) * 0.5],
+        triangles=[[0, 1, 2]],
+        subdivide="sierpinski",
+        depth=5,
+        fill=True,
+        cmap="viridis",
+        edgecolor="#090d16",
+        linewidth=0.5,
+        xlabel="x",
+        ylabel="y",
+        card_title="Sierpinski (Scroll = Math Zoom)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1490,6 +1547,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Continuous 2D flow streamlines integrated via bidirectional RK2 with Jobard-Lefer spacing masks, segment-by-segment speed colormapping, arrowheads, and linewidth='speed'.",
         builder=_build_streamplot_thumb,
+    ),
+    GalleryEntry(
+        slug="triplot",
+        title="Triplot — fig.triplot() & Sierpinski",
+        family="Field2D",
+        category="4. Unstructured Grids & Triangulation",
+        accent_class="fx-emerald",
+        summary="Unstructured 2D triangular meshes with pure-Python Bowyer-Watson Delaunay triangulation, recursive Sierpinski/midpoint subdivision, and 60 FPS mathematical LOD zoom.",
+        builder=_build_triplot_thumb,
     ),
     GalleryEntry(
         slug="radar",

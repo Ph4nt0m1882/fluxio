@@ -69,6 +69,13 @@ import { sampleContourBilinear } from "../src/charts/contour";
 import { computeQuiverArrowGeom } from "../src/charts/quiver";
 import { sampleStreamplotVelocity } from "../src/charts/streamplot";
 import {
+  getTriplotMathZoomState,
+  getTriplotZoomFactor,
+  resetAllTriplotMathZooms,
+  subdivideVisibleTriangles,
+  zoomTriplotMathAt,
+} from "../src/charts/triplot";
+import {
   computeSphereViewport as computeSphereVpTest,
   getField2DCameraState as getCamTest,
   orbitField2DCamera as orbitCamTest,
@@ -1913,6 +1920,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "contour",
       "quiver",
       "streamplot",
+      "triplot",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3054,6 +3062,64 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       orbitCamTest("c_globe", 20, -80, -25, 40);
       expect(st.elev).toBeLessThan(-25);
       expect(st.elev).toBeGreaterThanOrEqual(-89.5);
+    }
+  });
+
+  it("parses Triplot Sierpinski specs and performs frustum-culled mathematical LOD zoom", () => {
+    resetAllTriplotMathZooms();
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_tri",
+          kind: "triplot",
+          subdivide: "sierpinski",
+          depth: 4,
+          math_zoom: true,
+          fill: true,
+          use_cmap: true,
+          x: [0, 1, 0.5],
+          y: [0, 0, 0.866],
+          triangles: [[0, 1, 2]],
+          tri_values: [0.5],
+          base_triangles: [[0, 0, 1, 0, 0.5, 0.866, 0.5]],
+          render_triangles: [[0, 0, 1, 0, 0.5, 0.866, 0.5]],
+          x_domain: [-0.06, 1.06],
+          y_domain: [-0.06, 0.92],
+          vmin: 0,
+          vmax: 1,
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("triplot");
+    if (cell.kind === "triplot") {
+      expect(cell.subdivide).toBe("sierpinski");
+      expect(cell.math_zoom).toBe(true);
+
+      const mz = getTriplotMathZoomState("c_tri", cell.x_domain, cell.y_domain);
+      mz.plotArea = { x: 0, y: 0, width: 300, height: 300 };
+      // Zoom 16x into the bottom-left vertex
+      for (let i = 0; i < 4; i++) {
+        expect(zoomTriplotMathAt("c_tri", 40, 260, 2.0)).toBe(true);
+      }
+      const zf = getTriplotZoomFactor(mz);
+      expect(zf).toBeCloseTo(16, 1);
+
+      const lod = subdivideVisibleTriangles(
+        cell.base_triangles,
+        "sierpinski",
+        cell.depth,
+        mz.xMin,
+        mz.xMax,
+        mz.yMin,
+        mz.yMax,
+        300,
+        300,
+        zf,
+      );
+      expect(lod.maxReachedDepth).toBeGreaterThanOrEqual(8);
+      expect(lod.tris.length).toBeGreaterThan(20);
+      expect(lod.tris.length).toBeLessThan(1500);
     }
   });
 });

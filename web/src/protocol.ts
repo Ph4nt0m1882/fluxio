@@ -1635,6 +1635,43 @@ export interface StreamplotCellSpec extends Field2DBaseFields {
   frames: StreamplotFrame[] | null;
 }
 
+export interface TriplotFrame {
+  x: number[];
+  y: number[];
+  triangles: Array<[number, number, number]>;
+  tri_values: number[];
+  base_triangles: Array<[number, number, number, number, number, number, number]>;
+  render_triangles: Array<[number, number, number, number, number, number, number]>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface TriplotCellSpec extends Field2DBaseFields {
+  kind: "triplot";
+  subdivide: "sierpinski" | "midpoint" | null;
+  depth: number;
+  math_zoom: boolean;
+  fill: boolean;
+  use_cmap: boolean;
+  fill_color: string | null;
+  edgecolor: string | null;
+  linewidth: number;
+  alpha: number;
+  show_nodes: boolean;
+  node_size: number;
+  x: number[];
+  y: number[];
+  triangles: Array<[number, number, number]>;
+  tri_values: number[];
+  base_triangles: Array<[number, number, number, number, number, number, number]>;
+  render_triangles: Array<[number, number, number, number, number, number, number]>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  frames: TriplotFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1660,7 +1697,8 @@ export type CellSpec =
   | SparseCellSpec
   | ContourCellSpec
   | QuiverCellSpec
-  | StreamplotCellSpec;
+  | StreamplotCellSpec
+  | TriplotCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1745,6 +1783,10 @@ export interface TickUpdate {
   v?: Array<Array<number | null>>;
   max_speed?: number;
   streamlines?: StreamlineItem[];
+  triangles?: Array<[number, number, number]>;
+  tri_values?: number[];
+  base_triangles?: Array<[number, number, number, number, number, number, number]>;
+  render_triangles?: Array<[number, number, number, number, number, number, number]>;
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -4219,6 +4261,85 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "triplot") {
+      const parsePolyTris = (rawArr: unknown): Array<[number, number, number, number, number, number, number]> =>
+        Array.isArray(rawArr)
+          ? rawArr
+              .filter((t): t is unknown[] => Array.isArray(t) && t.length >= 7)
+              .map((t) => [
+                Number(t[0]),
+                Number(t[1]),
+                Number(t[2]),
+                Number(t[3]),
+                Number(t[4]),
+                Number(t[5]),
+                Number(t[6]),
+              ])
+          : [];
+      const parseTFrame = (frRaw: Record<string, unknown>): TriplotFrame => {
+        const xs = Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v)) : [0, 1, 0.5];
+        const ys = Array.isArray(frRaw.y) ? frRaw.y.map((v) => Number(v)) : [0, 0, 1];
+        const triangles: Array<[number, number, number]> = Array.isArray(frRaw.triangles)
+          ? frRaw.triangles
+              .filter((t): t is unknown[] => Array.isArray(t) && t.length >= 3)
+              .map((t) => [Number(t[0]), Number(t[1]), Number(t[2])])
+          : [];
+        const tri_values = Array.isArray(frRaw.tri_values)
+          ? frRaw.tri_values.map((v) => Number(v))
+          : [];
+        const base_triangles = parsePolyTris(frRaw.base_triangles);
+        const render_triangles = parsePolyTris(frRaw.render_triangles ?? frRaw.base_triangles);
+        const xdRaw =
+          Array.isArray(frRaw.x_domain) && frRaw.x_domain.length >= 2
+            ? ([Number(frRaw.x_domain[0]), Number(frRaw.x_domain[1])] as [number, number])
+            : ([0, 1] as [number, number]);
+        const ydRaw =
+          Array.isArray(frRaw.y_domain) && frRaw.y_domain.length >= 2
+            ? ([Number(frRaw.y_domain[0]), Number(frRaw.y_domain[1])] as [number, number])
+            : ([0, 1] as [number, number]);
+        return {
+          x: xs,
+          y: ys,
+          triangles,
+          tri_values,
+          base_triangles,
+          render_triangles,
+          x_domain: xdRaw,
+          y_domain: ydRaw,
+          vmin: Number(frRaw.vmin ?? 0),
+          vmax: Number(frRaw.vmax ?? 1),
+        };
+      };
+      const baseFr = parseTFrame(item);
+      const frames: TriplotFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseTFrame(f))
+        : null;
+      const subRaw = typeof item.subdivide === "string" ? item.subdivide.trim().toLowerCase() : null;
+      const subdivide: "sierpinski" | "midpoint" | null =
+        subRaw === "sierpinski" || subRaw === "midpoint" ? subRaw : null;
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "triplot",
+        allow_3d: false,
+        view: "2d",
+        subdivide,
+        depth: Math.max(0, Math.min(8, Number(item.depth ?? 4))),
+        math_zoom: Boolean(item.math_zoom ?? subdivide !== null),
+        fill: Boolean(item.fill ?? false),
+        use_cmap: Boolean(item.use_cmap ?? false),
+        fill_color: typeof item.fill_color === "string" ? item.fill_color : null,
+        edgecolor: typeof item.edgecolor === "string" ? item.edgecolor : null,
+        linewidth: Math.max(0.3, Number(item.linewidth ?? 1.2)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.88))),
+        show_nodes: Boolean(item.show_nodes ?? false),
+        node_size: Math.max(1.5, Number(item.node_size ?? 3.2)),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4518,6 +4639,17 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
       if (Array.isArray(upd.streamlines)) cell.streamlines = upd.streamlines;
+    } else if (cell.kind === "triplot") {
+      if (Array.isArray(upd.x)) cell.x = upd.x;
+      if (Array.isArray(upd.y)) cell.y = upd.y;
+      if (Array.isArray(upd.triangles)) cell.triangles = upd.triangles;
+      if (Array.isArray(upd.tri_values)) cell.tri_values = upd.tri_values;
+      if (Array.isArray(upd.base_triangles)) cell.base_triangles = upd.base_triangles;
+      if (Array.isArray(upd.render_triangles)) cell.render_triangles = upd.render_triangles;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
     }
   }
 }
