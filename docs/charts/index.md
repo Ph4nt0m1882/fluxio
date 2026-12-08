@@ -206,6 +206,59 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 5. 3D Visualizations (Space3D)
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-cyan" href="plot3d/">
+    <img class="fx-gallery-thumb" src="../assets/charts/plot3d.png" alt="Plot3D — fig.plot3d() & fig.plot(x, y, z)" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Plot3D — fig.plot3d() & fig.plot(x, y, z)</h3>
+      <p class="fx-gallery-desc">3D spatial curves, helices, and attractors with automatic 2D->3D detection on plot(x, y, z), per-segment colormapping, floor shadow traces, and 360° orbit.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-purple" href="scatter3d/">
+    <img class="fx-gallery-thumb" src="../assets/charts/scatter3d.png" alt="Scatter3D — fig.scatter3d() & fig.scatter(x, y, z)" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Scatter3D — fig.scatter3d() & fig.scatter(x, y, z)</h3>
+      <p class="fx-gallery-desc">Depth-sorted 3D point clouds with automatic 2D->3D detection on scatter(x, y, z), perspective sizing, specular highlights, drop stems, and fx.Icon markers.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-emerald" href="surface/">
+    <img class="fx-gallery-thumb" src="../assets/charts/surface.png" alt="Surface3D — fig.surface(), wireframe() & trisurf()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Surface3D — fig.surface(), wireframe() & trisurf()</h3>
+      <p class="fx-gallery-desc">Unified 3D Lambert-shaded surfaces, 3D wireframes, and unstructured Bowyer-Watson Delaunay triangulated surfaces (trisurf) with optional projected floor contours.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-amber" href="bar3d/">
+    <img class="fx-gallery-thumb" src="../assets/charts/bar3d.png" alt="Bar3D — fig.bar3d()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Bar3D — fig.bar3d()</h3>
+      <p class="fx-gallery-desc">3D shaded rectangular prism bar charts over 2D matrices or 1D (x, y, z) coordinates with camera back-face culling and categorical tick labels.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-cyan" href="quiver3d/">
+    <img class="fx-gallery-thumb" src="../assets/charts/quiver3d.png" alt="Quiver3D — fig.quiver3d() & fig.quiver(x, y, z, u, v, w)" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Quiver3D — fig.quiver3d() & fig.quiver(x, y, z, u, v, w)</h3>
+      <p class="fx-gallery-desc">3D spatial vector fields with automatic 2D->3D detection on quiver(x, y, z, u, v, w), magnitude colormapping, unit-vector normalization, and depth-sorted 3D arrowheads.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-pink" href="voxels/">
+    <img class="fx-gallery-thumb" src="../assets/charts/voxels.png" alt="Voxels — fig.voxels()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Voxels — fig.voxels()</h3>
+      <p class="fx-gallery-desc">3D volumetric voxel grids [nx][ny][nz] with 6-bit hidden interior face culling, directional shading, boolean/scalar/hex support, and exploded gap views.</p>
+    </div>
+  </a>
+</div>
+
 ## 7. Polar & Projections
 
 <div class="fx-gallery">

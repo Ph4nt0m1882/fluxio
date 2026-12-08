@@ -429,6 +429,53 @@ def _iter_filled_band_polygons(
                         yield b_idx, [(p[0], p[1]) for p in poly]
 
 
+def _iter_filled_band_polygons_3d(
+    xs: list[float],
+    ys: list[float],
+    values: list[list[float | None]],
+    levels: list[float],
+) -> Iterator[tuple[int, list[tuple[float, float, float]]]]:
+    """Yield `(band_idx, [(x, y, z_val), ...])` 3D draped polygons for `view='3d'`."""
+    n_bands = len(levels) - 1
+    if n_bands < 1:
+        return
+    nrows = len(ys)
+    ncols = len(xs)
+    for i in range(nrows - 1):
+        y0, y1 = ys[i], ys[i + 1]
+        yc = 0.5 * (y0 + y1)
+        row0 = values[i]
+        row1 = values[i + 1]
+        for j in range(ncols - 1):
+            v00 = row0[j]
+            v10 = row0[j + 1]
+            v11 = row1[j + 1]
+            v01 = row1[j]
+            if v00 is None or v10 is None or v11 is None or v01 is None:
+                continue
+            x0, x1 = xs[j], xs[j + 1]
+            xc = 0.5 * (x0 + x1)
+            vc = 0.25 * (v00 + v10 + v11 + v01)
+            p00 = (x0, y0, v00)
+            p10 = (x1, y0, v10)
+            p11 = (x1, y1, v11)
+            p01 = (x0, y1, v01)
+            pc = (xc, yc, vc)
+            for tri in ((p00, p10, pc), (p10, p11, pc), (p11, p01, pc), (p01, p00, pc)):
+                t_min = min(tri[0][2], tri[1][2], tri[2][2])
+                t_max = max(tri[0][2], tri[1][2], tri[2][2])
+                for b_idx in range(n_bands):
+                    lo = levels[b_idx]
+                    hi = levels[b_idx + 1]
+                    if t_max < lo or t_min > hi:
+                        continue
+                    poly = _clip_poly_halfspace(list(tri), lo, keep_gte=True)
+                    if len(poly) >= 3:
+                        poly = _clip_poly_halfspace(poly, hi, keep_gte=False)
+                    if len(poly) >= 3:
+                        yield b_idx, poly
+
+
 class Contour(Field2D):
     """2D scalar field isoline (`contour`) and filled contour band (`contourf`) visualization.
 
@@ -456,11 +503,14 @@ class Contour(Field2D):
         colorbar_label: str = "",
         xlabel: str = "",
         ylabel: str = "",
+        zlabel: str = "",
         xlim: tuple[float, float] | None = None,
         ylim: tuple[float, float] | None = None,
+        view: str = "2d",
         geometry: str = "planar",
-        elev: float = 22.0,
-        azim: float = -20.0,
+        elev: float = 34.0,
+        azim: float = -52.0,
+        zscale: float = 1.0,
         show_grid: bool = True,
         card_title: str = "",
         card_subtitle: str = "",
@@ -473,21 +523,25 @@ class Contour(Field2D):
         row_span: int = 1,
         col_span: int = 1,
     ) -> None:
+        is_sph = str(geometry).strip().lower() == "spherical"
+        eff_view = "3d" if is_sph else str(view).strip().lower()
         super().__init__(
             title=title or card_title,
             theme=theme,
             size=size,
             fps=fps,
-            allow_3d=(str(geometry).strip().lower() == "spherical"),
-            view="3d" if str(geometry).strip().lower() == "spherical" else "2d",
+            allow_3d=True,
+            view=eff_view,
             geometry=geometry,
-            elev=elev,
-            azim=azim,
+            elev=22.0 if (is_sph and elev == 34.0) else elev,
+            azim=-20.0 if (is_sph and azim == -52.0) else azim,
+            zscale=zscale,
             cmap=cmap,
             colorbar=colorbar,
             colorbar_label=colorbar_label,
             xlabel=xlabel,
             ylabel=ylabel,
+            zlabel=zlabel,
             xlim=xlim,
             ylim=ylim,
             grid=show_grid,
@@ -616,7 +670,7 @@ class Contour(Field2D):
             {
                 "kind": "contour",
                 "resolved_style": resolved,
-                "view": "3d" if self.geometry == "spherical" else "2d",
+                "view": "3d" if self.geometry == "spherical" else self.view,
                 "fill": self.fill,
                 "lines": self.lines,
                 "clabel": self.clabel,
@@ -673,11 +727,14 @@ def contour(
     colorbar_label: str = "",
     xlabel: str = "",
     ylabel: str = "",
+    zlabel: str = "",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    view: str = "2d",
     geometry: str = "planar",
-    elev: float = 22.0,
-    azim: float = -20.0,
+    elev: float = 34.0,
+    azim: float = -52.0,
+    zscale: float = 1.0,
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -688,7 +745,7 @@ def contour(
     no_bg: bool = False,
     frameless: bool = False,
 ) -> Contour:
-    """Create a standalone 2D `Contour` isoline chart (accepts `fx.Matrix`, 2D list, or NumPy array)."""
+    """Create a standalone 2D or 3D (`view='3d'`) `Contour` isoline chart."""
     return Contour(
         z,
         x=x,
@@ -707,11 +764,14 @@ def contour(
         colorbar_label=colorbar_label,
         xlabel=xlabel,
         ylabel=ylabel,
+        zlabel=zlabel,
         xlim=xlim,
         ylim=ylim,
+        view=view,
         geometry=geometry,
         elev=elev,
         azim=azim,
+        zscale=zscale,
         show_grid=show_grid,
         card_title=card_title,
         card_subtitle=card_subtitle,
@@ -742,11 +802,14 @@ def contourf(
     colorbar_label: str = "",
     xlabel: str = "",
     ylabel: str = "",
+    zlabel: str = "",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    view: str = "2d",
     geometry: str = "planar",
-    elev: float = 22.0,
-    azim: float = -20.0,
+    elev: float = 34.0,
+    azim: float = -52.0,
+    zscale: float = 1.0,
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -757,7 +820,7 @@ def contourf(
     no_bg: bool = False,
     frameless: bool = False,
 ) -> Contour:
-    """Create a standalone filled 2D contour band chart (`Contour(..., fill=True)`)."""
+    """Create a standalone filled 2D or 3D (`view='3d'`) contour band chart (`Contour(..., fill=True)`)."""
     return Contour(
         z,
         x=x,
@@ -776,11 +839,14 @@ def contourf(
         colorbar_label=colorbar_label,
         xlabel=xlabel,
         ylabel=ylabel,
+        zlabel=zlabel,
         xlim=xlim,
         ylim=ylim,
+        view=view,
         geometry=geometry,
         elev=elev,
         azim=azim,
+        zscale=zscale,
         show_grid=show_grid,
         card_title=card_title,
         card_subtitle=card_subtitle,
@@ -1053,6 +1119,52 @@ def _render_contour_pillow(
                 lcol = str(iso.get("color", "#f8fafc"))
                 fr.pdraw.text((px, py), txt, fill=fr.rgba(lcol, 0.98), font=f_lbl, anchor="mm")
 
+    def _draw_3d_pillow(fr: Field2DPillowFrame) -> None:
+        x_sp = max(1e-12, fr.x_max - fr.x_min)
+        y_sp = max(1e-12, fr.y_max - fr.y_min)
+        v_sp = max(1e-12, vmax - vmin)
+        phi_r = math.radians(fr.azim + 90.0)
+        cos_p, sin_p = math.cos(phi_r), math.sin(phi_r)
+
+        def _depth(xv: float, yv: float, zv: float) -> float:
+            u = (xv - fr.x_min) / x_sp - 0.5
+            v = (yv - fr.y_min) / y_sp - 0.5
+            hn = (zv - vmin) / v_sp
+            return -(u * sin_p + v * cos_p) - 0.25 * hn
+
+        if fill_on and len(levels) >= 2 and len(xs) >= 2 and len(ys) >= 2:
+            polys_3d: list[tuple[float, list[tuple[float, float]], str]] = []
+            for b_idx, poly3 in _iter_filled_band_polygons_3d(xs, ys, values, levels):
+                if b_idx >= len(band_colors):
+                    continue
+                pts2 = [
+                    fr.proj((px - fr.x_min) / x_sp - 0.5, (py - fr.y_min) / y_sp - 0.5, max(0.0, min(1.0, (pv - vmin) / v_sp)))
+                    for px, py, pv in poly3
+                ]
+                cx3 = sum(p[0] for p in poly3) / len(poly3)
+                cy3 = sum(p[1] for p in poly3) / len(poly3)
+                cz3 = sum(p[2] for p in poly3) / len(poly3)
+                polys_3d.append((_depth(cx3, cy3, cz3), pts2, band_colors[b_idx]))
+            polys_3d.sort(key=lambda it: it[0])
+            for _d, pts2, bcol in polys_3d:
+                rgba_c = fr.rgba(bcol, alpha)
+                fr.tdraw.polygon(pts2, fill=rgba_c, outline=rgba_c)
+
+        if lines_on or not fill_on:
+            line_alpha = 0.75 if fill_on else 0.96
+            for iso in isolines:
+                lv = float(iso.get("level", vmin))
+                hn = max(0.0, min(1.0, (lv - vmin) / v_sp))
+                col_hex = str(iso.get("color", "#38bdf8"))
+                for path in iso.get("paths") or []:
+                    if len(path) < 2:
+                        continue
+                    if not fill_on:
+                        sh_pts = [fr.proj((float(pt[0]) - fr.x_min) / x_sp - 0.5, (float(pt[1]) - fr.y_min) / y_sp - 0.5, 0.0) for pt in path]
+                        fr.tdraw.line(sh_pts, fill=fr.rgba(col_hex, 0.22), width=max(1, int(round(1.0 * s))))
+                    pts3 = [fr.proj((float(pt[0]) - fr.x_min) / x_sp - 0.5, (float(pt[1]) - fr.y_min) / y_sp - 0.5, hn) for pt in path]
+                    fr.tdraw.line(pts3, fill=fr.rgba(col_hex, line_alpha), width=lw, joint="curve")
+
     render_field2d_pillow_scaffold(
         tdraw,
         cell,
@@ -1069,7 +1181,7 @@ def _render_contour_pillow(
         x_domain=x_dom,
         y_domain=y_dom,
         draw_2d=_draw_2d,
-        draw_3d=lambda _fr: None,
+        draw_3d=_draw_3d_pillow,
         draw_spherical=lambda fr, cx, cy, rad: _draw_contour_spherical_pillow(
             fr, cx, cy, rad, xs, ys, values, levels, band_colors, isolines, fill_on, lines_on, clabel_on, lw, alpha, cs, s, load_font
         ),
@@ -1161,6 +1273,68 @@ def _render_contour_svg(
                 )
         return parts
 
+    def _draw_3d_svg(fr: Field2DSvgFrame) -> list[str]:
+        parts: list[str] = []
+        x_sp = max(1e-12, fr.x_max - fr.x_min)
+        y_sp = max(1e-12, fr.y_max - fr.y_min)
+        v_sp = max(1e-12, vmax - vmin)
+        phi_r = math.radians(fr.azim + 90.0)
+        cos_p, sin_p = math.cos(phi_r), math.sin(phi_r)
+
+        def _depth(xv: float, yv: float, zv: float) -> float:
+            u = (xv - fr.x_min) / x_sp - 0.5
+            v = (yv - fr.y_min) / y_sp - 0.5
+            hn = (zv - vmin) / v_sp
+            return -(u * sin_p + v * cos_p) - 0.25 * hn
+
+        if fill_on and len(levels) >= 2 and len(xs) >= 2 and len(ys) >= 2:
+            polys_3d: list[tuple[float, str, str]] = []
+            for b_idx, poly3 in _iter_filled_band_polygons_3d(xs, ys, values, levels):
+                if b_idx >= len(band_colors):
+                    continue
+                pts_str = " ".join(
+                    f"{fr.proj((px - fr.x_min) / x_sp - 0.5, (py - fr.y_min) / y_sp - 0.5, max(0.0, min(1.0, (pv - vmin) / v_sp)))[0]:.1f},"
+                    f"{fr.proj((px - fr.x_min) / x_sp - 0.5, (py - fr.y_min) / y_sp - 0.5, max(0.0, min(1.0, (pv - vmin) / v_sp)))[1]:.1f}"
+                    for px, py, pv in poly3
+                )
+                cx3 = sum(p[0] for p in poly3) / len(poly3)
+                cy3 = sum(p[1] for p in poly3) / len(poly3)
+                cz3 = sum(p[2] for p in poly3) / len(poly3)
+                polys_3d.append((_depth(cx3, cy3, cz3), pts_str, band_colors[b_idx]))
+            polys_3d.sort(key=lambda it: it[0])
+            for _d, pts_str, bcol in polys_3d:
+                parts.append(
+                    f'<polygon points="{pts_str}" fill="{bcol}" fill-opacity="{alpha:.2f}" '
+                    f'stroke="{bcol}" stroke-width="0.5" stroke-opacity="{alpha:.2f}"/>'
+                )
+
+        if lines_on or not fill_on:
+            line_op = 0.75 if fill_on else 0.96
+            for iso in isolines:
+                lv = float(iso.get("level", vmin))
+                hn = max(0.0, min(1.0, (lv - vmin) / v_sp))
+                col = html.escape(str(iso.get("color", "#38bdf8")))
+                for path in iso.get("paths") or []:
+                    if len(path) < 2:
+                        continue
+                    if not fill_on:
+                        sh_str = " ".join(
+                            f"{fr.proj((float(pt[0]) - fr.x_min) / x_sp - 0.5, (float(pt[1]) - fr.y_min) / y_sp - 0.5, 0.0)[0]:.1f},"
+                            f"{fr.proj((float(pt[0]) - fr.x_min) / x_sp - 0.5, (float(pt[1]) - fr.y_min) / y_sp - 0.5, 0.0)[1]:.1f}"
+                            for pt in path
+                        )
+                        parts.append(f'<polyline points="{sh_str}" fill="none" stroke="{col}" stroke-width="1" stroke-opacity="0.22"/>')
+                    pts_str = " ".join(
+                        f"{fr.proj((float(pt[0]) - fr.x_min) / x_sp - 0.5, (float(pt[1]) - fr.y_min) / y_sp - 0.5, hn)[0]:.1f},"
+                        f"{fr.proj((float(pt[0]) - fr.x_min) / x_sp - 0.5, (float(pt[1]) - fr.y_min) / y_sp - 0.5, hn)[1]:.1f}"
+                        for pt in path
+                    )
+                    parts.append(
+                        f'<polyline points="{pts_str}" fill="none" stroke="{col}" '
+                        f'stroke-width="{lw:.2f}" stroke-opacity="{line_op:.2f}" stroke-linecap="round"/>'
+                    )
+        return parts
+
     return render_field2d_svg_scaffold(
         cell,
         cs,
@@ -1174,7 +1348,7 @@ def _render_contour_svg(
         y_domain=y_dom,
         cbar_prefix="contour",
         draw_2d=_draw_2d,
-        draw_3d=lambda _fr: [],
+        draw_3d=_draw_3d_svg,
         draw_spherical=lambda fr, cx, cy, rad: _draw_contour_spherical_svg(
             fr, cx, cy, rad, xs, ys, values, levels, band_colors, isolines, fill_on, lines_on, clabel_on, lw, alpha, cs
         ),

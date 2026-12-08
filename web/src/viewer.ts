@@ -43,6 +43,7 @@ import {
   type Field2DBaseFields,
   type FigureSpec,
   type ServerMessage,
+  type Space3DBaseFields,
 } from "./protocol";
 import {
   renderFigureToCanvas,
@@ -503,7 +504,7 @@ export class FluxioViewer {
 
     const has3DCamera = (
       c: FigureSpec["cells"][number] | undefined,
-    ): c is Extract<FigureSpec["cells"][number], Field2DBaseFields> =>
+    ): c is Extract<FigureSpec["cells"][number], Field2DBaseFields | Space3DBaseFields> =>
       Boolean(c && "allow_3d" in c && c.allow_3d);
 
     this.canvas.addEventListener("contextmenu", (e) => {

@@ -2055,6 +2055,21 @@ def _render_scatter_tui(
     return rows_out[:interior_h]
 
 
+def scatter(
+    x_or_y: Any = None,
+    y: Any = None,
+    z: Any = None,
+    **kwargs: Any,
+) -> Any:
+    """Top-level convenience constructor: returns `Scatter` (2D) or auto-detects `Scatter3D` when `z` is provided."""
+    from .plot3d import is_3d_series_dict
+    from .scatter3d import Scatter3D
+
+    if z is not None or is_3d_series_dict(x_or_y):
+        return Scatter3D(x_or_y, y, z, **kwargs)
+    return Scatter(x_or_y, y, **kwargs)
+
+
 register_chart_renderers(
     "scatter",
     pillow=_render_scatter_pillow,

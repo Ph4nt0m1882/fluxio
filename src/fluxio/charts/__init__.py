@@ -1,6 +1,7 @@
 """Fluxio 3-level visualization class hierarchy (`Visual` -> Family -> Concrete Chart)."""
 
 from .bar import Bar, barh
+from .bar3d import Bar3D, bar3d
 from .base import Visual
 from .boxplot import Boxplot, boxplot
 from .colormesh import Colormesh, colormesh
@@ -27,20 +28,26 @@ from .node_graph import NodeGraph, node_graph
 from .number import Number, NumberSource
 from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
+from .plot3d import Plot3D, plot3d
 from .quiver import Quiver, quiver
+from .quiver3d import Quiver3D, quiver3d
 from .radar import Radar, radar
-from .scatter import Scatter
+from .scatter import Scatter, scatter
+from .scatter3d import Scatter3D, scatter3d
 from .sparse import MatrixSparseAccessor, Sparse, sparse
 from .stem import Stem
 from .step import Step, stairs, step
 from .streamplot import Streamplot, streamplot
+from .surface3d import Surface3D, surface, trisurf, wireframe
 from .tricontour import Tricontour, tricontour, tricontourf
 from .triplot import Triplot, triplot
 from .violinplot import Violinplot, violinplot
+from .voxels import Voxels, voxels
 
 __all__ = [
     "Axis2D",
     "Bar",
+    "Bar3D",
     "Boxplot",
     "Colormesh",
     "Contour",
@@ -61,20 +68,26 @@ __all__ = [
     "NumberSource",
     "Pie",
     "Plot",
+    "Plot3D",
     "Polar2D",
     "Quiver",
+    "Quiver3D",
     "Radar",
     "Scatter",
+    "Scatter3D",
     "Scene",
     "Space3D",
     "Sparse",
     "Stem",
     "Step",
     "Streamplot",
+    "Surface3D",
     "Tricontour",
     "Triplot",
     "Violinplot",
     "Visual",
+    "Voxels",
+    "bar3d",
     "barh",
     "boxplot",
     "colormesh",
@@ -96,15 +109,23 @@ __all__ = [
     "node_graph",
     "pie",
     "plot",
+    "plot3d",
     "quiver",
+    "quiver3d",
     "radar",
+    "scatter",
+    "scatter3d",
     "sparse",
     "stackplot",
     "stairs",
     "step",
     "streamplot",
+    "surface",
     "tricontour",
     "tricontourf",
     "triplot",
+    "trisurf",
     "violinplot",
+    "voxels",
+    "wireframe",
 ]

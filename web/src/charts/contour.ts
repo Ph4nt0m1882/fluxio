@@ -16,8 +16,11 @@ import {
   computeSphereViewport,
   finishSphereGraticuleAndRim,
   getField2DCameraState,
+  isCameraEffectively3D,
+  projectFieldPoint3D,
   projectSpherePoint,
   renderField2DColorbar,
+  renderField2DToggleBadge,
   stepField2DCamera,
   unprojectSpherePoint,
 } from "./field2d";
@@ -130,26 +133,44 @@ export function renderContourChart(
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHover);
 
   const isSpherical = cell.geometry === "spherical";
-  const padL = Math.round((isSpherical ? 18 : 44) * fscale);
+  const cam = getField2DCameraState(
+    cell.id,
+    cell.view,
+    cell.elev,
+    cell.azim,
+    cell.allow_3d,
+    isSpherical,
+  );
+  stepField2DCamera(cam);
+  const in3D = !isSpherical && isCameraEffectively3D(cam);
+
+  const padL = Math.round((isSpherical || in3D ? 22 : 44) * fscale);
   const hasCbar = Boolean(cell.colorbar);
   const padR = Math.round((hasCbar ? 62 : 18) * fscale);
   const titleText = cell.label || "";
-  const hasHeader = titleText.length > 0;
-  const padT = Math.round((hasHeader ? 36 : 16) * fscale);
-  const padB = Math.round((isSpherical ? 18 : cell.xlabel ? 36 : 26) * fscale);
+  const hasHeader = titleText.length > 0 || (cell.allow_3d && !isSpherical);
+  const padT = Math.round((hasHeader ? 38 : 16) * fscale);
+  const padB = Math.round((isSpherical || in3D ? 20 : cell.xlabel ? 36 : 26) * fscale);
 
-  if (hasHeader) {
+  let titleWidth = 0;
+  if (titleText.length > 0) {
     ctx.save();
     ctx.font = `700 ${Math.round(13 * fscale)}px ${fontFam}`;
     ctx.fillStyle = rgbaString(inkHex, isRev ? 0.96 : 0.95);
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
-    ctx.fillText(
-      truncateCanvasText(ctx, titleText, Math.max(40, width - padL - padR + 24)),
-      x + Math.round(16 * fscale),
-      y + Math.round(11 * fscale),
+    const fitTitle = truncateCanvasText(
+      ctx,
+      titleText,
+      Math.max(40, width - padL - padR - (cell.allow_3d ? 54 * fscale : 0)),
     );
+    titleWidth = ctx.measureText(fitTitle).width;
+    ctx.fillText(fitTitle, x + Math.round(16 * fscale), y + Math.round(11 * fscale));
     ctx.restore();
+  }
+  if (cell.allow_3d && !isSpherical) {
+    const badgeX = x + Math.round(16 * fscale) + (titleWidth > 0 ? titleWidth + 10 * fscale : 0);
+    renderField2DToggleBadge(ctx, cam, badgeX, y + Math.round(10 * fscale), fscale, cs, pointerWorld);
   }
 
   const axX = x + padL;
@@ -328,6 +349,169 @@ export function renderContourChart(
         font: fontFam,
         alpha: 0.96,
       });
+    }
+    return;
+  }
+
+  if (in3D) {
+    const area = { x: axX, y: axY, width: axW, height: axH };
+    const vmin = cell.vmin ?? 0;
+    const vmax = cell.vmax !== null && cell.vmax > vmin ? cell.vmax : vmin + 1;
+    const vSpan = vmax - vmin;
+    const xSpan = xMax - xMin;
+    const ySpan = yMax - yMin;
+    const proj3 = (xv: number, yv: number, zv: number) =>
+      projectFieldPoint3D(
+        (xv - xMin) / xSpan - 0.5,
+        (yv - yMin) / ySpan - 0.5,
+        Math.max(0, Math.min(1, (zv - vmin) / vSpan)),
+        area,
+        cam.elev,
+        cam.azim,
+        cell.zscale,
+      );
+    const phiR = ((cam.azim + 90) * Math.PI) / 180;
+    const cosP = Math.cos(phiR);
+    const sinP = Math.sin(phiR);
+    const depthOf = (xv: number, yv: number, zv: number) => {
+      const u = (xv - xMin) / xSpan - 0.5;
+      const v = (yv - yMin) / ySpan - 0.5;
+      return -(u * sinP + v * cosP) - 0.25 * ((zv - vmin) / vSpan);
+    };
+
+    // Floor plate & Z spine
+    ctx.save();
+    const fl = [
+      projectFieldPoint3D(-0.5, -0.5, 0, area, cam.elev, cam.azim, cell.zscale),
+      projectFieldPoint3D(0.5, -0.5, 0, area, cam.elev, cam.azim, cell.zscale),
+      projectFieldPoint3D(0.5, 0.5, 0, area, cam.elev, cam.azim, cell.zscale),
+      projectFieldPoint3D(-0.5, 0.5, 0, area, cam.elev, cam.azim, cell.zscale),
+    ];
+    ctx.fillStyle = rgbaString(mutedHex, 0.06);
+    ctx.strokeStyle = rgbaString(mutedHex, 0.28);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(fl[0]!.x, fl[0]!.y);
+    for (let k = 1; k < 4; k++) ctx.lineTo(fl[k]!.x, fl[k]!.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (cell.fill && cell.levels.length >= 2 && cell.x.length >= 2 && cell.y.length >= 2) {
+      const xs = cell.x;
+      const ys = cell.y;
+      const vals = cell.values;
+      const levels = cell.levels;
+      const nBands = Math.min(levels.length - 1, cell.band_colors.length);
+      const alpha = Math.max(0.1, Math.min(1, cell.alpha));
+      const polys: Array<{ d: number; pts: Array<{ x: number; y: number }>; col: string }> = [];
+      for (let i = 0; i < ys.length - 1; i++) {
+        const y0 = ys[i]!, y1 = ys[i + 1]!, yc = 0.5 * (y0 + y1);
+        const row0 = vals[i], row1 = vals[i + 1];
+        if (!row0 || !row1) continue;
+        for (let j = 0; j < xs.length - 1; j++) {
+          const v00 = row0[j], v10 = row0[j + 1], v11 = row1[j + 1], v01 = row1[j];
+          if (v00 == null || v10 == null || v11 == null || v01 == null) continue;
+          const x0 = xs[j]!, x1 = xs[j + 1]!, xc = 0.5 * (x0 + x1);
+          const vc = 0.25 * (v00 + v10 + v11 + v01);
+          const p00: PolyVert = { x: x0, y: y0, v: v00 };
+          const p10: PolyVert = { x: x1, y: y0, v: v10 };
+          const p11: PolyVert = { x: x1, y: y1, v: v11 };
+          const p01: PolyVert = { x: x0, y: y1, v: v01 };
+          const pc: PolyVert = { x: xc, y: yc, v: vc };
+          for (const tri of [[p00, p10, pc], [p10, p11, pc], [p11, p01, pc], [p01, p00, pc]] as const) {
+            const tMin = Math.min(tri[0].v, tri[1].v, tri[2].v);
+            const tMax = Math.max(tri[0].v, tri[1].v, tri[2].v);
+            for (let b = 0; b < nBands; b++) {
+              const lo = levels[b]!, hi = levels[b + 1]!;
+              if (tMax < lo || tMin > hi) continue;
+              let poly = clipPolyHalfspace([...tri], lo, true);
+              if (poly.length >= 3) poly = clipPolyHalfspace(poly, hi, false);
+              if (poly.length >= 3) {
+                let cx3 = 0, cy3 = 0, cz3 = 0;
+                const pts = poly.map((pt) => {
+                  cx3 += pt.x;
+                  cy3 += pt.y;
+                  cz3 += pt.v;
+                  return proj3(pt.x, pt.y, pt.v);
+                });
+                const m = poly.length;
+                polys.push({
+                  d: depthOf(cx3 / m, cy3 / m, cz3 / m),
+                  pts,
+                  col: cell.band_colors[b]!,
+                });
+              }
+            }
+          }
+        }
+      }
+      polys.sort((a, b) => a.d - b.d);
+      ctx.lineWidth = 0.6;
+      for (const pl of polys) {
+        const cStr = rgbaString(pl.col, alpha);
+        ctx.fillStyle = cStr;
+        ctx.strokeStyle = cStr;
+        ctx.beginPath();
+        ctx.moveTo(pl.pts[0]!.x, pl.pts[0]!.y);
+        for (let k = 1; k < pl.pts.length; k++) ctx.lineTo(pl.pts[k]!.x, pl.pts[k]!.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    if (cell.lines || !cell.fill) {
+      const lineOp = cell.fill ? 0.75 : 0.96;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const iso of cell.isolines) {
+        if (!iso.paths || iso.paths.length === 0) continue;
+        if (!cell.fill) {
+          ctx.strokeStyle = rgbaString(iso.color, 0.22);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (const path of iso.paths) {
+            if (path.length < 2) continue;
+            const s0 = proj3(path[0]![0]!, path[0]![1]!, vmin);
+            ctx.moveTo(s0.x, s0.y);
+            for (let k = 1; k < path.length; k++) {
+              const sk = proj3(path[k]![0]!, path[k]![1]!, vmin);
+              ctx.lineTo(sk.x, sk.y);
+            }
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = rgbaString(iso.color, lineOp);
+        ctx.lineWidth = Math.max(0.75, cell.linewidth);
+        ctx.beginPath();
+        for (const path of iso.paths) {
+          if (path.length < 2) continue;
+          const p0 = proj3(path[0]![0]!, path[0]![1]!, iso.level);
+          ctx.moveTo(p0.x, p0.y);
+          for (let k = 1; k < path.length; k++) {
+            const pk = proj3(path[k]![0]!, path[k]![1]!, iso.level);
+            ctx.lineTo(pk.x, pk.y);
+          }
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    if (hasCbar) {
+      const zTicks = computeAxisTicks(vmin, vmax, 4);
+      renderField2DColorbar(
+        ctx,
+        { x: axX, y: axY, width: axW, height: axH },
+        vmin,
+        vmax,
+        zTicks,
+        cell.cmap,
+        cell.colorbar_label || "",
+        cs,
+        fscale,
+      );
     }
     return;
   }

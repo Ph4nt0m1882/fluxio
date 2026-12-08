@@ -99,7 +99,8 @@ fx.contourf(traveling_wave, x=xs, y=ys, levels=8, cmap="viridis", card_title="Wa
 | `line_color` | `None` | Override isoline color (otherwise sampled from `cmap` or auto-contrasted over filled bands). |
 | `linewidth` | `1.6` | Isoline stroke width in logical pixels (`1.1` default in `contourf`). |
 | `colorbar` | `True` | Display the vertical value colorbar on the right. |
-| `geometry` | `"planar"` | `"planar"` (default 2D grid) or `"spherical"` (interactive 3D orthographic globe with drag-to-orbit via `elev`, `azim`). |
+| `view` | `"2d"` | `"2d"` (top-down planar) or `"3d"` (3D elevated isolines / 3D draped contourf bands, with interactive `2D / 3D` badge on Canvas). |
+| `geometry` | `"planar"` | `"planar"` (default 2D/3D grid) or `"spherical"` (interactive 3D orthographic globe with drag-to-orbit via `elev`, `azim`). |
 | `no_bg` | `False` | Transparent background for Slidev decks and overlays. |
 
 ---

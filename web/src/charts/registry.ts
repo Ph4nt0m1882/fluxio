@@ -7,6 +7,7 @@ import {
 import type { CellLayerCacheEntry } from "../renderer";
 import type { ResolvedCellStyle } from "../themes";
 import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
+import { renderBar3DChart } from "./bar3d";
 import { renderBoxplotChart } from "./boxplot";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -24,16 +25,21 @@ import { renderNumberChart } from "./number";
 import { isAnyNodeGraphAnimating, renderNodeGraphChart } from "./node_graph";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
+import { renderPlot3DChart } from "./plot3d";
 import { renderQuiverChart } from "./quiver";
+import { renderQuiver3DChart } from "./quiver3d";
 import { renderRadarChart } from "./radar";
 import { renderScatterChart } from "./scatter";
+import { renderScatter3DChart } from "./scatter3d";
 import { renderSparseChart } from "./sparse";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
+import { renderSurface3DChart } from "./surface3d";
 import { renderTricontourChart } from "./tricontour";
 import { renderTriplotChart } from "./triplot";
 import { renderViolinplotChart } from "./violinplot";
+import { renderVoxelsChart } from "./voxels";
 
 export interface ChartRenderContext<C extends CellSpec = CellSpec> {
   ctx: CanvasRenderingContext2D;
@@ -527,6 +533,106 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.levels = fr.levels;
       cell.band_colors = fr.band_colors;
       cell.isolines = fr.isolines;
+    },
+  },
+  plot3d: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, iconsMap }) {
+      renderPlot3DChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.series = fr.series;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+  },
+  scatter3d: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, iconsMap }) {
+      renderScatter3DChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.series = fr.series;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+  },
+  surface: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderSurface3DChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.mesh_mode = fr.mesh_mode;
+      cell.x = fr.x;
+      cell.y = fr.y;
+      cell.z = fr.z;
+      cell.faces = fr.faces;
+      cell.wire_lines = fr.wire_lines;
+      cell.floor_isolines = fr.floor_isolines;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+  },
+  bar3d: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderBar3DChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.bars = fr.bars;
+      cell.xticklabels = fr.xticklabels;
+      cell.yticklabels = fr.yticklabels;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+  },
+  quiver3d: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderQuiver3DChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.arrows = fr.arrows;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+  },
+  voxels: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderVoxelsChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.shape = fr.shape;
+      cell.active_count = fr.active_count;
+      cell.voxels = fr.voxels;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
     },
   },
 };

@@ -897,6 +897,52 @@ class Polar2D(Visual):
         }
 
 
+def project_space3d_point(
+    nx: float,
+    ny: float,
+    nz: float,
+    cx: float,
+    cy: float,
+    scale: float,
+    elev_deg: float = 28.0,
+    azim_deg: float = -55.0,
+    persp: float = 0.18,
+) -> tuple[float, float, float]:
+    """Project normalized 3D coordinates `(nx, ny, nz) in [-0.5, 0.5]^3` to `(px, py, cam_z)`.
+
+    `cam_z` increases away from the camera so back-to-front painter's sorting sorts by
+    `cam_z` descending (`reverse=True`).
+    """
+    phi = math.radians(azim_deg + 90.0)
+    theta = math.radians(max(-89.5, min(89.5, elev_deg)))
+    cos_p = math.cos(phi)
+    sin_p = math.sin(phi)
+    cos_t = math.cos(theta)
+    sin_t = math.sin(theta)
+
+    rx = nx * cos_p - ny * sin_p
+    ry = nx * sin_p + ny * cos_p
+    cam_x = rx
+    cam_y = nz * cos_t + ry * sin_t
+    cam_z = ry * cos_t - nz * sin_t
+
+    w = 1.0 / max(0.35, 1.0 + persp * cam_z) if persp > 0.0 else 1.0
+    return (cx + scale * cam_x * w, cy - scale * cam_y * w, cam_z)
+
+
+def shade_hex_color(hex_color: str, factor: float) -> str:
+    """Multiply an `#rrggbb` color by a directional lighting `factor` clamped to `[0, 255]`."""
+    s = hex_color.strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(ch * 2 for ch in s)
+    if len(s) < 6:
+        return "#38bdf8"
+    r = max(0, min(255, int(round(int(s[0:2], 16) * factor))))
+    g = max(0, min(255, int(round(int(s[2:4], 16) * factor))))
+    b = max(0, min(255, int(round(int(s[4:6], 16) * factor))))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 class Space3D(Visual):
     """Level-2 family for 3D projected visualizations (`Plot3D`, `Scatter3D`, `Surface3D`, `Voxels`...)."""
 
@@ -906,16 +952,88 @@ class Space3D(Visual):
         xlabel: str = "X",
         ylabel: str = "Y",
         zlabel: str = "Z",
-        elev: float = 28.0,
-        azim: float = -55.0,
+        elev: float = 26.0,
+        azim: float = -58.0,
+        projection: str = "persp",
+        cmap: str = "viridis",
+        colorbar: bool = False,
+        colorbar_label: str = "",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        xlim: Sequence[float] | None = None,
+        ylim: Sequence[float] | None = None,
+        zlim: Sequence[float] | None = None,
+        grid: bool = True,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        self.xlabel = xlabel
-        self.ylabel = ylabel
-        self.zlabel = zlabel
+        proj_norm = str(projection).strip().lower()
+        if proj_norm not in ("persp", "ortho"):
+            raise ValueError(f"Unsupported 3D projection {projection!r}; expected 'persp' or 'ortho'.")
+        self.xlabel = str(xlabel)
+        self.ylabel = str(ylabel)
+        self.zlabel = str(zlabel)
         self.elev = float(elev)
         self.azim = float(azim)
+        self.projection = proj_norm
+        self.cmap = str(cmap)
+        self.colorbar = bool(colorbar)
+        self.colorbar_label = str(colorbar_label)
+        self.vmin = float(vmin) if vmin is not None else None
+        self.vmax = float(vmax) if vmax is not None else None
+        self.xlim = (float(xlim[0]), float(xlim[1])) if xlim is not None and len(xlim) >= 2 else None
+        self.ylim = (float(ylim[0]), float(ylim[1])) if ylim is not None and len(ylim) >= 2 else None
+        self.zlim = (float(zlim[0]), float(zlim[1])) if zlim is not None and len(zlim) >= 2 else None
+        self.grid = bool(grid)
+        self.allow_3d = True
+
+    def to_space3d_base_dict(
+        self,
+        *,
+        theme_dict: Mapping[str, Any],
+        icons: dict[str, Any] | None = None,
+        resolved_style: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Serialize shared `Space3D` scene-protocol fields."""
+        res = (
+            dict(resolved_style)
+            if resolved_style is not None
+            else resolve_cell_style(dict(theme_dict), self._style_overrides, self.color)
+        )
+        out: dict[str, Any] = {
+            "id": self.id,
+            "row": self.row,
+            "col": self.col,
+            "row_span": self.row_span,
+            "col_span": self.col_span,
+            "kind": self.kind,
+            "label": self.label,
+            "description": self.description,
+            "dynamic": self.is_dynamic,
+            "color": self.color,
+            "style": dict(self._style_overrides) if self._style_overrides else None,
+            "resolved_style": res,
+            "allow_3d": True,
+            "view": "3d",
+            "elev": self.elev,
+            "azim": self.azim,
+            "projection": self.projection,
+            "cmap": self.cmap,
+            "colorbar": self.colorbar,
+            "colorbar_label": self.colorbar_label,
+            "vmin": self.vmin,
+            "vmax": self.vmax,
+            "xlabel": self.xlabel,
+            "ylabel": self.ylabel,
+            "zlabel": self.zlabel,
+            "xlim": list(self.xlim) if self.xlim else None,
+            "ylim": list(self.ylim) if self.ylim else None,
+            "zlim": list(self.zlim) if self.zlim else None,
+            "grid": self.grid,
+        }
+        if icons is not None:
+            out["icons"] = icons
+        return out
 
 
 class Scene(Visual):

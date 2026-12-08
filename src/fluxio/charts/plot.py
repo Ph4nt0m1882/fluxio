@@ -1253,9 +1253,14 @@ class Plot(Axis2D):
 def plot(
     x_or_y: Any = None,
     y: Any = None,
+    z: Any = None,
     **kwargs: Any,
-) -> Plot:
-    """Top-level convenience constructor equivalent to `fx.Plot(...)`."""
+) -> Any:
+    """Top-level convenience constructor: returns `Plot` (2D) or auto-detects `Plot3D` when `z` is provided."""
+    from .plot3d import Plot3D, is_3d_series_dict
+
+    if z is not None or is_3d_series_dict(x_or_y):
+        return Plot3D(x_or_y, y, z, **kwargs)
     return Plot(x_or_y, y, **kwargs)
 
 

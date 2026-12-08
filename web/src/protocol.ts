@@ -69,6 +69,27 @@ export interface Field2DBaseFields extends BaseCellFields {
   grid: boolean;
 }
 
+export interface Space3DBaseFields extends BaseCellFields {
+  allow_3d: true;
+  view: "3d";
+  elev: number;
+  azim: number;
+  projection: "persp" | "ortho";
+  cmap: string;
+  colorbar: boolean;
+  colorbar_label: string;
+  vmin: number | null;
+  vmax: number | null;
+  xlabel: string;
+  ylabel: string;
+  zlabel: string;
+  xlim: [number, number] | null;
+  ylim: [number, number] | null;
+  zlim: [number, number] | null;
+  grid: boolean;
+  icons?: Record<string, IconSpec>;
+}
+
 export interface NumberCellSpec {
   id: string;
   row: number;
@@ -1707,6 +1728,213 @@ export interface TricontourCellSpec extends Field2DBaseFields {
   frames: TricontourFrame[] | null;
 }
 
+export interface Plot3DSeriesSpec {
+  label: string;
+  color: string;
+  linewidth: number;
+  x: number[];
+  y: number[];
+  z: number[];
+  c: number[] | null;
+}
+
+export interface Plot3DFrame {
+  series: Plot3DSeriesSpec[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface Plot3DCellSpec extends Space3DBaseFields {
+  kind: "plot3d";
+  linewidth: number;
+  alpha: number;
+  marker: boolean;
+  shadow: boolean;
+  series: Plot3DSeriesSpec[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  frames: Plot3DFrame[] | null;
+}
+
+export interface Scatter3DSeriesSpec {
+  label: string;
+  color: string;
+  x: number[];
+  y: number[];
+  z: number[];
+  sizes: number[];
+  c: number[] | null;
+  point_colors: string[] | null;
+  icon_ids: Array<string | null> | null;
+}
+
+export interface Scatter3DFrame {
+  series: Scatter3DSeriesSpec[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface Scatter3DCellSpec extends Space3DBaseFields {
+  kind: "scatter3d";
+  alpha: number;
+  stems: boolean;
+  shadow: boolean;
+  series: Scatter3DSeriesSpec[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  frames: Scatter3DFrame[] | null;
+}
+
+export interface SurfaceFloorIsolineSpec {
+  level: number;
+  color: string;
+  paths: Array<Array<[number, number]>>;
+}
+
+export interface Surface3DFrame {
+  mesh_mode: "grid" | "trisurf";
+  x: number[];
+  y: number[];
+  z: number[];
+  faces: number[][];
+  wire_lines: number[][];
+  floor_isolines: SurfaceFloorIsolineSpec[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface Surface3DCellSpec extends Space3DBaseFields {
+  kind: "surface";
+  fill: boolean;
+  wireframe: boolean;
+  lighting: boolean;
+  contours: boolean;
+  surface_color: string | null;
+  edgecolor: string | null;
+  linewidth: number;
+  alpha: number;
+  mesh_mode: "grid" | "trisurf";
+  x: number[];
+  y: number[];
+  z: number[];
+  faces: number[][];
+  wire_lines: number[][];
+  floor_isolines: SurfaceFloorIsolineSpec[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  frames: Surface3DFrame[] | null;
+}
+
+export type Bar3DItemTuple = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  string | null,
+];
+
+export interface Bar3DFrame {
+  bars: Bar3DItemTuple[];
+  xticklabels: string[] | null;
+  yticklabels: string[] | null;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface Bar3DCellSpec extends Space3DBaseFields {
+  kind: "bar3d";
+  edgecolor: string | null;
+  alpha: number;
+  bars: Bar3DItemTuple[];
+  xticklabels: string[] | null;
+  yticklabels: string[] | null;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  frames: Bar3DFrame[] | null;
+}
+
+export type Quiver3DArrowTuple = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+export interface Quiver3DFrame {
+  arrows: Quiver3DArrowTuple[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface Quiver3DCellSpec extends Space3DBaseFields {
+  kind: "quiver3d";
+  use_cmap: boolean;
+  arrow_color: string | null;
+  normalize: boolean;
+  pivot: "tail" | "mid" | "tip";
+  scale: number;
+  linewidth: number;
+  alpha: number;
+  arrows: Quiver3DArrowTuple[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  frames: Quiver3DFrame[] | null;
+}
+
+export type VoxelItemTuple = [number, number, number, number, number, string | null];
+
+export interface VoxelsFrame {
+  shape: [number, number, number];
+  active_count: number;
+  voxels: VoxelItemTuple[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface VoxelsCellSpec extends Space3DBaseFields {
+  kind: "voxels";
+  edgecolor: string | null;
+  alpha: number;
+  gap: number;
+  shape: [number, number, number];
+  active_count: number;
+  voxels: VoxelItemTuple[];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  z_domain: [number, number];
+  frames: VoxelsFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1734,7 +1962,13 @@ export type CellSpec =
   | QuiverCellSpec
   | StreamplotCellSpec
   | TriplotCellSpec
-  | TricontourCellSpec;
+  | TricontourCellSpec
+  | Plot3DCellSpec
+  | Scatter3DCellSpec
+  | Surface3DCellSpec
+  | Bar3DCellSpec
+  | Quiver3DCellSpec
+  | VoxelsCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1763,6 +1997,7 @@ export interface TickUpdate {
   grid_values?: number[][];
   x_domain?: [number, number];
   y_domain?: [number, number];
+  z_domain?: [number, number];
   hex_rx?: number;
   hex_ry?: number;
   hex_bins?: HexBinItem[];
@@ -1812,7 +2047,18 @@ export interface TickUpdate {
   levels?: number[];
   band_colors?: string[];
   isolines?: ContourIsolineSpec[];
-  arrows?: Array<[number, number, number, number, number, number]>;
+  arrows?: Array<[number, number, number, number, number, number]> | Quiver3DArrowTuple[];
+  faces?: number[][];
+  wire_lines?: number[][];
+  floor_isolines?: SurfaceFloorIsolineSpec[];
+  mesh_mode?: "grid" | "trisurf";
+  bars?: Bar3DItemTuple[];
+  xticklabels?: string[] | null;
+  yticklabels?: string[] | null;
+  shape?: [number, number, number];
+  active_count?: number;
+  voxels?: VoxelItemTuple[];
+  series?: Plot3DSeriesSpec[] & Scatter3DSeriesSpec[];
   cell_dx?: number;
   cell_dy?: number;
   max_mag?: number;
@@ -2081,6 +2327,37 @@ function parseField2DBaseFields(
     ymax: parseOptFiniteNumber(item.ymax),
     ystep: parseOptFiniteNumber(item.ystep),
     grid: Boolean(item.grid ?? false),
+  };
+}
+
+function parseSpace3DBaseFields(
+  item: Record<string, unknown>,
+  idx: number,
+  styleObj: CellStyleOverride | null,
+): Space3DBaseFields {
+  const projRaw = String(item.projection ?? "persp").trim().toLowerCase();
+  const projection: "persp" | "ortho" = projRaw === "ortho" ? "ortho" : "persp";
+  const icons = parseIconsRecord(item.icons);
+  return {
+    ...parseBaseCellFields(item, idx, styleObj),
+    allow_3d: true,
+    view: "3d",
+    elev: Math.max(-89.5, Math.min(89.5, Number(item.elev ?? 26))),
+    azim: Number(item.azim ?? -58),
+    projection,
+    cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
+    colorbar: Boolean(item.colorbar ?? false),
+    colorbar_label: String(item.colorbar_label ?? ""),
+    vmin: parseOptFiniteNumber(item.vmin),
+    vmax: parseOptFiniteNumber(item.vmax),
+    xlabel: String(item.xlabel ?? "X"),
+    ylabel: String(item.ylabel ?? "Y"),
+    zlabel: String(item.zlabel ?? "Z"),
+    xlim: parseTuple2(item.xlim),
+    ylim: parseTuple2(item.ylim),
+    zlim: parseTuple2(item.zlim),
+    grid: Boolean(item.grid ?? true),
+    ...(Object.keys(icons).length > 0 ? { icons } : {}),
   };
 }
 
@@ -4152,8 +4429,6 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       return {
         ...fBase,
         kind: "contour",
-        allow_3d: fBase.geometry === "spherical",
-        view: fBase.geometry === "spherical" ? "3d" : "2d",
         fill: Boolean(item.fill ?? false),
         lines: Boolean(item.lines ?? !item.fill),
         clabel: Boolean(item.clabel ?? false),
@@ -4463,6 +4738,315 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "plot3d") {
+      const parseDom = (raw: unknown): [number, number] =>
+        Array.isArray(raw) && raw.length >= 2
+          ? [Number(raw[0]), Number(raw[1])]
+          : [0, 1];
+      const parseP3Fr = (frRaw: Record<string, unknown>): Plot3DFrame => ({
+        series: Array.isArray(frRaw.series)
+          ? frRaw.series
+              .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object"))
+              .map((s) => ({
+                label: String(s.label ?? "Series"),
+                color: String(s.color ?? "#38bdf8"),
+                linewidth: Math.max(0.5, Number(s.linewidth ?? 2.3)),
+                x: Array.isArray(s.x) ? s.x.map((v) => Number(v)) : [],
+                y: Array.isArray(s.y) ? s.y.map((v) => Number(v)) : [],
+                z: Array.isArray(s.z) ? s.z.map((v) => Number(v)) : [],
+                c: Array.isArray(s.c) ? s.c.map((v) => Number(v)) : null,
+              }))
+          : [],
+        x_domain: parseDom(frRaw.x_domain),
+        y_domain: parseDom(frRaw.y_domain),
+        z_domain: parseDom(frRaw.z_domain),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseP3Fr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseP3Fr(f))
+        : null;
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "plot3d",
+        linewidth: Math.max(0.5, Number(item.linewidth ?? 2.3)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.95))),
+        marker: Boolean(item.marker ?? false),
+        shadow: Boolean(item.shadow ?? true),
+        ...baseFr,
+        frames,
+      };
+    }
+
+    if (kind === "scatter3d") {
+      const parseDom = (raw: unknown): [number, number] =>
+        Array.isArray(raw) && raw.length >= 2
+          ? [Number(raw[0]), Number(raw[1])]
+          : [0, 1];
+      const parseSc3Fr = (frRaw: Record<string, unknown>): Scatter3DFrame => ({
+        series: Array.isArray(frRaw.series)
+          ? frRaw.series
+              .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object"))
+              .map((s) => ({
+                label: String(s.label ?? "Cluster"),
+                color: String(s.color ?? "#38bdf8"),
+                x: Array.isArray(s.x) ? s.x.map((v) => Number(v)) : [],
+                y: Array.isArray(s.y) ? s.y.map((v) => Number(v)) : [],
+                z: Array.isArray(s.z) ? s.z.map((v) => Number(v)) : [],
+                sizes: Array.isArray(s.sizes) ? s.sizes.map((v) => Number(v)) : [],
+                c: Array.isArray(s.c) ? s.c.map((v) => Number(v)) : null,
+                point_colors: Array.isArray(s.point_colors)
+                  ? s.point_colors.map((v) => String(v))
+                  : null,
+                icon_ids: Array.isArray(s.icon_ids)
+                  ? s.icon_ids.map((v) => (typeof v === "string" ? v : null))
+                  : null,
+              }))
+          : [],
+        x_domain: parseDom(frRaw.x_domain),
+        y_domain: parseDom(frRaw.y_domain),
+        z_domain: parseDom(frRaw.z_domain),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseSc3Fr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseSc3Fr(f))
+        : null;
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "scatter3d",
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.9))),
+        stems: Boolean(item.stems ?? false),
+        shadow: Boolean(item.shadow ?? true),
+        ...baseFr,
+        frames,
+      };
+    }
+
+    if (kind === "surface") {
+      const parseDom = (raw: unknown): [number, number] =>
+        Array.isArray(raw) && raw.length >= 2
+          ? [Number(raw[0]), Number(raw[1])]
+          : [0, 1];
+      const parseSfFr = (frRaw: Record<string, unknown>): Surface3DFrame => ({
+        mesh_mode: frRaw.mesh_mode === "trisurf" ? "trisurf" : "grid",
+        x: Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v)) : [],
+        y: Array.isArray(frRaw.y) ? frRaw.y.map((v) => Number(v)) : [],
+        z: Array.isArray(frRaw.z) ? frRaw.z.map((v) => Number(v)) : [],
+        faces: Array.isArray(frRaw.faces)
+          ? frRaw.faces
+              .filter((fc): fc is unknown[] => Array.isArray(fc))
+              .map((fc) => fc.map((v) => Number(v)))
+          : [],
+        wire_lines: Array.isArray(frRaw.wire_lines)
+          ? frRaw.wire_lines
+              .filter((wl): wl is unknown[] => Array.isArray(wl))
+              .map((wl) => wl.map((v) => Number(v)))
+          : [],
+        floor_isolines: Array.isArray(frRaw.floor_isolines)
+          ? frRaw.floor_isolines
+              .filter((io): io is Record<string, unknown> => Boolean(io && typeof io === "object"))
+              .map((io) => ({
+                level: Number(io.level ?? 0),
+                color: String(io.color ?? "#38bdf8"),
+                paths: Array.isArray(io.paths)
+                  ? io.paths
+                      .filter((p): p is unknown[] => Array.isArray(p))
+                      .map((p) =>
+                        p
+                          .filter((pt): pt is unknown[] => Array.isArray(pt) && pt.length >= 2)
+                          .map((pt) => [Number(pt[0]), Number(pt[1])] as [number, number]),
+                      )
+                  : [],
+              }))
+          : [],
+        x_domain: parseDom(frRaw.x_domain),
+        y_domain: parseDom(frRaw.y_domain),
+        z_domain: parseDom(frRaw.z_domain),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseSfFr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseSfFr(f))
+        : null;
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "surface",
+        fill: Boolean(item.fill ?? true),
+        wireframe: Boolean(item.wireframe ?? true),
+        lighting: Boolean(item.lighting ?? true),
+        contours: Boolean(item.contours ?? false),
+        surface_color: typeof item.surface_color === "string" ? item.surface_color : null,
+        edgecolor: typeof item.edgecolor === "string" ? item.edgecolor : null,
+        linewidth: Math.max(0.3, Number(item.linewidth ?? 0.85)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        ...baseFr,
+        frames,
+      };
+    }
+
+    if (kind === "bar3d") {
+      const parseDom = (raw: unknown): [number, number] =>
+        Array.isArray(raw) && raw.length >= 2
+          ? [Number(raw[0]), Number(raw[1])]
+          : [0, 1];
+      const parseB3Fr = (frRaw: Record<string, unknown>): Bar3DFrame => ({
+        bars: Array.isArray(frRaw.bars)
+          ? frRaw.bars
+              .filter((b): b is unknown[] => Array.isArray(b) && b.length >= 7)
+              .map(
+                (b) =>
+                  [
+                    Number(b[0]),
+                    Number(b[1]),
+                    Number(b[2]),
+                    Number(b[3]),
+                    Number(b[4]),
+                    Number(b[5]),
+                    Number(b[6]),
+                    typeof b[7] === "string" ? b[7] : null,
+                  ] as Bar3DItemTuple,
+              )
+          : [],
+        xticklabels: Array.isArray(frRaw.xticklabels)
+          ? frRaw.xticklabels.map((v) => String(v))
+          : null,
+        yticklabels: Array.isArray(frRaw.yticklabels)
+          ? frRaw.yticklabels.map((v) => String(v))
+          : null,
+        x_domain: parseDom(frRaw.x_domain),
+        y_domain: parseDom(frRaw.y_domain),
+        z_domain: parseDom(frRaw.z_domain),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseB3Fr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseB3Fr(f))
+        : null;
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "bar3d",
+        edgecolor: typeof item.edgecolor === "string" ? item.edgecolor : null,
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        ...baseFr,
+        frames,
+      };
+    }
+
+    if (kind === "quiver3d") {
+      const parseDom = (raw: unknown): [number, number] =>
+        Array.isArray(raw) && raw.length >= 2
+          ? [Number(raw[0]), Number(raw[1])]
+          : [0, 1];
+      const parseQ3Fr = (frRaw: Record<string, unknown>): Quiver3DFrame => ({
+        arrows: Array.isArray(frRaw.arrows)
+          ? frRaw.arrows
+              .filter((a): a is unknown[] => Array.isArray(a) && a.length >= 8)
+              .map(
+                (a) =>
+                  [
+                    Number(a[0]),
+                    Number(a[1]),
+                    Number(a[2]),
+                    Number(a[3]),
+                    Number(a[4]),
+                    Number(a[5]),
+                    Number(a[6]),
+                    Number(a[7]),
+                  ] as Quiver3DArrowTuple,
+              )
+          : [],
+        x_domain: parseDom(frRaw.x_domain),
+        y_domain: parseDom(frRaw.y_domain),
+        z_domain: parseDom(frRaw.z_domain),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseQ3Fr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseQ3Fr(f))
+        : null;
+      const pivRaw = String(item.pivot ?? "tail").trim().toLowerCase();
+      const pivot: "tail" | "mid" | "tip" =
+        pivRaw === "mid" || pivRaw === "tip" ? pivRaw : "tail";
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "quiver3d",
+        use_cmap: Boolean(item.use_cmap ?? true),
+        arrow_color: typeof item.arrow_color === "string" ? item.arrow_color : null,
+        normalize: Boolean(item.normalize ?? false),
+        pivot,
+        scale: Math.max(0.05, Number(item.scale ?? 1)),
+        linewidth: Math.max(0.5, Number(item.linewidth ?? 1.7)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        ...baseFr,
+        frames,
+      };
+    }
+
+    if (kind === "voxels") {
+      const parseDom = (raw: unknown): [number, number] =>
+        Array.isArray(raw) && raw.length >= 2
+          ? [Number(raw[0]), Number(raw[1])]
+          : [0, 1];
+      const parseVxFr = (frRaw: Record<string, unknown>): VoxelsFrame => ({
+        shape:
+          Array.isArray(frRaw.shape) && frRaw.shape.length >= 3
+            ? [Number(frRaw.shape[0]), Number(frRaw.shape[1]), Number(frRaw.shape[2])]
+            : [1, 1, 1],
+        active_count: Number(frRaw.active_count ?? 0),
+        voxels: Array.isArray(frRaw.voxels)
+          ? frRaw.voxels
+              .filter((vx): vx is unknown[] => Array.isArray(vx) && vx.length >= 5)
+              .map(
+                (vx) =>
+                  [
+                    Number(vx[0]),
+                    Number(vx[1]),
+                    Number(vx[2]),
+                    Number(vx[3]),
+                    Number(vx[4]),
+                    typeof vx[5] === "string" ? vx[5] : null,
+                  ] as VoxelItemTuple,
+              )
+          : [],
+        x_domain: parseDom(frRaw.x_domain),
+        y_domain: parseDom(frRaw.y_domain),
+        z_domain: parseDom(frRaw.z_domain),
+        vmin: Number(frRaw.vmin ?? 0),
+        vmax: Number(frRaw.vmax ?? 1),
+      });
+      const baseFr = parseVxFr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseVxFr(f))
+        : null;
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "voxels",
+        edgecolor: typeof item.edgecolor === "string" ? item.edgecolor : null,
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.95))),
+        gap: Math.max(0, Math.min(0.38, Number(item.gap ?? 0))),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4741,7 +5325,8 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.band_colors)) cell.band_colors = upd.band_colors;
       if (Array.isArray(upd.isolines)) cell.isolines = upd.isolines;
     } else if (cell.kind === "quiver") {
-      if (Array.isArray(upd.arrows)) cell.arrows = upd.arrows;
+      if (Array.isArray(upd.arrows))
+        cell.arrows = upd.arrows as Array<[number, number, number, number, number, number]>;
       if (upd.x_domain) cell.x_domain = upd.x_domain;
       if (upd.y_domain) cell.y_domain = upd.y_domain;
       if (typeof upd.cell_dx === "number") cell.cell_dx = upd.cell_dx;
@@ -4785,6 +5370,58 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.levels)) cell.levels = upd.levels;
       if (Array.isArray(upd.band_colors)) cell.band_colors = upd.band_colors;
       if (Array.isArray(upd.isolines)) cell.isolines = upd.isolines;
+    } else if (cell.kind === "plot3d") {
+      if (Array.isArray(upd.series)) cell.series = upd.series;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "scatter3d") {
+      if (Array.isArray(upd.series)) cell.series = upd.series;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "surface") {
+      if (upd.mesh_mode) cell.mesh_mode = upd.mesh_mode;
+      if (Array.isArray(upd.x)) cell.x = upd.x;
+      if (Array.isArray(upd.y)) cell.y = upd.y;
+      if (Array.isArray(upd.z)) cell.z = upd.z;
+      if (Array.isArray(upd.faces)) cell.faces = upd.faces;
+      if (Array.isArray(upd.wire_lines)) cell.wire_lines = upd.wire_lines;
+      if (Array.isArray(upd.floor_isolines)) cell.floor_isolines = upd.floor_isolines;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "bar3d") {
+      if (Array.isArray(upd.bars)) cell.bars = upd.bars;
+      if (upd.xticklabels !== undefined) cell.xticklabels = upd.xticklabels;
+      if (upd.yticklabels !== undefined) cell.yticklabels = upd.yticklabels;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "quiver3d") {
+      if (Array.isArray(upd.arrows)) cell.arrows = upd.arrows as Quiver3DArrowTuple[];
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "voxels") {
+      if (upd.shape) cell.shape = upd.shape;
+      if (typeof upd.active_count === "number") cell.active_count = upd.active_count;
+      if (Array.isArray(upd.voxels)) cell.voxels = upd.voxels;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
     }
   }
 }

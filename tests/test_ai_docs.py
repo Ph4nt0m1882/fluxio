@@ -23,6 +23,8 @@ CHART_METHOD_ALIASES = {
     "fill_betweenx": "plot",
     "contourf": "contour",
     "tricontourf": "tricontour",
+    "wireframe": "surface",
+    "trisurf": "surface",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",

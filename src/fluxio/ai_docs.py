@@ -1298,6 +1298,311 @@ def _build_tricontour_thumb() -> Any:
     return fig
 
 
+def _build_plot3d_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Plot3D — Auto-Detected 3D Torus Knot & Dual Lorenz Strands",
+        size=(760, 428),
+        theme="dark",
+    )
+    ts = [2.0 * math.pi * i / 160 for i in range(161)]
+    xs = [(1.8 + 0.65 * math.cos(3.0 * t)) * math.cos(2.0 * t) for t in ts]
+    ys = [(1.8 + 0.65 * math.cos(3.0 * t)) * math.sin(2.0 * t) for t in ts]
+    zs = [0.75 * math.sin(3.0 * t) for t in ts]
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").plot(
+        xs,
+        ys,
+        zs,
+        c=ts,
+        cmap="turbo",
+        linewidth=2.6,
+        colorbar=True,
+        colorbar_label="t",
+        card_title="Auto fig.plot(x, y, z) Knot",
+    )
+
+    hs = [i * 0.14 for i in range(95)]
+    fig[0, 1].style(accent="#f97316", accent_side="right").plot3d(
+        [math.cos(t) for t in hs],
+        [math.sin(t) for t in hs],
+        hs,
+        label="Helix A",
+        color="#38bdf8",
+        linewidth=2.4,
+        card_title="Multi-Series fig.plot3d()",
+    ).plot3d(
+        [-math.cos(t) for t in hs],
+        [-math.sin(t) for t in hs],
+        hs,
+        label="Helix B",
+        color="#f97316",
+        linewidth=2.4,
+    )
+    return fig
+
+
+def _build_scatter3d_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Scatter3D — Colormapped 3D Spiral Cloud & Drop Stems",
+        size=(760, 428),
+        theme="dark",
+    )
+    xs, ys, zs, ss = [], [], [], []
+    for k in range(54):
+        t = k * 0.34
+        r = 0.35 + 0.032 * k
+        xs.append(r * math.cos(t))
+        ys.append(r * math.sin(t))
+        zs.append(math.sin(t * 0.55) + 0.05 * k)
+        ss.append(6.0 + 4.5 * (0.5 + 0.5 * math.cos(t)))
+
+    fig[0, 0].style(accent="#a855f7", accent_side="left").scatter(
+        xs,
+        ys,
+        zs,
+        c=zs,
+        s=ss,
+        cmap="plasma",
+        colorbar=True,
+        colorbar_label="Z",
+        card_title="Auto fig.scatter(x, y, z)",
+    )
+
+    sx = [math.cos(k * 0.55) * 1.2 for k in range(16)]
+    sy = [math.sin(k * 0.55) * 1.2 for k in range(16)]
+    sz = [1.0 + 0.8 * math.sin(k * 0.6) for k in range(16)]
+    fig[0, 1].style(accent="#10b981", accent_side="right").scatter3d(
+        sx,
+        sy,
+        sz,
+        c=sz,
+        s=8.5,
+        cmap="viridis",
+        stems=True,
+        card_title="Drop Stems (stems=True)",
+    )
+    return fig
+
+
+def _build_surface_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Surface3D — Unified Shaded Surface, Contours & Wireframe",
+        size=(760, 428),
+        theme="dark",
+    )
+    coords = [-2.4 + 4.8 * k / 20 for k in range(21)]
+    z_grid = [
+        [
+            math.cos(math.hypot(x, y) * 1.85) * math.exp(-0.18 * (x * x + y * y))
+            for x in coords
+        ]
+        for y in coords
+    ]
+    fig[0, 0].style(accent="#10b981", accent_side="left").surface(
+        z_grid,
+        x=coords,
+        y=coords,
+        cmap="viridis",
+        contours=True,
+        colorbar=True,
+        colorbar_label="z",
+        card_title="Shaded Surface + Contours",
+    )
+
+    tx, ty, tz = [], [], []
+    for count, rad, ph in ((1, 0.0, 0.0), (8, 0.65, 0.1), (15, 1.35, 0.25), (22, 2.05, 0.08)):
+        for k in range(count):
+            ang = 2.0 * math.pi * k / count + ph
+            xv, yv = rad * math.cos(ang), rad * math.sin(ang)
+            tx.append(xv)
+            ty.append(yv)
+            tz.append(math.cos(1.3 * xv) * math.cos(1.3 * yv) - 0.15 * (xv * xv + yv * yv))
+
+    fig[0, 1].style(accent="#f43f5e", accent_side="right").trisurf(
+        tx,
+        ty,
+        tz,
+        cmap="plasma",
+        colorbar=False,
+        card_title="Delaunay Trisurf (1D x,y,z)",
+    )
+    return fig
+
+
+def _build_bar3d_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Bar3D — 3D Shaded Prism Grids & Custom Coordinates",
+        size=(760, 428),
+        theme="dark",
+    )
+    mat = [
+        [32, 48, 66, 54],
+        [45, 76, 94, 79],
+        [38, 62, 83, 69],
+        [26, 44, 59, 49],
+    ]
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").bar3d(
+        mat,
+        xlabels=["BS1", "BS4", "BS16", "BS32"],
+        ylabels=["7B", "14B", "32B", "70B"],
+        cmap="viridis",
+        colorbar=True,
+        colorbar_label="tok/s",
+        zlabel="tok/s",
+        card_title="LLM Throughput Grid",
+    )
+
+    bx, by, bz = [], [], []
+    for k in range(14):
+        ang = 2.0 * math.pi * k / 14
+        bx.append(2.2 * math.cos(ang))
+        by.append(2.2 * math.sin(ang))
+        bz.append(3.0 + 2.2 * math.sin(2.0 * ang))
+    fig[0, 1].style(accent="#f59e0b", accent_side="right").bar3d(
+        bx,
+        by,
+        bz,
+        dx=0.55,
+        dy=0.55,
+        cmap="plasma",
+        colorbar=False,
+        card_title="Radial 3D Prisms",
+    )
+    return fig
+
+
+def _build_quiver3d_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Quiver3D — Auto-Detected 3D Swirl & Normalized Dipole",
+        size=(760, 428),
+        theme="dark",
+    )
+    xs, ys, zs, us, vs, ws = [], [], [], [], [], []
+    pts = (-1.0, 0.0, 1.0)
+    for iz in pts:
+        for iy in pts:
+            for ix in pts:
+                if ix == 0.0 and iy == 0.0 and iz == 0.0:
+                    continue
+                xs.append(ix)
+                ys.append(iy)
+                zs.append(iz)
+                us.append(-iy - 0.25 * ix)
+                vs.append(ix - 0.25 * iy)
+                ws.append(0.65 + 0.35 * iz)
+
+    fig[0, 0].style(accent="#06b6d4", accent_side="left").quiver(
+        xs,
+        ys,
+        zs,
+        us,
+        vs,
+        ws,
+        cmap="turbo",
+        scale=1.1,
+        colorbar=True,
+        colorbar_label="|v|",
+        card_title="Auto fig.quiver() Vortex",
+    )
+    fig[0, 1].style(accent="#22c55e", accent_side="right").quiver3d(
+        xs,
+        ys,
+        zs,
+        us,
+        vs,
+        ws,
+        normalize=True,
+        cmap="viridis",
+        scale=0.95,
+        colorbar=False,
+        card_title="Unit Vectors (normalize=True)",
+    )
+    return fig
+
+
+def _build_voxels_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Voxels — 3D Volumetric Face Culling & Exploded View",
+        size=(760, 428),
+        theme="dark",
+    )
+    n = 6
+    c = (n - 1) * 0.5
+    menger = [
+        [
+            [
+                (
+                    int(abs(i - c) > 1.2)
+                    + int(abs(j - c) > 1.2)
+                    + int(abs(k - c) > 1.2)
+                )
+                >= 2
+                for k in range(n)
+            ]
+            for j in range(n)
+        ]
+        for i in range(n)
+    ]
+    fig[0, 0].style(accent="#10b981", accent_side="left").voxels(
+        menger,
+        cmap="viridis",
+        card_title="Culled Hollow Cube (gap=0)",
+    )
+
+    n2 = 5
+    sphere = [
+        [
+            [
+                (
+                    (5.0 - ((i - 2) ** 2 + (j - 2) ** 2 + (k - 2) ** 2))
+                    if ((i - 2) ** 2 + (j - 2) ** 2 + (k - 2) ** 2) <= 4.2
+                    else 0.0
+                )
+                for k in range(n2)
+            ]
+            for j in range(n2)
+        ]
+        for i in range(n2)
+    ]
+    fig[0, 1].style(accent="#f97316", accent_side="right").voxels(
+        sphere,
+        cmap="plasma",
+        gap=0.18,
+        colorbar=True,
+        colorbar_label="ρ",
+        card_title="Exploded Voxel Sphere (gap=0.18)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1630,6 +1935,60 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-pink",
         summary="Unified unstructured isolines (tricontour) and filled contour bands (tricontourf) over irregular (x, y, z) clouds with Bowyer-Watson Delaunay, clabel badges, mesh/point overlays, and barycentric hover.",
         builder=_build_tricontour_thumb,
+    ),
+    GalleryEntry(
+        slug="plot3d",
+        title="Plot3D — fig.plot3d() & fig.plot(x, y, z)",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-cyan",
+        summary="3D spatial curves, helices, and attractors with automatic 2D->3D detection on plot(x, y, z), per-segment colormapping, floor shadow traces, and 360° orbit.",
+        builder=_build_plot3d_thumb,
+    ),
+    GalleryEntry(
+        slug="scatter3d",
+        title="Scatter3D — fig.scatter3d() & fig.scatter(x, y, z)",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-purple",
+        summary="Depth-sorted 3D point clouds with automatic 2D->3D detection on scatter(x, y, z), perspective sizing, specular highlights, drop stems, and fx.Icon markers.",
+        builder=_build_scatter3d_thumb,
+    ),
+    GalleryEntry(
+        slug="surface",
+        title="Surface3D — fig.surface(), wireframe() & trisurf()",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-emerald",
+        summary="Unified 3D Lambert-shaded surfaces, 3D wireframes, and unstructured Bowyer-Watson Delaunay triangulated surfaces (trisurf) with optional projected floor contours.",
+        builder=_build_surface_thumb,
+    ),
+    GalleryEntry(
+        slug="bar3d",
+        title="Bar3D — fig.bar3d()",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-amber",
+        summary="3D shaded rectangular prism bar charts over 2D matrices or 1D (x, y, z) coordinates with camera back-face culling and categorical tick labels.",
+        builder=_build_bar3d_thumb,
+    ),
+    GalleryEntry(
+        slug="quiver3d",
+        title="Quiver3D — fig.quiver3d() & fig.quiver(x, y, z, u, v, w)",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-cyan",
+        summary="3D spatial vector fields with automatic 2D->3D detection on quiver(x, y, z, u, v, w), magnitude colormapping, unit-vector normalization, and depth-sorted 3D arrowheads.",
+        builder=_build_quiver3d_thumb,
+    ),
+    GalleryEntry(
+        slug="voxels",
+        title="Voxels — fig.voxels()",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-pink",
+        summary="3D volumetric voxel grids [nx][ny][nz] with 6-bit hidden interior face culling, directional shading, boolean/scalar/hex support, and exploded gap views.",
+        builder=_build_voxels_thumb,
     ),
     GalleryEntry(
         slug="radar",

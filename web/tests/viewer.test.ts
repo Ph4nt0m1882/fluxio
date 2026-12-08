@@ -68,6 +68,11 @@ import { computeSparseLayout } from "../src/charts/sparse";
 import { sampleContourBilinear } from "../src/charts/contour";
 import { computeQuiverArrowGeom } from "../src/charts/quiver";
 import { sampleStreamplotVelocity } from "../src/charts/streamplot";
+import {
+  computeBackCorner,
+  lambertShadeFactor,
+  projectSpace3DPoint,
+} from "../src/charts/space3d";
 import { sampleTricontourBarycentric } from "../src/charts/tricontour";
 import {
   getTriplotMathZoomState,
@@ -1923,6 +1928,12 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "streamplot",
       "triplot",
       "tricontour",
+      "plot3d",
+      "scatter3d",
+      "surface",
+      "bar3d",
+      "quiver3d",
+      "voxels",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3179,6 +3190,40 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       });
       expect(cell.z[0]).toBe(1);
       expect(sampleTricontourBarycentric(cell, 0.25, 0.25)!).toBeCloseTo(1.5, 4);
+    }
+  });
+
+  it("parses all 6 Space3D chart kinds, projects 3D coordinates, and computes back cube corners", () => {
+    const pFront = projectSpace3DPoint(0, -0.5, 0, 200, 150, 100, 30, -90, 0.18);
+    const pBack = projectSpace3DPoint(0, 0.5, 0, 200, 150, 100, 30, -90, 0.18);
+    expect(pFront.z).toBeLessThan(pBack.z);
+    expect(pFront.y).toBeGreaterThan(pBack.y);
+    expect(pFront.w).toBeGreaterThan(pBack.w);
+
+    const bc = computeBackCorner(26, -58);
+    expect([bc.bx, bc.by, bc.bz]).toEqual([0.5, 0.5, -0.5]);
+    expect(lambertShadeFactor([0, 0, 0], [1, 0, 0], [0, 1, 0])).toBeGreaterThan(0.95);
+
+    const fig = parseFigureSpec({
+      cells: [
+        { id: "c1", kind: "plot3d", series: [{ label: "H", color: "#38bdf8", linewidth: 2, x: [0, 1], y: [0, 1], z: [0, 1] }] },
+        { id: "c2", kind: "scatter3d", stems: true, series: [{ label: "S", color: "#10b981", x: [0], y: [0], z: [1], sizes: [7] }] },
+        { id: "c3", kind: "surface", mesh_mode: "trisurf", x: [0, 1, 0], y: [0, 0, 1], z: [0, 1, 2], faces: [[0, 1, 2]] },
+        { id: "c4", kind: "bar3d", bars: [[0, 0, 0, 0.7, 0.7, 3.5, 3.5, null]] },
+        { id: "c5", kind: "quiver3d", arrows: [[0, 0, 0, 1, 1, 1, 1.73, 1.73]] },
+        { id: "c6", kind: "voxels", shape: [3, 3, 3], active_count: 1, voxels: [[1, 1, 1, 63, 1, "#f97316"]] },
+      ],
+    });
+    expect(fig.cells.map((c) => c.kind)).toEqual([
+      "plot3d",
+      "scatter3d",
+      "surface",
+      "bar3d",
+      "quiver3d",
+      "voxels",
+    ]);
+    for (const c of fig.cells) {
+      expect("allow_3d" in c && c.allow_3d).toBe(true);
     }
   });
 });

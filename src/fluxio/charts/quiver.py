@@ -477,9 +477,13 @@ def quiver(
     v_or_y: Any = None,
     u: Any = None,
     v: Any = None,
+    v_3d: Any = None,
+    w_3d: Any = None,
     *,
     x: Any = None,
     y: Any = None,
+    z: Any = None,
+    w: Any = None,
     c: Any = None,
     cmap: str = "viridis",
     color: str | None = None,
@@ -495,11 +499,14 @@ def quiver(
     colorbar_label: str = "",
     xlabel: str = "",
     ylabel: str = "",
+    zlabel: str = "Z",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    zlim: tuple[float, float] | None = None,
     geometry: str = "planar",
     elev: float = 22.0,
     azim: float = -20.0,
+    projection: str = "persp",
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -509,8 +516,50 @@ def quiver(
     fps: int = 20,
     no_bg: bool = False,
     frameless: bool = False,
-) -> Quiver:
-    """Create a standalone 2D `Quiver` vector field visualization."""
+) -> Any:
+    """Create a 2D `Quiver` or auto-detect 3D `Quiver3D` when `(x, y, z, u, v, w)` or 3D `(U, V, W)` is passed."""
+    is_3d_6arg = v_3d is not None and w_3d is not None
+    is_3d_3arg = u is not None and v is None and v_3d is None and w_3d is None
+    is_3d_kw = z is not None or w is not None
+    if is_3d_6arg or is_3d_3arg or is_3d_kw:
+        from .quiver3d import Quiver3D
+
+        eff_piv = "tail" if pivot == "mid" else pivot
+        eff_elev = 24.0 if elev == 22.0 else elev
+        eff_azim = -56.0 if azim == -20.0 else azim
+        if is_3d_6arg:
+            return Quiver3D(
+                u_or_x, v_or_y, u, v, v_3d, w_3d,
+                c=c, cmap=cmap, color=color, normalize=normalize, pivot=eff_piv,
+                scale=scale, linewidth=linewidth, alpha=alpha, vmin=vmin, vmax=vmax,
+                colorbar=colorbar, colorbar_label=colorbar_label,
+                xlabel=xlabel or "X", ylabel=ylabel or "Y", zlabel=zlabel,
+                xlim=xlim, ylim=ylim, zlim=zlim, elev=eff_elev, azim=eff_azim,
+                projection=projection, show_grid=show_grid, card_title=card_title,
+                description=card_subtitle, title=title, size=size, theme=theme,
+            )
+        if is_3d_kw and x is not None and y is not None and z is not None and w is not None:
+            return Quiver3D(
+                x, y, z, u_or_x, v_or_y, w,
+                c=c, cmap=cmap, color=color, normalize=normalize, pivot=eff_piv,
+                scale=scale, linewidth=linewidth, alpha=alpha, vmin=vmin, vmax=vmax,
+                colorbar=colorbar, colorbar_label=colorbar_label,
+                xlabel=xlabel or "X", ylabel=ylabel or "Y", zlabel=zlabel,
+                xlim=xlim, ylim=ylim, zlim=zlim, elev=eff_elev, azim=eff_azim,
+                projection=projection, show_grid=show_grid, card_title=card_title,
+                description=card_subtitle, title=title, size=size, theme=theme,
+            )
+        return Quiver3D(
+            u_or_x, v_or_y, u,
+            c=c, cmap=cmap, color=color, normalize=normalize, pivot=eff_piv,
+            scale=scale, linewidth=linewidth, alpha=alpha, vmin=vmin, vmax=vmax,
+            colorbar=colorbar, colorbar_label=colorbar_label,
+            xlabel=xlabel or "X", ylabel=ylabel or "Y", zlabel=zlabel,
+            xlim=xlim, ylim=ylim, zlim=zlim, elev=eff_elev, azim=eff_azim,
+            projection=projection, show_grid=show_grid, card_title=card_title,
+            description=card_subtitle, title=title, size=size, theme=theme,
+        )
+
     return Quiver(
         u_or_x,
         v_or_y,

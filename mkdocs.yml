@@ -81,6 +81,13 @@ nav:
       - 4. Unstructured Grids & Triangulation:
           - Triplot (Delaunay, Sierpinski & Math Zoom): charts/triplot.md
           - Tricontour & tricontourf (Unstructured Contours): charts/tricontour.md
+      - 5. 3D Visualizations (Space3D):
+          - Plot3D (3D Curves & Auto-Detect): charts/plot3d.md
+          - Scatter3D (3D Clouds & Stems): charts/scatter3d.md
+          - Surface3D (surface, wireframe & trisurf): charts/surface.md
+          - Bar3D (3D Shaded Prisms): charts/bar3d.md
+          - Quiver3D (3D Vector Fields): charts/quiver3d.md
+          - Voxels (Volumetric Cubes): charts/voxels.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:
