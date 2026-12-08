@@ -31,6 +31,7 @@ import { renderSparseChart } from "./sparse";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
+import { renderTricontourChart } from "./tricontour";
 import { renderTriplotChart } from "./triplot";
 import { renderViolinplotChart } from "./violinplot";
 
@@ -506,6 +507,26 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.y_domain = fr.y_domain;
       cell.vmin = fr.vmin;
       cell.vmax = fr.vmax;
+    },
+  },
+  tricontour: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderTricontourChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.x = fr.x;
+      cell.y = fr.y;
+      cell.z = fr.z;
+      cell.triangles = fr.triangles;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+      cell.levels = fr.levels;
+      cell.band_colors = fr.band_colors;
+      cell.isolines = fr.isolines;
     },
   },
 };

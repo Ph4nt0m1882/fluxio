@@ -34,6 +34,7 @@ from .sparse import MatrixSparseAccessor, Sparse, sparse
 from .stem import Stem
 from .step import Step, stairs, step
 from .streamplot import Streamplot, streamplot
+from .tricontour import Tricontour, tricontour, tricontourf
 from .triplot import Triplot, triplot
 from .violinplot import Violinplot, violinplot
 
@@ -70,6 +71,7 @@ __all__ = [
     "Stem",
     "Step",
     "Streamplot",
+    "Tricontour",
     "Triplot",
     "Violinplot",
     "Visual",
@@ -101,6 +103,8 @@ __all__ = [
     "stairs",
     "step",
     "streamplot",
+    "tricontour",
+    "tricontourf",
     "triplot",
     "violinplot",
 ]

@@ -68,6 +68,7 @@ import { computeSparseLayout } from "../src/charts/sparse";
 import { sampleContourBilinear } from "../src/charts/contour";
 import { computeQuiverArrowGeom } from "../src/charts/quiver";
 import { sampleStreamplotVelocity } from "../src/charts/streamplot";
+import { sampleTricontourBarycentric } from "../src/charts/tricontour";
 import {
   getTriplotMathZoomState,
   getTriplotZoomFactor,
@@ -1921,6 +1922,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "quiver",
       "streamplot",
       "triplot",
+      "tricontour",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3120,6 +3122,63 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(lod.maxReachedDepth).toBeGreaterThanOrEqual(8);
       expect(lod.tris.length).toBeGreaterThan(20);
       expect(lod.tris.length).toBeLessThan(1500);
+    }
+  });
+
+  it("parses Tricontour specs, interpolates barycentric z, and applies tick updates", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_tc",
+          kind: "tricontour",
+          fill: true,
+          lines: true,
+          clabel: true,
+          show_mesh: true,
+          show_points: true,
+          x: [0, 1, 0, 1],
+          y: [0, 0, 1, 1],
+          z: [0, 1, 1, 2],
+          triangles: [
+            [0, 1, 2],
+            [1, 3, 2],
+          ],
+          x_domain: [0, 1],
+          y_domain: [0, 1],
+          vmin: 0,
+          vmax: 2,
+          levels: [0, 1, 2],
+          band_colors: ["#440154", "#fde725"],
+          isolines: [
+            {
+              level: 1,
+              label: "1",
+              color: "#ffffff",
+              paths: [[[0, 1], [1, 0]]],
+              label_pos: [0.5, 0.5, 0],
+            },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("tricontour");
+    if (cell.kind === "tricontour") {
+      expect(cell.fill).toBe(true);
+      expect(cell.show_mesh).toBe(true);
+      expect(cell.show_points).toBe(true);
+      const midZ = sampleTricontourBarycentric(cell, 0.25, 0.25);
+      expect(midZ).not.toBeNull();
+      expect(midZ!).toBeCloseTo(0.5, 4);
+      expect(sampleTricontourBarycentric(cell, 2.0, 2.0)).toBeNull();
+
+      applyTickMessage(fig, {
+        type: "tick",
+        t: 0.5,
+        updates: [{ id: "c_tc", z: [1, 2, 2, 3], vmin: 1, vmax: 3 }],
+      });
+      expect(cell.z[0]).toBe(1);
+      expect(sampleTricontourBarycentric(cell, 0.25, 0.25)!).toBeCloseTo(1.5, 4);
     }
   });
 });

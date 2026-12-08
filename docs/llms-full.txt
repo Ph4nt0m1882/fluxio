@@ -923,6 +923,19 @@ class Streamplot(Field2D):
     def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
 
+class Tricontour(Field2D):
+    """Unstructured 2D triangular contour isolines (`tricontour`) and filled bands (`tricontourf`)."""
+    def __init__(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+
 class Triplot(Field2D):
     """Unstructured 2D triangular mesh (`fx.Triplot` / `fx.triplot()`) with Delaunay,"""
     def __init__(self, x: Any, y: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, c: Sequence[float] | None = None, subdivide: str | None = None, depth: int = 4, math_zoom: bool | None = None, fill: bool | None = None, cmap: str = 'viridis', color: str | None = None, edgecolor: str | None = None, linewidth: float = 1.2, alpha: float = 0.88, show_nodes: bool = False, node_size: float = 3.2, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> None:
@@ -1088,6 +1101,12 @@ class SubplotSlot:
     def triplot(self, x: Any, y: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, c: Sequence[float] | None = None, subdivide: str | None = None, depth: int = 4, math_zoom: bool | None = None, fill: bool | None = None, cmap: str = 'viridis', color: str | None = None, edgecolor: str | None = None, linewidth: float = 1.2, alpha: float = 0.88, show_nodes: bool = False, node_size: float = 3.2, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Triplot:
         """Add a 2D `Triplot` unstructured triangular mesh (Delaunay, Sierpinski/midpoint subdivision, mathematical LOD zoom) at `(row, col)`."""
         ...
+    def tricontour(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Tricontour:
+        """Add a 2D `Tricontour` unstructured marching-triangles isoline chart at `(row, col)`."""
+        ...
+    def tricontourf(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, lines: bool = False, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.1, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Tricontour:
+        """Add a filled 2D unstructured contour band chart (`Tricontour(..., fill=True)`) at `(row, col)`."""
+        ...
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
@@ -1213,6 +1232,12 @@ class Figure:
     def triplot(self, x: Any, y: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, c: Sequence[float] | None = None, subdivide: str | None = None, depth: int = 4, math_zoom: bool | None = None, fill: bool | None = None, cmap: str = 'viridis', color: str | None = None, edgecolor: str | None = None, linewidth: float = 1.2, alpha: float = 0.88, show_nodes: bool = False, node_size: float = 3.2, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Triplot:
         """Add a 2D `Triplot` unstructured triangular mesh (Delaunay, Sierpinski/midpoint subdivision, mathematical LOD zoom) at `(row, col)`."""
         ...
+    def tricontour(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Tricontour:
+        """Add a 2D `Tricontour` unstructured marching-triangles isoline chart at `(row, col)`."""
+        ...
+    def tricontourf(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, lines: bool = False, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.1, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Tricontour:
+        """Add a filled 2D unstructured contour band chart (`Tricontour(..., fill=True)`) at `(row, col)`."""
+        ...
     def contourf(self, z: Any, *, x: Sequence[float] | None = None, y: Sequence[float] | None = None, levels: int | Sequence[float] = 10, lines: bool = False, clabel: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.1, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Contour:
         """Add a filled 2D contour band chart (`Contour(..., fill=True)`) at `(row, col)`."""
         ...
@@ -1319,6 +1344,12 @@ def step(x_or_source: Any = None, y: Any = None, *, where: str = 'post', orienta
     ...
 def streamplot(u: Any, v: Any = None, *, x: Sequence[float] | None = None, y: Sequence[float] | None = None, c: Any = None, density: float = 1.0, minlength: float = 0.1, cmap: str = 'viridis', color: str | None = None, linewidth: float | str = 1.6, arrowsize: float = 1.0, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Streamplot:
     """Create a standalone 2D `Streamplot` flow visualization."""
+    ...
+def tricontour(x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Tricontour:
+    """Create a standalone 2D `Tricontour` isoline chart on unstructured triangular data."""
+    ...
+def tricontourf(x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, lines: bool = False, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.1, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Tricontour:
+    """Create a standalone filled 2D contour band chart on unstructured triangular data."""
     ...
 def triplot(x: Any, y: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, c: Sequence[float] | None = None, subdivide: str | None = None, depth: int = 4, math_zoom: bool | None = None, fill: bool | None = None, cmap: str = 'viridis', color: str | None = None, edgecolor: str | None = None, linewidth: float = 1.2, alpha: float = 0.88, show_nodes: bool = False, node_size: float = 3.2, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Triplot:
     """Create a standalone 2D `Triplot` unstructured triangular mesh (Delaunay / Sierpinski + math zoom)."""
@@ -4811,6 +4842,76 @@ fx.streamplot(swirling_flow, x=xs, y=ys, density=0.8, cmap="viridis", card_title
 | `arrowsize` | `1.0` | Directional arrowhead scale factor along streamlines. |
 | `geometry` | `"planar"` | `"planar"` (default) or `"spherical"` (projects streamlines onto an interactive 3D orthographic globe). |
 | `no_bg` | `False` | Transparent background for Slidev decks and overlays. |
+
+---
+
+<!-- source: docs/charts/tricontour.md -->
+
+# Tricontour & tricontourf — Unstructured Contours
+
+`fx.Tricontour` (family **`Field2D`**) unifies **`tricontour()`** (isolines) and **`tricontourf()`** (filled contour bands) over irregular 2D `(x, y, z)` point clouds or explicit triangle meshes.
+
+## Quick Start
+
+```python
+import math
+import fluxio as fx
+
+# Irregular scattered samples (no regular grid required!)
+xs, ys, zs = [], [], []
+for ring, (count, radius, phase) in enumerate(((1, 0.0, 0.0), (10, 0.45, 0.1), (18, 0.95, 0.25), (26, 1.5, 0.05), (32, 2.0, 0.15))):
+    for k in range(count):
+        ang = 2.0 * math.pi * k / max(1, count) + phase
+        x = radius * math.cos(ang)
+        y = radius * math.sin(ang)
+        z = math.exp(-0.55 * (x * x + y * y)) * math.cos(1.6 * x) + 0.35 * math.sin(1.4 * y)
+        xs.append(x)
+        ys.append(y)
+        zs.append(z)
+
+fig = fx.Figure(rows=1, cols=2, title="Unstructured Scalar Field", size=(960, 460))
+fig[0, 0].tricontour(
+    xs, ys, zs,
+    levels=9,
+    cmap="turbo",
+    clabel=True,
+    show_mesh=True,
+    card_title="Isolines + clabel + Delaunay Mesh",
+)
+fig[0, 1].tricontourf(
+    xs, ys, zs,
+    levels=10,
+    cmap="viridis",
+    lines=True,
+    show_points=True,
+    colorbar=True,
+    colorbar_label="z",
+    card_title="Filled Bands + Sample Points",
+)
+fig.show()
+```
+
+## Key Features
+
+- **Unified Class (`Tricontour(Field2D)`)**:
+  - `fx.tricontour(x, y, z, ...)` / `fig.tricontour(...)` renders isolines (`fill=False`).
+  - `fx.tricontourf(x, y, z, ...)` / `fig.tricontourf(...)` renders filled contour bands (`fill=True`, exact per-triangle Sutherland-Hodgman polygon clipping).
+  - You can toggle `fill=True/False` and `lines=True/False` freely on the same class.
+- **Automatic Delaunay Triangulation**:
+  - When `triangles=None`, Fluxio computes a pure-Python Bowyer-Watson Delaunay triangulation automatically (zero SciPy or C extension required).
+  - Pass explicit `triangles=[(i0, i1, i2), ...]` for custom finite-element meshes or non-convex domains with holes.
+- **Mesh & Sample Overlays**:
+  - `show_mesh=True` overlays the underlying triangulation wireframe.
+  - `show_points=True` renders the irregular sample locations directly on top of the contours.
+  - `clabel=True` places inline level badges along stitched marching-triangles polylines.
+- **Interactive Canvas Hover**:
+  - Hovering any triangle in the interactive viewer performs exact barycentric interpolation of `z(x, y)` inside that triangle and displays `(z, x, y)` in a sticky tooltip.
+- **Dynamic Sources & All Exports**:
+  - Supports `lambda t: (x, y, z)` callables and Python generators for animated `.gif` / `.mp4` / live WebSocket streaming, plus crisp `.png`, vector `.svg`, and TrueColor ANSI terminal output.
+
+## Interactive Notebook
+
+Explore the full set of examples in [`examples/all_examples/tricontour.ipynb`](https://github.com/fluxio-dev/fluxio/blob/main/examples/all_examples/tricontour.ipynb).
 
 ---
 

@@ -1672,6 +1672,41 @@ export interface TriplotCellSpec extends Field2DBaseFields {
   frames: TriplotFrame[] | null;
 }
 
+export interface TricontourFrame {
+  x: number[];
+  y: number[];
+  z: number[];
+  triangles: Array<[number, number, number]>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  vmin: number;
+  vmax: number;
+  levels: number[];
+  band_colors: string[];
+  isolines: ContourIsolineSpec[];
+}
+
+export interface TricontourCellSpec extends Field2DBaseFields {
+  kind: "tricontour";
+  fill: boolean;
+  lines: boolean;
+  clabel: boolean;
+  show_mesh: boolean;
+  show_points: boolean;
+  linewidth: number;
+  alpha: number;
+  x: number[];
+  y: number[];
+  z: number[];
+  triangles: Array<[number, number, number]>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  levels: number[];
+  band_colors: string[];
+  isolines: ContourIsolineSpec[];
+  frames: TricontourFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1698,7 +1733,8 @@ export type CellSpec =
   | ContourCellSpec
   | QuiverCellSpec
   | StreamplotCellSpec
-  | TriplotCellSpec;
+  | TriplotCellSpec
+  | TricontourCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1772,6 +1808,7 @@ export interface TickUpdate {
   col_marginal?: number[];
   x?: number[];
   y?: number[];
+  z?: number[];
   levels?: number[];
   band_colors?: string[];
   isolines?: ContourIsolineSpec[];
@@ -4340,6 +4377,92 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "tricontour") {
+      const parseTcFrame = (frRaw: Record<string, unknown>): TricontourFrame => {
+        const xs = Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v)) : [0, 1, 0.5];
+        const ys = Array.isArray(frRaw.y) ? frRaw.y.map((v) => Number(v)) : [0, 0, 1];
+        const zs = Array.isArray(frRaw.z) ? frRaw.z.map((v) => Number(v)) : [0, 0.5, 1];
+        const triangles: Array<[number, number, number]> = Array.isArray(frRaw.triangles)
+          ? frRaw.triangles
+              .filter((t): t is unknown[] => Array.isArray(t) && t.length >= 3)
+              .map((t) => [Number(t[0]), Number(t[1]), Number(t[2])])
+          : [];
+        const xdRaw =
+          Array.isArray(frRaw.x_domain) && frRaw.x_domain.length >= 2
+            ? ([Number(frRaw.x_domain[0]), Number(frRaw.x_domain[1])] as [number, number])
+            : ([0, 1] as [number, number]);
+        const ydRaw =
+          Array.isArray(frRaw.y_domain) && frRaw.y_domain.length >= 2
+            ? ([Number(frRaw.y_domain[0]), Number(frRaw.y_domain[1])] as [number, number])
+            : ([0, 1] as [number, number]);
+        const levels = Array.isArray(frRaw.levels) ? frRaw.levels.map((v) => Number(v)) : [];
+        const band_colors = Array.isArray(frRaw.band_colors)
+          ? frRaw.band_colors.map((v) => String(v))
+          : [];
+        const isolines: ContourIsolineSpec[] = Array.isArray(frRaw.isolines)
+          ? frRaw.isolines
+              .filter((io): io is Record<string, unknown> => Boolean(io && typeof io === "object"))
+              .map((io) => ({
+                level: Number(io.level ?? 0),
+                label: String(io.label ?? io.level ?? ""),
+                color: String(io.color ?? "#38bdf8"),
+                paths: Array.isArray(io.paths)
+                  ? io.paths
+                      .filter((p): p is unknown[] => Array.isArray(p))
+                      .map((p) =>
+                        p
+                          .filter((pt): pt is unknown[] => Array.isArray(pt) && pt.length >= 2)
+                          .map((pt) => [Number(pt[0]), Number(pt[1])] as [number, number]),
+                      )
+                  : [],
+                label_pos:
+                  Array.isArray(io.label_pos) && io.label_pos.length >= 2
+                    ? ([
+                        Number(io.label_pos[0]),
+                        Number(io.label_pos[1]),
+                        Number(io.label_pos[2] ?? 0),
+                      ] as [number, number, number])
+                    : null,
+              }))
+          : [];
+        return {
+          x: xs,
+          y: ys,
+          z: zs,
+          triangles,
+          x_domain: xdRaw,
+          y_domain: ydRaw,
+          vmin: Number(frRaw.vmin ?? 0),
+          vmax: Number(frRaw.vmax ?? 1),
+          levels,
+          band_colors,
+          isolines,
+        };
+      };
+      const baseFr = parseTcFrame(item);
+      const frames: TricontourFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseTcFrame(f))
+        : null;
+      const fill = Boolean(item.fill ?? false);
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "tricontour",
+        allow_3d: false,
+        view: "2d",
+        fill,
+        lines: Boolean(item.lines ?? !fill),
+        clabel: Boolean(item.clabel ?? false),
+        show_mesh: Boolean(item.show_mesh ?? false),
+        show_points: Boolean(item.show_points ?? false),
+        linewidth: Math.max(0.3, Number(item.linewidth ?? (fill ? 1.0 : 1.7))),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.92))),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4650,6 +4773,18 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (upd.y_domain) cell.y_domain = upd.y_domain;
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "tricontour") {
+      if (Array.isArray(upd.x)) cell.x = upd.x;
+      if (Array.isArray(upd.y)) cell.y = upd.y;
+      if (Array.isArray(upd.z)) cell.z = upd.z;
+      if (Array.isArray(upd.triangles)) cell.triangles = upd.triangles;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+      if (Array.isArray(upd.levels)) cell.levels = upd.levels;
+      if (Array.isArray(upd.band_colors)) cell.band_colors = upd.band_colors;
+      if (Array.isArray(upd.isolines)) cell.isolines = upd.isolines;
     }
   }
 }

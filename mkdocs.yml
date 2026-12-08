@@ -80,6 +80,7 @@ nav:
           - Streamplot (Flow Streamlines): charts/streamplot.md
       - 4. Unstructured Grids & Triangulation:
           - Triplot (Delaunay, Sierpinski & Math Zoom): charts/triplot.md
+          - Tricontour & tricontourf (Unstructured Contours): charts/tricontour.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

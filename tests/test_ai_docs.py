@@ -22,6 +22,7 @@ CHART_METHOD_ALIASES = {
     "fill_between": "plot",
     "fill_betweenx": "plot",
     "contourf": "contour",
+    "tricontourf": "tricontour",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",

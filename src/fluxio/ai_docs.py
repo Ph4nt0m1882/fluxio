@@ -1233,6 +1233,71 @@ def _build_triplot_thumb() -> Any:
     return fig
 
 
+def _build_tricontour_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Tricontour & tricontourf — Unstructured Isolines & Filled Bands",
+        size=(760, 428),
+        theme="dark",
+    )
+    xs: list[float] = []
+    ys: list[float] = []
+    zs: list[float] = []
+    rings = (
+        (1, 0.0, 0.0),
+        (9, 0.42, 0.12),
+        (16, 0.88, 0.28),
+        (24, 1.38, 0.07),
+        (30, 1.88, 0.19),
+    )
+    for count, rad, phase in rings:
+        for k in range(count):
+            ang = 2.0 * math.pi * k / count + phase
+            xv = rad * math.cos(ang)
+            yv = rad * math.sin(ang)
+            zv = (
+                1.25 * math.exp(-0.55 * ((xv - 0.45) ** 2 + (yv - 0.35) ** 2))
+                - 0.95 * math.exp(-0.65 * ((xv + 0.55) ** 2 + (yv + 0.4) ** 2))
+                + 0.25 * math.sin(1.4 * xv) * math.cos(1.2 * yv)
+            )
+            xs.append(xv)
+            ys.append(yv)
+            zs.append(zv)
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").tricontour(
+        xs,
+        ys,
+        zs,
+        levels=7,
+        cmap="turbo",
+        clabel=True,
+        show_mesh=True,
+        linewidth=1.8,
+        xlabel="x",
+        ylabel="y",
+        card_title="Isolines + clabel + Mesh",
+    )
+    fig[0, 1].style(accent="#f43f5e", accent_side="right").tricontourf(
+        xs,
+        ys,
+        zs,
+        levels=10,
+        cmap="viridis",
+        lines=True,
+        show_points=True,
+        colorbar=True,
+        colorbar_label="z",
+        xlabel="x",
+        ylabel="y",
+        card_title="Filled Bands + Samples",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1556,6 +1621,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Unstructured 2D triangular meshes with pure-Python Bowyer-Watson Delaunay triangulation, recursive Sierpinski/midpoint subdivision, and 60 FPS mathematical LOD zoom.",
         builder=_build_triplot_thumb,
+    ),
+    GalleryEntry(
+        slug="tricontour",
+        title="Tricontour & tricontourf — fig.tricontour()",
+        family="Field2D",
+        category="4. Unstructured Grids & Triangulation",
+        accent_class="fx-pink",
+        summary="Unified unstructured isolines (tricontour) and filled contour bands (tricontourf) over irregular (x, y, z) clouds with Bowyer-Watson Delaunay, clabel badges, mesh/point overlays, and barycentric hover.",
+        builder=_build_tricontour_thumb,
     ),
     GalleryEntry(
         slug="radar",

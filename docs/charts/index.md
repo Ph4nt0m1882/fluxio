@@ -196,6 +196,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Unstructured 2D triangular meshes with pure-Python Bowyer-Watson Delaunay triangulation, recursive Sierpinski/midpoint subdivision, and 60 FPS mathematical LOD zoom.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-pink" href="tricontour/">
+    <img class="fx-gallery-thumb" src="../assets/charts/tricontour.png" alt="Tricontour & tricontourf — fig.tricontour()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Tricontour & tricontourf — fig.tricontour()</h3>
+      <p class="fx-gallery-desc">Unified unstructured isolines (tricontour) and filled contour bands (tricontourf) over irregular (x, y, z) clouds with Bowyer-Watson Delaunay, clabel badges, mesh/point overlays, and barycentric hover.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections
