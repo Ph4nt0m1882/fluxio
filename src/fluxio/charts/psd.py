@@ -420,7 +420,7 @@ def _render_psd_pillow(
         pdraw = frame.pdraw
         to_lx, to_ly = frame.to_local_x, frame.to_local_y
         base_y = float(frame.ph_i)
-        placed_x: list[float] = []
+        placed_boxes: list[tuple[float, float]] = []
 
         for idx, sr in enumerate(series_list):
             freqs = [float(v) for v in (sr.get("freqs") or ())]
@@ -464,9 +464,9 @@ def _render_psd_pillow(
                     outline=rgba("#ffffff", 0.92),
                     width=max(1, int(round(1.2 * s))),
                 )
-                if any(abs(px - ox) < 46.0 * s for ox in placed_x):
+                if any(abs(px - ox) < 42.0 * s and abs(py - oy) < 16.0 * s for ox, oy in placed_boxes):
                     continue
-                placed_x.append(px)
+                placed_boxes.append((px, py))
                 tag = _format_freq_label(pf)
                 tb = pdraw.textbbox((0, 0), tag, font=f_peak)
                 tw, th = tb[2] - tb[0], tb[3] - tb[1]
@@ -530,7 +530,7 @@ def _render_psd_svg(
         out: list[str] = []
         to_sx, to_sy = frame.to_svg_x, frame.to_svg_y
         base_y = frame.ax_y + frame.ax_h
-        placed_x: list[float] = []
+        placed_boxes: list[tuple[float, float]] = []
         for idx, sr in enumerate(series_list):
             freqs = [float(v) for v in (sr.get("freqs") or ())]
             vals = [float(v) for v in (sr.get("values") or ())]
@@ -564,9 +564,9 @@ def _render_psd_svg(
                 out.append(
                     f'<circle cx="{px:.2f}" cy="{py:.2f}" r="3.2" fill="{s_col}" stroke="#ffffff" stroke-width="1.2"/>'
                 )
-                if any(abs(px - ox) < 46.0 for ox in placed_x):
+                if any(abs(px - ox) < 42.0 and abs(py - oy) < 16.0 for ox, oy in placed_boxes):
                     continue
-                placed_x.append(px)
+                placed_boxes.append((px, py))
                 tag = html.escape(_format_freq_label(pf))
                 ty = max(frame.ax_y + 11.0, py - 8.0)
                 out.append(

@@ -18,6 +18,8 @@ from .charts import (
     Boxplot,
     Colormesh,
     Contour,
+    Correlogram,
+    CrossSpectrum,
     Ecdf,
     Errorbar,
     Eventplot,
@@ -41,6 +43,7 @@ from .charts import (
     Scatter3D,
     Sparse,
     Specgram,
+    Spectrum,
     Stem,
     Step,
     Streamplot,
@@ -50,6 +53,13 @@ from .charts import (
     Violinplot,
     Visual,
     Voxels,
+    acorr as _acorr_factory,
+    angle_spectrum as _angle_spectrum_factory,
+    cohere as _cohere_factory,
+    csd as _csd_factory,
+    magnitude_spectrum as _magnitude_spectrum_factory,
+    phase_spectrum as _phase_spectrum_factory,
+    xcorr as _xcorr_factory,
 )
 from .charts.plot3d import is_3d_series_dict
 from .html_export import render_jupyter_html, render_standalone_html
@@ -169,13 +179,15 @@ def _make_figure_chart_method(
     chart_cls: type[Visual],
     method_name: str,
     *,
+    factory: Any = None,
     superpose_attr: str | None = None,
     require_first_pos_for_superpose: bool = False,
     exclude_init_params: tuple[str, ...] = (),
     doc: str = "",
 ):
-    """Build an explicit-signature `Figure.<chart>` method delegating to `chart_cls`."""
-    init_sig = inspect.signature(chart_cls.__init__)
+    """Build an explicit-signature `Figure.<chart>` method delegating to `chart_cls` (or `factory`)."""
+    ctor = factory if factory is not None else chart_cls.__init__
+    init_sig = inspect.signature(ctor)
     skip = _STANDALONE_INIT_ONLY | {"self", "row", "col", "row_span", "col_span"} | set(exclude_init_params)
 
     pos_params: list[inspect.Parameter] = []
@@ -248,7 +260,7 @@ def _make_figure_chart_method(
         init_kw = {k: values[k] for k in kw_names}
         init_kw["row_span"] = row_span
         init_kw["col_span"] = col_span
-        visual = chart_cls(*init_pos, **init_kw)
+        visual = factory(*init_pos, **init_kw) if factory is not None else chart_cls(*init_pos, **init_kw)
         self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
         return visual
 
@@ -307,6 +319,13 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "voxels",
     "specgram",
     "psd",
+    "csd",
+    "cohere",
+    "magnitude_spectrum",
+    "phase_spectrum",
+    "angle_spectrum",
+    "acorr",
+    "xcorr",
     "radar",
     "node_graph",
 )
@@ -2022,6 +2041,48 @@ class Figure:
         Psd,
         "psd",
         doc="Add a Welch Power Spectral Density `Psd` chart (dB/Hz or linear, multi-series, auto-peaks, static or live `AudioStream`) at `(row, col)`.",
+    )
+    csd = _make_figure_chart_method(
+        CrossSpectrum,
+        "csd",
+        factory=_csd_factory,
+        doc="Add a two-signal Welch Cross Spectral Density `CrossSpectrum` chart (`|P_xy(f)|` + cross-phase) at `(row, col)`.",
+    )
+    cohere = _make_figure_chart_method(
+        CrossSpectrum,
+        "cohere",
+        factory=_cohere_factory,
+        doc="Add a two-signal Magnitude-Squared Coherence `CrossSpectrum` chart (`C_xy(f)` in `[0, 1]`) at `(row, col)`.",
+    )
+    magnitude_spectrum = _make_figure_chart_method(
+        Spectrum,
+        "magnitude_spectrum",
+        factory=_magnitude_spectrum_factory,
+        doc="Add an FFT Magnitude Spectrum `Spectrum` chart (`|X(f)|`, linear or dB) at `(row, col)`.",
+    )
+    phase_spectrum = _make_figure_chart_method(
+        Spectrum,
+        "phase_spectrum",
+        factory=_phase_spectrum_factory,
+        doc="Add an unwrapped FFT Phase Spectrum `Spectrum` chart (`rad` or `deg`) at `(row, col)`.",
+    )
+    angle_spectrum = _make_figure_chart_method(
+        Spectrum,
+        "angle_spectrum",
+        factory=_angle_spectrum_factory,
+        doc="Add a wrapped FFT Angle Spectrum `Spectrum` chart (`[-pi, pi]` or `[-180, 180]`) at `(row, col)`.",
+    )
+    acorr = _make_figure_chart_method(
+        Correlogram,
+        "acorr",
+        factory=_acorr_factory,
+        doc="Add an Autocorrelation `Correlogram` chart (`R_xx(lag)` with 95% confidence band & peak lag callout) at `(row, col)`.",
+    )
+    xcorr = _make_figure_chart_method(
+        Correlogram,
+        "xcorr",
+        factory=_xcorr_factory,
+        doc="Add a Cross-Correlation `Correlogram` chart (`R_xy(lag)` delay estimator with 95% confidence band) at `(row, col)`.",
     )
 
     def quiver(

@@ -2000,6 +2000,100 @@ export interface PsdCellSpec extends Axis2DBaseFields {
   frames: PsdFrame[] | null;
 }
 
+export interface SpectrumSeriesSpec {
+  label: string;
+  color: string;
+  freqs: number[];
+  values: number[];
+  peaks: PsdPeakSpec[];
+}
+
+export interface SpectrumFrame {
+  t: number;
+  series: SpectrumSeriesSpec[];
+}
+
+export interface SpectrumCellSpec extends Axis2DBaseFields {
+  kind: "spectrum";
+  mode: "magnitude" | "phase" | "angle";
+  fs: number;
+  window: string;
+  detrend: string;
+  scale: "db" | "linear";
+  units: "rad" | "deg";
+  fill: boolean;
+  fill_alpha: number;
+  linewidth: number;
+  linestyle: "solid" | "dashed" | "dotted";
+  show_legend: boolean;
+  legend_pos: "top" | "bottom" | "none";
+  series: SpectrumSeriesSpec[];
+  frames: SpectrumFrame[] | null;
+}
+
+export interface CrossSpectrumSeriesSpec {
+  label: string;
+  color: string;
+  freqs: number[];
+  values: number[];
+  phase_deg: number[];
+  peaks: PsdPeakSpec[];
+}
+
+export interface CrossSpectrumFrame {
+  t: number;
+  series: CrossSpectrumSeriesSpec[];
+}
+
+export interface CrossSpectrumCellSpec extends Axis2DBaseFields {
+  kind: "cross_spectrum";
+  mode: "csd" | "cohere";
+  fs: number;
+  nfft: number;
+  window: string;
+  detrend: string;
+  scale: "db" | "linear";
+  fill: boolean;
+  fill_alpha: number;
+  linewidth: number;
+  linestyle: "solid" | "dashed" | "dotted";
+  show_legend: boolean;
+  legend_pos: "top" | "bottom" | "none";
+  series: CrossSpectrumSeriesSpec[];
+  frames: CrossSpectrumFrame[] | null;
+}
+
+export interface CorrelogramFrame {
+  t: number;
+  lags: number[];
+  x: number[];
+  values: number[];
+  conf_bound: number | null;
+  peak_lag: number | null;
+  peak_x: number | null;
+  peak_val: number | null;
+}
+
+export interface CorrelogramCellSpec extends Axis2DBaseFields {
+  kind: "correlogram";
+  mode: "acorr" | "xcorr";
+  normed: boolean;
+  fs: number | null;
+  ci: number | null;
+  show_peak: boolean;
+  bar_style: "stem" | "bar";
+  linewidth: number;
+  marker_size: number;
+  lags: number[];
+  x: number[];
+  values: number[];
+  conf_bound: number | null;
+  peak_lag: number | null;
+  peak_x: number | null;
+  peak_val: number | null;
+  frames: CorrelogramFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -2035,7 +2129,10 @@ export type CellSpec =
   | Quiver3DCellSpec
   | VoxelsCellSpec
   | SpecgramCellSpec
-  | PsdCellSpec;
+  | PsdCellSpec
+  | SpectrumCellSpec
+  | CrossSpectrumCellSpec
+  | CorrelogramCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -5227,6 +5324,161 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "spectrum") {
+      const parseSpecSeries = (rawList: unknown): SpectrumSeriesSpec[] => {
+        if (!Array.isArray(rawList)) return [];
+        return rawList.map((srRaw) => {
+          const s = (srRaw ?? {}) as Record<string, unknown>;
+          return {
+            label: String(s.label ?? ""),
+            color: String(s.color ?? ""),
+            freqs: Array.isArray(s.freqs) ? s.freqs.map((v) => Number(v ?? 0)) : [],
+            values: Array.isArray(s.values) ? s.values.map((v) => Number(v ?? 0)) : [],
+            peaks: Array.isArray(s.peaks)
+              ? s.peaks.map((pkRaw) => {
+                  const pk = (pkRaw ?? {}) as Record<string, unknown>;
+                  return { freq: Number(pk.freq ?? 0), value: Number(pk.value ?? 0) };
+                })
+              : [],
+          };
+        });
+      };
+      const frames: SpectrumFrame[] | null = Array.isArray(item.frames)
+        ? item.frames.map((frRaw) => {
+            const fr = (frRaw ?? {}) as Record<string, unknown>;
+            return { t: Number(fr.t ?? 0), series: parseSpecSeries(fr.series) };
+          })
+        : null;
+      const modeRaw = String(item.mode ?? "magnitude").trim().toLowerCase();
+      const mode: "magnitude" | "phase" | "angle" =
+        modeRaw === "phase" || modeRaw === "angle" ? modeRaw : "magnitude";
+      const scale: "db" | "linear" =
+        String(item.scale ?? "linear").trim().toLowerCase() === "db" ? "db" : "linear";
+      const units: "rad" | "deg" =
+        String(item.units ?? "rad").trim().toLowerCase() === "deg" ? "deg" : "rad";
+      const lsRaw = String(item.linestyle ?? "solid").trim().toLowerCase();
+      const linestyle: "solid" | "dashed" | "dotted" =
+        lsRaw === "dashed" || lsRaw === "dotted" ? lsRaw : "solid";
+      const lpRaw = String(item.legend_pos ?? "top").trim().toLowerCase();
+      const legend_pos: "top" | "bottom" | "none" =
+        lpRaw === "bottom" || lpRaw === "none" ? lpRaw : "top";
+      return {
+        ...parseAxis2DBaseFields(item, idx, styleObj),
+        kind: "spectrum",
+        mode,
+        fs: Math.max(1e-6, Number(item.fs ?? 2)),
+        window: String(item.window ?? "hann"),
+        detrend: String(item.detrend ?? "none"),
+        scale,
+        units,
+        fill: item.fill !== undefined ? Boolean(item.fill) : mode === "magnitude",
+        fill_alpha: Math.max(0, Math.min(0.85, Number(item.fill_alpha ?? 0.22))),
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2.1)),
+        linestyle,
+        show_legend: Boolean(item.show_legend),
+        legend_pos,
+        series: parseSpecSeries(item.series),
+        frames,
+      };
+    }
+
+    if (kind === "cross_spectrum") {
+      const parseCrossSeries = (rawList: unknown): CrossSpectrumSeriesSpec[] => {
+        if (!Array.isArray(rawList)) return [];
+        return rawList.map((srRaw) => {
+          const s = (srRaw ?? {}) as Record<string, unknown>;
+          return {
+            label: String(s.label ?? ""),
+            color: String(s.color ?? ""),
+            freqs: Array.isArray(s.freqs) ? s.freqs.map((v) => Number(v ?? 0)) : [],
+            values: Array.isArray(s.values) ? s.values.map((v) => Number(v ?? 0)) : [],
+            phase_deg: Array.isArray(s.phase_deg) ? s.phase_deg.map((v) => Number(v ?? 0)) : [],
+            peaks: Array.isArray(s.peaks)
+              ? s.peaks.map((pkRaw) => {
+                  const pk = (pkRaw ?? {}) as Record<string, unknown>;
+                  return { freq: Number(pk.freq ?? 0), value: Number(pk.value ?? 0) };
+                })
+              : [],
+          };
+        });
+      };
+      const frames: CrossSpectrumFrame[] | null = Array.isArray(item.frames)
+        ? item.frames.map((frRaw) => {
+            const fr = (frRaw ?? {}) as Record<string, unknown>;
+            return { t: Number(fr.t ?? 0), series: parseCrossSeries(fr.series) };
+          })
+        : null;
+      const mode: "csd" | "cohere" =
+        String(item.mode ?? "csd").trim().toLowerCase() === "cohere" ? "cohere" : "csd";
+      const scale: "db" | "linear" =
+        String(item.scale ?? "db").trim().toLowerCase() === "linear" ? "linear" : "db";
+      const lsRaw = String(item.linestyle ?? "solid").trim().toLowerCase();
+      const linestyle: "solid" | "dashed" | "dotted" =
+        lsRaw === "dashed" || lsRaw === "dotted" ? lsRaw : "solid";
+      const lpRaw = String(item.legend_pos ?? "top").trim().toLowerCase();
+      const legend_pos: "top" | "bottom" | "none" =
+        lpRaw === "bottom" || lpRaw === "none" ? lpRaw : "top";
+      return {
+        ...parseAxis2DBaseFields(item, idx, styleObj),
+        kind: "cross_spectrum",
+        mode,
+        fs: Math.max(1e-6, Number(item.fs ?? 2)),
+        nfft: Math.max(16, Number(item.nfft ?? 256)),
+        window: String(item.window ?? "hann"),
+        detrend: String(item.detrend ?? "mean"),
+        scale,
+        fill: item.fill !== false,
+        fill_alpha: Math.max(0, Math.min(0.85, Number(item.fill_alpha ?? 0.22))),
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2.2)),
+        linestyle,
+        show_legend: Boolean(item.show_legend),
+        legend_pos,
+        series: parseCrossSeries(item.series),
+        frames,
+      };
+    }
+
+    if (kind === "correlogram") {
+      const parseCorrFrame = (frRaw: Record<string, unknown>): CorrelogramFrame => ({
+        t: Number(frRaw.t ?? 0),
+        lags: Array.isArray(frRaw.lags) ? frRaw.lags.map((v) => Math.round(Number(v ?? 0))) : [],
+        x: Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v ?? 0)) : [],
+        values: Array.isArray(frRaw.values) ? frRaw.values.map((v) => Number(v ?? 0)) : [],
+        conf_bound: parseOptFiniteNumber(frRaw.conf_bound),
+        peak_lag: parseOptFiniteNumber(frRaw.peak_lag),
+        peak_x: parseOptFiniteNumber(frRaw.peak_x),
+        peak_val: parseOptFiniteNumber(frRaw.peak_val),
+      });
+      const baseFr = parseCorrFrame(item);
+      const frames: CorrelogramFrame[] | null = Array.isArray(item.frames)
+        ? item.frames.map((f) => parseCorrFrame((f ?? {}) as Record<string, unknown>))
+        : null;
+      const mode: "acorr" | "xcorr" =
+        String(item.mode ?? "acorr").trim().toLowerCase() === "xcorr" ? "xcorr" : "acorr";
+      const bar_style: "stem" | "bar" =
+        String(item.bar_style ?? "stem").trim().toLowerCase() === "bar" ? "bar" : "stem";
+      return {
+        ...parseAxis2DBaseFields(item, idx, styleObj),
+        kind: "correlogram",
+        mode,
+        normed: item.normed !== false,
+        fs: parseOptFiniteNumber(item.fs),
+        ci: parseOptFiniteNumber(item.ci),
+        show_peak: item.show_peak !== false,
+        bar_style,
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2.0)),
+        marker_size: Math.max(1.5, Number(item.marker_size ?? 4.2)),
+        lags: baseFr.lags,
+        x: baseFr.x,
+        values: baseFr.values,
+        conf_bound: baseFr.conf_bound,
+        peak_lag: baseFr.peak_lag,
+        peak_x: baseFr.peak_x,
+        peak_val: baseFr.peak_val,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -5628,6 +5880,46 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
             : [],
         }));
       }
+    } else if (cell.kind === "spectrum") {
+      if (Array.isArray(upd.series)) {
+        cell.series = (upd.series as unknown as SpectrumSeriesSpec[]).map((s) => ({
+          label: String(s.label ?? ""),
+          color: String(s.color ?? ""),
+          freqs: Array.isArray(s.freqs) ? s.freqs.map((v) => Number(v ?? 0)) : [],
+          values: Array.isArray(s.values) ? s.values.map((v) => Number(v ?? 0)) : [],
+          peaks: Array.isArray(s.peaks)
+            ? s.peaks.map((pk) => ({
+                freq: Number(pk.freq ?? 0),
+                value: Number(pk.value ?? 0),
+              }))
+            : [],
+        }));
+      }
+    } else if (cell.kind === "cross_spectrum") {
+      if (Array.isArray(upd.series)) {
+        cell.series = (upd.series as unknown as CrossSpectrumSeriesSpec[]).map((s) => ({
+          label: String(s.label ?? ""),
+          color: String(s.color ?? ""),
+          freqs: Array.isArray(s.freqs) ? s.freqs.map((v) => Number(v ?? 0)) : [],
+          values: Array.isArray(s.values) ? s.values.map((v) => Number(v ?? 0)) : [],
+          phase_deg: Array.isArray(s.phase_deg) ? s.phase_deg.map((v) => Number(v ?? 0)) : [],
+          peaks: Array.isArray(s.peaks)
+            ? s.peaks.map((pk) => ({
+                freq: Number(pk.freq ?? 0),
+                value: Number(pk.value ?? 0),
+              }))
+            : [],
+        }));
+      }
+    } else if (cell.kind === "correlogram") {
+      const u = upd as unknown as Record<string, unknown>;
+      if (Array.isArray(u.lags)) cell.lags = u.lags.map((v) => Math.round(Number(v ?? 0)));
+      if (Array.isArray(u.x)) cell.x = u.x.map((v) => Number(v ?? 0));
+      if (Array.isArray(u.values)) cell.values = u.values.map((v) => Number(v ?? 0));
+      if ("conf_bound" in u) cell.conf_bound = typeof u.conf_bound === "number" ? u.conf_bound : null;
+      if ("peak_lag" in u) cell.peak_lag = typeof u.peak_lag === "number" ? u.peak_lag : null;
+      if ("peak_x" in u) cell.peak_x = typeof u.peak_x === "number" ? u.peak_x : null;
+      if ("peak_val" in u) cell.peak_val = typeof u.peak_val === "number" ? u.peak_val : null;
     }
   }
 }

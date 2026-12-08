@@ -11,6 +11,8 @@ import { renderBar3DChart } from "./bar3d";
 import { renderBoxplotChart } from "./boxplot";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
+import { renderCorrelogramChart } from "./correlogram";
+import { renderCrossSpectrumChart } from "./cross_spectrum";
 import { renderEcdfChart } from "./ecdf";
 import { renderErrorbarChart } from "./errorbar";
 import { renderEventplotChart } from "./eventplot";
@@ -34,6 +36,7 @@ import { renderScatterChart } from "./scatter";
 import { renderScatter3DChart } from "./scatter3d";
 import { renderSparseChart } from "./sparse";
 import { renderSpecgramChart } from "./specgram";
+import { renderSpectrumChart } from "./spectrum";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
@@ -663,6 +666,42 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       if (!cell.frames || cell.frames.length === 0) return;
       const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
       cell.series = fr.series;
+    },
+  },
+  spectrum: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderSpectrumChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.series = fr.series;
+    },
+  },
+  cross_spectrum: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderCrossSpectrumChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.series = fr.series;
+    },
+  },
+  correlogram: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderCorrelogramChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.lags = fr.lags;
+      cell.x = fr.x;
+      cell.values = fr.values;
+      cell.conf_bound = fr.conf_bound;
+      cell.peak_lag = fr.peak_lag;
+      cell.peak_x = fr.peak_x;
+      cell.peak_val = fr.peak_val;
     },
   },
 };

@@ -1697,6 +1697,147 @@ def _build_psd_thumb() -> Any:
     return fig
 
 
+def _build_csd_thumb() -> Any:
+    import math
+    import random
+    import fluxio as fx
+
+    rng = random.Random(19)
+    fs = 2048.0
+    n = 4096
+    x, y = [], []
+    for i in range(n):
+        t = i / fs
+        s1 = math.sin(2.0 * math.pi * 240.0 * t) + 0.55 * math.sin(2.0 * math.pi * 620.0 * t)
+        s2 = (
+            0.85 * math.sin(2.0 * math.pi * 240.0 * t + 0.6)
+            + 0.48 * math.sin(2.0 * math.pi * 620.0 * t - 0.9)
+        )
+        x.append(s1 + rng.gauss(0.0, 0.25))
+        y.append(s2 + rng.gauss(0.0, 0.25))
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="CrossSpectrum — fig.csd() & fig.cohere()",
+        size=(760, 428),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").csd(
+        x,
+        y,
+        fs=fs,
+        nfft=256,
+        fmax=950.0,
+        peaks=2,
+        color="#38bdf8",
+        card_title="Cross Spectral Density (dB/Hz)",
+    )
+    c1 = fig[0, 1].style(accent="#a855f7", accent_side="right").cohere(
+        x,
+        y,
+        fs=fs,
+        nfft=256,
+        fmax=950.0,
+        peaks=2,
+        color="#a855f7",
+        card_title="Coherence Cxy(f)",
+    )
+    c1.threshold(y=0.75, label="Coherent > 0.75", color="#10b981", linestyle="dashed")
+    return fig
+
+
+def _build_spectrum_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fs = 1024.0
+    n = 256
+    # Damped multi-tone pulse shifted by 10 samples -> clean magnitude peaks + linear phase slope
+    sig = []
+    for i in range(n):
+        t = (i - 10) / fs
+        env = math.exp(-5.0 * (i / n))
+        sig.append(
+            env
+            * (
+                1.0 * math.cos(2.0 * math.pi * 110.0 * t)
+                + 0.55 * math.cos(2.0 * math.pi * 260.0 * t)
+                + 0.30 * math.cos(2.0 * math.pi * 390.0 * t)
+            )
+        )
+
+    fig = fx.Figure(
+        rows=1,
+        cols=3,
+        title="Spectrum — Magnitude, Unwrapped Phase & Wrapped Angle",
+        size=(760, 428),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="top").magnitude_spectrum(
+        sig,
+        fs=fs,
+        fmax=480.0,
+        peaks=3,
+        color="#38bdf8",
+        card_title="Magnitude |X(f)|",
+    )
+    fig[0, 1].style(accent="#f59e0b", accent_side="top").phase_spectrum(
+        sig,
+        fs=fs,
+        fmax=480.0,
+        color="#f59e0b",
+        card_title="Phase (Unwrapped)",
+    )
+    fig[0, 2].style(accent="#f43f5e", accent_side="top").angle_spectrum(
+        sig,
+        fs=fs,
+        fmax=480.0,
+        units="deg",
+        color="#f43f5e",
+        card_title="Angle (Wrapped °)",
+    )
+    return fig
+
+
+def _build_correlogram_thumb() -> Any:
+    import math
+    import random
+    import fluxio as fx
+
+    rng = random.Random(23)
+    n = 260
+    sig_per = [
+        math.sin(2.0 * math.pi * i / 18.0) + 0.35 * math.cos(2.0 * math.pi * i / 9.0) + rng.gauss(0.0, 0.2)
+        for i in range(n)
+    ]
+    base = [rng.gauss(0.0, 1.0) for _ in range(n + 20)]
+    y_ref = base[:n]
+    x_del = [0.0] * 12 + [v + rng.gauss(0.0, 0.35) for v in base[: n - 12]]
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Correlogram — Autocorrelation (acorr) & Cross-Correlation (xcorr)",
+        size=(760, 428),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").acorr(
+        sig_per,
+        maxlags=36,
+        color="#38bdf8",
+        card_title="Autocorrelation (Period = 18)",
+    )
+    fig[0, 1].style(accent="#10b981", accent_side="right").xcorr(
+        x_del,
+        y_ref,
+        maxlags=26,
+        color="#10b981",
+        card_title="Cross-Correlation (Delay = +12)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2101,6 +2242,33 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Welch Power Spectral Density (dB/Hz or linear) with zero-dependency FFT, automatic spectral peak annotations, multi-series comparison, thresholds, and live AudioStream input.",
         builder=_build_psd_thumb,
+    ),
+    GalleryEntry(
+        slug="csd",
+        title="CrossSpectrum — fig.csd() & fig.cohere()",
+        family="Axis2D",
+        category="6. Signal Processing & Spectra",
+        accent_class="fx-purple",
+        summary="Two-signal Welch Cross Spectral Density (|Pxy|) and Magnitude-Squared Coherence (Cxy in [0, 1]) with cross-phase tooltips, automatic peak badges, and threshold bands.",
+        builder=_build_csd_thumb,
+    ),
+    GalleryEntry(
+        slug="spectrum",
+        title="Spectrum — Magnitude, Phase & Angle FFT",
+        family="Axis2D",
+        category="6. Signal Processing & Spectra",
+        accent_class="fx-amber",
+        summary="Single-signal FFT amplitude (magnitude_spectrum), continuous unwrapped phase (phase_spectrum), and wrapped angle (angle_spectrum) spectra with clean wrap segmentation.",
+        builder=_build_spectrum_thumb,
+    ),
+    GalleryEntry(
+        slug="correlogram",
+        title="Correlogram — fig.acorr() & fig.xcorr()",
+        family="Axis2D",
+        category="6. Signal Processing & Spectra",
+        accent_class="fx-emerald",
+        summary="Lag-domain autocorrelation (acorr) and cross-correlation (xcorr) lollipop/bar correlograms with 95% statistical confidence bands and automatic period / delay lag callouts.",
+        builder=_build_correlogram_thumb,
     ),
     GalleryEntry(
         slug="radar",

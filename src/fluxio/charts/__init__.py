@@ -6,6 +6,8 @@ from .base import Visual
 from .boxplot import Boxplot, boxplot
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
+from .correlogram import Correlogram, acorr, xcorr
+from .cross_spectrum import CrossSpectrum, cohere, csd
 from .ecdf import Ecdf, ecdf
 from .errorbar import Errorbar, errorbar
 from .eventplot import Eventplot, eventplot
@@ -37,6 +39,7 @@ from .scatter import Scatter, scatter
 from .scatter3d import Scatter3D, scatter3d
 from .sparse import MatrixSparseAccessor, Sparse, sparse
 from .specgram import Specgram, specgram
+from .spectrum import Spectrum, angle_spectrum, magnitude_spectrum, phase_spectrum
 from .stem import Stem
 from .step import Step, stairs, step
 from .streamplot import Streamplot, streamplot
@@ -53,6 +56,8 @@ __all__ = [
     "Boxplot",
     "Colormesh",
     "Contour",
+    "Correlogram",
+    "CrossSpectrum",
     "Ecdf",
     "Errorbar",
     "Eventplot",
@@ -82,6 +87,7 @@ __all__ = [
     "Space3D",
     "Sparse",
     "Specgram",
+    "Spectrum",
     "Stem",
     "Step",
     "Streamplot",
@@ -91,12 +97,16 @@ __all__ = [
     "Violinplot",
     "Visual",
     "Voxels",
+    "acorr",
+    "angle_spectrum",
     "bar3d",
     "barh",
     "boxplot",
+    "cohere",
     "colormesh",
     "contour",
     "contourf",
+    "csd",
     "ecdf",
     "errorbar",
     "eventplot",
@@ -109,8 +119,10 @@ __all__ = [
     "hist",
     "hist2d",
     "image",
+    "magnitude_spectrum",
     "matrix",
     "node_graph",
+    "phase_spectrum",
     "pie",
     "plot",
     "plot3d",
@@ -134,4 +146,5 @@ __all__ = [
     "violinplot",
     "voxels",
     "wireframe",
+    "xcorr",
 ]

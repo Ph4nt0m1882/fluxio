@@ -1936,6 +1936,9 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "voxels",
       "specgram",
       "psd",
+      "spectrum",
+      "cross_spectrum",
+      "correlogram",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3312,6 +3315,53 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         ],
       });
       expect(cell.series[0]!.values[1]).toBe(-3);
+    }
+  });
+
+  it("parses Spectrum, CrossSpectrum, and Correlogram specs and applies live tick updates", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_spec",
+          kind: "spectrum",
+          mode: "angle",
+          units: "deg",
+          series: [
+            { label: "Angle", color: "#38bdf8", freqs: [0, 100, 200], values: [0, 90, -90], peaks: [] },
+          ],
+        },
+        {
+          id: "c_xspec",
+          kind: "cross_spectrum",
+          mode: "cohere",
+          series: [
+            { label: "Coh", color: "#10b981", freqs: [0, 100, 200], values: [0.1, 0.95, 0.2], phase_deg: [0, 45, -10], peaks: [{ freq: 100, value: 0.95 }] },
+          ],
+        },
+        {
+          id: "c_corr",
+          kind: "correlogram",
+          mode: "xcorr",
+          lags: [-2, -1, 0, 1, 2],
+          x: [-2, -1, 0, 1, 2],
+          values: [0.1, 0.2, 0.3, 0.92, 0.15],
+          conf_bound: 0.25,
+          peak_lag: 1,
+          peak_x: 1,
+          peak_val: 0.92,
+        },
+      ],
+    });
+    expect(fig.cells.map((c) => c.kind)).toEqual(["spectrum", "cross_spectrum", "correlogram"]);
+    const corr = fig.cells[2]!;
+    if (corr.kind === "correlogram") {
+      expect(corr.peak_lag).toBe(1);
+      applyTickMessage(fig, {
+        type: "tick",
+        t: 0.2,
+        updates: [{ id: "c_corr", peak_lag: 2, peak_x: 2, peak_val: 0.88 } as never],
+      });
+      expect(corr.peak_lag).toBe(2);
     }
   });
 });

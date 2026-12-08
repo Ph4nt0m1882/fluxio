@@ -25,6 +25,12 @@ CHART_METHOD_ALIASES = {
     "tricontourf": "tricontour",
     "wireframe": "surface",
     "trisurf": "surface",
+    "cohere": "csd",
+    "magnitude_spectrum": "spectrum",
+    "phase_spectrum": "spectrum",
+    "angle_spectrum": "spectrum",
+    "acorr": "correlogram",
+    "xcorr": "correlogram",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",

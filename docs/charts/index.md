@@ -278,6 +278,30 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Welch Power Spectral Density (dB/Hz or linear) with zero-dependency FFT, automatic spectral peak annotations, multi-series comparison, thresholds, and live AudioStream input.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="csd/">
+    <img class="fx-gallery-thumb" src="../assets/charts/csd.png" alt="CrossSpectrum — fig.csd() & fig.cohere()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">CrossSpectrum — fig.csd() & fig.cohere()</h3>
+      <p class="fx-gallery-desc">Two-signal Welch Cross Spectral Density (|Pxy|) and Magnitude-Squared Coherence (Cxy in [0, 1]) with cross-phase tooltips, automatic peak badges, and threshold bands.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-amber" href="spectrum/">
+    <img class="fx-gallery-thumb" src="../assets/charts/spectrum.png" alt="Spectrum — Magnitude, Phase & Angle FFT" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Spectrum — Magnitude, Phase & Angle FFT</h3>
+      <p class="fx-gallery-desc">Single-signal FFT amplitude (magnitude_spectrum), continuous unwrapped phase (phase_spectrum), and wrapped angle (angle_spectrum) spectra with clean wrap segmentation.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-emerald" href="correlogram/">
+    <img class="fx-gallery-thumb" src="../assets/charts/correlogram.png" alt="Correlogram — fig.acorr() & fig.xcorr()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Correlogram — fig.acorr() & fig.xcorr()</h3>
+      <p class="fx-gallery-desc">Lag-domain autocorrelation (acorr) and cross-correlation (xcorr) lollipop/bar correlograms with 95% statistical confidence bands and automatic period / delay lag callouts.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections

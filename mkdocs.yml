@@ -91,6 +91,9 @@ nav:
       - 6. Signal Processing & Spectra:
           - Specgram (STFT, Mel & Live Audio): charts/specgram.md
           - Psd (Welch Power Spectral Density): charts/psd.md
+          - CrossSpectrum (csd & cohere): charts/csd.md
+          - Spectrum (Magnitude, Phase & Angle): charts/spectrum.md
+          - Correlogram (acorr & xcorr): charts/correlogram.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

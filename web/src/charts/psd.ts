@@ -178,7 +178,7 @@ export function renderPsdChart(
         ? [2, 3]
         : [];
 
-  const placedX: number[] = [];
+  const placedBoxes: Array<[number, number]> = [];
 
   for (let idx = 0; idx < cell.series.length; idx++) {
     const sr: PsdSeriesSpec = cell.series[idx]!;
@@ -248,8 +248,8 @@ export function renderPsdChart(
       ctx.strokeStyle = "rgba(255,255,255,0.92)";
       ctx.stroke();
 
-      if (placedX.some((ox) => Math.abs(px - ox) < 46 * fscale)) continue;
-      placedX.push(px);
+      if (placedBoxes.some(([ox, oy]) => Math.abs(px - ox) < 42 * fscale && Math.abs(py - oy) < 16 * fscale)) continue;
+      placedBoxes.push([px, py]);
       const tag = formatFreqLabel(pk.freq);
       const tw = ctx.measureText(tag).width;
       const th = Math.max(10, Math.round(11 * fscale));
