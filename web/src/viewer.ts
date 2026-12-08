@@ -22,6 +22,13 @@ import {
   isAnyChartAnimating,
 } from "./charts/registry";
 import {
+  hitTestSpecgramScrollbar,
+  isSpecgramScrollable,
+  scrollSpecgramByPx,
+  scrollSpecgramByWheel,
+  seekSpecgramScrollbar,
+} from "./charts/specgram";
+import {
   isTriplotMathZoomed,
   panTriplotMath,
   resetTriplotMathZoom,
@@ -489,6 +496,7 @@ export class FluxioViewer {
     let dragging = false;
     let orbitingCellId: string | null = null;
     let mathPanningCellId: string | null = null;
+    let specScrollDrag: { cellId: string; fromScrollbar: boolean } | null = null;
     let comparingCellId: string | null = null;
     let draggingGraphNode: { cellId: string; nodeId: string } | null = null;
     let downClientX = 0;
@@ -551,6 +559,19 @@ export class FluxioViewer {
           this.scheduleDraw(true);
           return;
         }
+        const spHit = hitTestSpecgramScrollbar(worldPt.x, worldPt.y);
+        if (spHit) {
+          if (spHit.part === "track") {
+            seekSpecgramScrollbar(spHit.cellId, worldPt.x);
+            this.scheduleDraw(true);
+          }
+          specScrollDrag = { cellId: spHit.cellId, fromScrollbar: true };
+          lastX = e.clientX;
+          lastY = e.clientY;
+          this.canvas.classList.add("fx-dragging");
+          this.canvas.setPointerCapture(e.pointerId);
+          return;
+        }
       }
 
       const hit = hitTestCell(this.rects, this.viewport, sx, sy);
@@ -578,6 +599,22 @@ export class FluxioViewer {
       ) {
         e.preventDefault();
         mathPanningCellId = hitCell.id;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        this.canvas.classList.add("fx-dragging");
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (
+        hitCell &&
+        hitCell.kind === "specgram" &&
+        e.button === 0 &&
+        !isField2DCellIn3D(hitCell.id) &&
+        isSpecgramScrollable(hitCell.id)
+      ) {
+        e.preventDefault();
+        specScrollDrag = { cellId: hitCell.id, fromScrollbar: false };
         lastX = e.clientX;
         lastY = e.clientY;
         this.canvas.classList.add("fx-dragging");
@@ -638,6 +675,14 @@ export class FluxioViewer {
         orbitField2DCamera(orbitingCellId, dx, dy, defElev, defAzim);
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
         this.scheduleDraw(true);
+      } else if (specScrollDrag) {
+        if (stopPtr) e.stopPropagation();
+        const dx = (e.clientX - lastX) / ((scaleX || 1) * this.viewport.scale);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        scrollSpecgramByPx(specScrollDrag.cellId, dx, specScrollDrag.fromScrollbar);
+        this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        this.scheduleDraw(true);
       } else if (mathPanningCellId) {
         if (stopPtr) e.stopPropagation();
         const dx = (e.clientX - lastX) / ((scaleX || 1) * this.viewport.scale);
@@ -693,6 +738,7 @@ export class FluxioViewer {
         !dragging &&
         !orbitingCellId &&
         !mathPanningCellId &&
+        !specScrollDrag &&
         !comparingCellId &&
         !draggingGraphNode
       ) {
@@ -705,6 +751,7 @@ export class FluxioViewer {
       dragging = false;
       orbitingCellId = null;
       mathPanningCellId = null;
+      specScrollDrag = null;
       comparingCellId = null;
       if (draggingGraphNode) {
         draggingGraphNode = null;
@@ -758,6 +805,20 @@ export class FluxioViewer {
         if (hitCell && hitCell.kind === "triplot" && hitCell.math_zoom) {
           const factor = e.deltaY < 0 ? 1.22 : 1 / 1.22;
           if (zoomTriplotMathAt(hitCell.id, worldPt.x, worldPt.y, factor)) {
+            e.preventDefault();
+            if (stopWheel) e.stopPropagation();
+            this.scheduleDraw(true);
+            return;
+          }
+        }
+        if (
+          hitCell &&
+          hitCell.kind === "specgram" &&
+          !isField2DCellIn3D(hitCell.id) &&
+          isSpecgramScrollable(hitCell.id)
+        ) {
+          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          if (scrollSpecgramByWheel(hitCell.id, delta)) {
             e.preventDefault();
             if (stopWheel) e.stopPropagation();
             this.scheduleDraw(true);

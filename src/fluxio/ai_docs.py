@@ -1603,6 +1603,49 @@ def _build_voxels_thumb() -> Any:
     return fig
 
 
+def _build_specgram_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Specgram — Time-Frequency STFT, Mel Scale & 3D Waterfall",
+        size=(760, 428),
+        theme="dark",
+    )
+    fs = 4096.0
+    n = 4096
+    sig = []
+    for i in range(n):
+        t = i / fs
+        chirp = 0.85 * math.sin(2.0 * math.pi * (140.0 * t + 420.0 * t * t))
+        fm = 0.55 * math.sin(2.0 * math.pi * (1150.0 * t + 35.0 * math.sin(2.0 * math.pi * 3.0 * t)))
+        pulse = (0.75 * math.sin(2.0 * math.pi * 1650.0 * t) * math.exp(-38.0 * (t - 0.52) ** 2))
+        sig.append(chirp + fm + pulse)
+
+    fig[0, 0].style(accent="#f97316", accent_side="left").specgram(
+        sig,
+        fs=fs,
+        nfft=256,
+        noverlap=192,
+        cmap="magma",
+        card_title="STFT Chirp + FM (dB)",
+    )
+    fig[0, 1].style(accent="#a855f7", accent_side="right").specgram(
+        sig,
+        fs=fs,
+        nfft=256,
+        noverlap=192,
+        mode="mel",
+        n_mels=40,
+        view="3d",
+        cmap="inferno",
+        card_title="Mel Waterfall (3D)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1989,6 +2032,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-pink",
         summary="3D volumetric voxel grids [nx][ny][nz] with 6-bit hidden interior face culling, directional shading, boolean/scalar/hex support, and exploded gap views.",
         builder=_build_voxels_thumb,
+    ),
+    GalleryEntry(
+        slug="specgram",
+        title="Specgram — fig.specgram() & AudioStream",
+        family="Field2D",
+        category="6. Signal Processing & Spectra",
+        accent_class="fx-amber",
+        summary="Time-frequency STFT and AI-ready Mel spectrograms with 2D heatmap <-> 3D waterfall view, zero-dependency FFT, and live mic/system PC AudioStream capture.",
+        builder=_build_specgram_thumb,
     ),
     GalleryEntry(
         slug="radar",
@@ -2556,6 +2608,7 @@ def generate_stub_pyi() -> str:
 
     blocks: list[str] = [_STUB_HEADER.rstrip()]
     core_classes: list[type[Any]] = [
+        fx.AudioStream,
         fx.Gradient,
         fx.BackgroundImage,
         fx.Icon,

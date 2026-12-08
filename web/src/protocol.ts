@@ -1935,6 +1935,36 @@ export interface VoxelsCellSpec extends Space3DBaseFields {
   frames: VoxelsFrame[] | null;
 }
 
+export interface SpecgramFrame {
+  nrows: number;
+  ncols: number;
+  x: number[];
+  y: number[];
+  values: number[][];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  vmin: number;
+  vmax: number;
+}
+
+export interface SpecgramCellSpec extends Field2DBaseFields {
+  kind: "specgram";
+  fs: number;
+  nfft: number;
+  window: string;
+  mode: "psd" | "magnitude" | "mel";
+  scale: "db" | "linear";
+  window_sec: number | null;
+  nrows: number;
+  ncols: number;
+  x: number[];
+  y: number[];
+  values: number[][];
+  x_domain: [number, number];
+  y_domain: [number, number];
+  frames: SpecgramFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1968,7 +1998,8 @@ export type CellSpec =
   | Surface3DCellSpec
   | Bar3DCellSpec
   | Quiver3DCellSpec
-  | VoxelsCellSpec;
+  | VoxelsCellSpec
+  | SpecgramCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -5047,6 +5078,58 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "specgram") {
+      const parseSpFr = (frRaw: Record<string, unknown>): SpecgramFrame => {
+        const xs = Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v)) : [];
+        const ys = Array.isArray(frRaw.y) ? frRaw.y.map((v) => Number(v)) : [];
+        const values = Array.isArray(frRaw.values)
+          ? frRaw.values.map((r) => (Array.isArray(r) ? r.map((v) => Number(v)) : []))
+          : [];
+        const xd: [number, number] =
+          Array.isArray(frRaw.x_domain) && frRaw.x_domain.length >= 2
+            ? [Number(frRaw.x_domain[0]), Number(frRaw.x_domain[1])]
+            : [0, 1];
+        const yd: [number, number] =
+          Array.isArray(frRaw.y_domain) && frRaw.y_domain.length >= 2
+            ? [Number(frRaw.y_domain[0]), Number(frRaw.y_domain[1])]
+            : [0, 1];
+        return {
+          nrows: Number(frRaw.nrows ?? values.length),
+          ncols: Number(frRaw.ncols ?? (values[0]?.length ?? 0)),
+          x: xs,
+          y: ys,
+          values,
+          x_domain: xd,
+          y_domain: yd,
+          vmin: Number(frRaw.vmin ?? -80),
+          vmax: Number(frRaw.vmax ?? 0),
+        };
+      };
+      const baseFr = parseSpFr(item);
+      const frames = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseSpFr(f))
+        : null;
+      const modeRaw = String(item.mode ?? "psd").trim().toLowerCase();
+      const mode: "psd" | "magnitude" | "mel" =
+        modeRaw === "mel" || modeRaw === "magnitude" ? modeRaw : "psd";
+      const scaleRaw = String(item.scale ?? "db").trim().toLowerCase();
+      const scale: "db" | "linear" = scaleRaw === "linear" ? "linear" : "db";
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "specgram",
+        fs: Math.max(1e-6, Number(item.fs ?? 1)),
+        nfft: Math.max(8, Number(item.nfft ?? 256)),
+        window: String(item.window ?? "hann"),
+        mode,
+        scale,
+        window_sec: parseOptFiniteNumber(item.window_sec),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -5420,6 +5503,17 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (upd.x_domain) cell.x_domain = upd.x_domain;
       if (upd.y_domain) cell.y_domain = upd.y_domain;
       if (upd.z_domain) cell.z_domain = upd.z_domain;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "specgram") {
+      if (typeof upd.nrows === "number") cell.nrows = upd.nrows;
+      if (typeof upd.ncols === "number") cell.ncols = upd.ncols;
+      if (Array.isArray(upd.x)) cell.x = upd.x;
+      if (Array.isArray(upd.y)) cell.y = upd.y;
+      if (Array.isArray(upd.values))
+        cell.values = upd.values.map((r) => r.map((v) => Number(v ?? 0)));
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
     }

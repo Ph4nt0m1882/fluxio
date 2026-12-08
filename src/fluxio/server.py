@@ -158,6 +158,14 @@ class FluxioLiveServer:
         if action == "pause" and self.playing:
             self._paused_elapsed += time.monotonic() - self._start_time
             self.playing = False
+            stopped_any = False
+            for cell in self.fig.cells:
+                stop_fn = getattr(cell, "stop_recording", None)
+                if callable(stop_fn) and stop_fn():
+                    stopped_any = True
+            if stopped_any:
+                updates = self.fig.evaluate_frame(self._paused_elapsed, step_index=self._step_index)
+                await self._broadcast({"type": "tick", "t": round(self._paused_elapsed, 4), "updates": updates})
             await self._broadcast({"type": "state", "playing": False})
         elif action == "play" and not self.playing:
             self._start_time = time.monotonic()
@@ -233,3 +241,7 @@ class FluxioLiveServer:
             updates = self.fig.evaluate_frame(t, step_index=self._step_index)
             if updates:
                 await self._broadcast({"type": "tick", "t": t, "updates": updates})
+            if any(getattr(c, "recording_finished", False) for c in self.fig.cells):
+                self._paused_elapsed = t
+                self.playing = False
+                await self._broadcast({"type": "state", "playing": False})

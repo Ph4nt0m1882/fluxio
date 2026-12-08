@@ -39,6 +39,7 @@ from .charts import (
     Scatter,
     Scatter3D,
     Sparse,
+    Specgram,
     Stem,
     Step,
     Streamplot,
@@ -303,6 +304,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "bar3d",
     "quiver3d",
     "voxels",
+    "specgram",
     "radar",
     "node_graph",
 )
@@ -2008,6 +2010,11 @@ class Figure:
         Voxels,
         "voxels",
         doc="Add a 3D volumetric voxel grid (`Voxels`) with interior face culling at `(row, col)`.",
+    )
+    specgram = _make_figure_chart_method(
+        Specgram,
+        "specgram",
+        doc="Add a time-frequency STFT / Mel `Specgram` (2D heatmap + 3D waterfall, static or live `AudioStream`) at `(row, col)`.",
     )
 
     def quiver(

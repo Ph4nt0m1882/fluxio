@@ -259,6 +259,19 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 6. Signal Processing & Spectra
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-amber" href="specgram/">
+    <img class="fx-gallery-thumb" src="../assets/charts/specgram.png" alt="Specgram — fig.specgram() & AudioStream" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Specgram — fig.specgram() & AudioStream</h3>
+      <p class="fx-gallery-desc">Time-frequency STFT and AI-ready Mel spectrograms with 2D heatmap <-> 3D waterfall view, zero-dependency FFT, and live mic/system PC AudioStream capture.</p>
+    </div>
+  </a>
+</div>
+
 ## 7. Polar & Projections
 
 <div class="fx-gallery">

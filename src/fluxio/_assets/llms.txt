@@ -48,6 +48,7 @@
 - [`Scatter` — 2D Point Cloud & Radial Overlap Fusion (`fx.Scatter` / `fig.scatter`)](charts/scatter.md)
 - [Scatter3D — 3D Point Clouds, Stems & Embeddings](charts/scatter3d.md)
 - [Sparse — `fx.sparse()` & `Matrix.sparse`](charts/sparse.md)
+- [Specgram — Time-Frequency STFT, Mel Spectrogram & Live Audio](charts/specgram.md)
 - [`Stem` — Discrete Stem & Lollipop Chart (`fx.Stem` / `fig.stem`)](charts/stem.md)
 - [`Step` & `stairs` — Staircase Curves & Binned Interval Steps (`fx.Step` / `fx.step` / `fx.stairs`)](charts/step.md)
 - [Streamplot — `fx.streamplot()` & `fig.streamplot()`](charts/streamplot.md)
@@ -68,6 +69,34 @@ from pathlib import Path
 from typing import Any
 
 NumberSource = int | float | Callable[[float], int | float] | Iterator[int | float]
+
+class AudioStream:
+    """Reusable rolling audio source (`'mic'`, `'system'` PC loopback, or `.wav` file)."""
+    def __init__(self, source: str | Path = 'mic', *, fs: int = 16000, window_sec: float = 3.0, step_sec: float = 0.05, chunk_size: int = 1024, device: str | None = None, accumulate: bool = False, trim_silence: bool = True, silence_threshold: float = 0.004, pad_sec: float = 0.05, auto_stop_silence: float | None = None, save_wav: str | Path | None = None) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def __call__(self, t: float = 0.0) -> list[float]:
+        """Return the current rolling `window_sec` audio buffer at time `t`."""
+        ...
+    @property
+    def mode(self) -> str: ...
+    @property
+    def finished(self) -> bool: ...
+    def stop_recording(self) -> list[float]:
+        """Finalize live cumulative recording: trim trailing silence, save WAV if configured, and stop OS capture."""
+        ...
+    def reset_recording(self) -> None:
+        """Clear accumulated samples and resume listening (used when clicking Reset in the viewer)."""
+        ...
+    def read_all(self) -> tuple[list[float], int]:
+        """Return the full mono buffer and sample rate (for `.wav` files) or the current rolling window."""
+        ...
+    def start(self) -> None:
+        """Start background live audio capture (no-op for `.wav` sources or if already started)."""
+        ...
+    def close(self) -> None:
+        """Stop background capture and release OS audio resources."""
+        ...
 
 class Gradient:
     """Linear or radial multi-stop background gradient."""
@@ -970,6 +999,24 @@ class Sparse(Field2D):
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
 
+class Specgram(Field2D):
+    """Time-frequency STFT / Mel spectrogram (`Visual -> Field2D -> Specgram`)."""
+    def __init__(self, signal: Any, *, fs: float | None = None, nfft: int = 256, noverlap: int | None = None, window: str = 'hann', mode: str = 'psd', scale: str = 'dB', n_mels: int = 64, fmin: float | None = None, fmax: float | None = None, window_sec: float | None = None, cmap: str = 'magma', vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = 'Time (s)', ylabel: str = '', zlabel: str = '', view: str = '2d', elev: float = 34.0, azim: float = -52.0, zscale: float = 1.0, show_grid: bool = False, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (760, 440), theme: str = 'dark', fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def reset_cursor(self) -> None:
+        """Reset any stateful stream/generator cursors to t=0."""
+        ...
+    def stop_recording(self) -> bool:
+        """Finalize an attached cumulative `AudioStream` (trims silence, saves WAV, stops OS capture)."""
+        ...
+    @property
+    def recording_finished(self) -> bool: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+    def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
+
 class Stem(Axis2D):
     """2D discrete stem / lollipop chart (`Visual` -> `Axis2D` -> `Stem`) supporting numeric & categorical inputs,"""
     def __init__(self, x_or_y: Any = None, y: Any = None, *, orientation: str = 'v', baseline: float = 0.0, linestyle: str = 'solid', linewidth: float = 2.0, s: Any = 7.0, sizes: Any = None, color: Any = None, neg_color: str | None = None, cmap: str = 'viridis', marker: Any = 'circle', sort: str | bool | None = None, show_values: bool = False, unit: str = '', precision: int | None = None, alpha: float = 0.92, label: str = '', max_points: int = 120, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True, row: int = 0, col: int = 0, row_span: int = 1, col_span: int = 1) -> None:
@@ -1275,6 +1322,9 @@ class SubplotSlot:
     def voxels(self, filled: Any, *, facecolors: Any = None, edgecolor: str | None = None, cmap: str = 'viridis', color: str | None = None, alpha: float = 0.95, gap: float = 0.0, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = 'X', ylabel: str = 'Y', zlabel: str = 'Z', xlim: Sequence[float] | None = None, ylim: Sequence[float] | None = None, zlim: Sequence[float] | None = None, elev: float = 28.0, azim: float = -52.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Voxels:
         """Add a 3D volumetric voxel grid (`Voxels`) with interior face culling at `(row, col)`."""
         ...
+    def specgram(self, signal: Any, *, fs: float | None = None, nfft: int = 256, noverlap: int | None = None, window: str = 'hann', mode: str = 'psd', scale: str = 'dB', n_mels: int = 64, fmin: float | None = None, fmax: float | None = None, window_sec: float | None = None, cmap: str = 'magma', vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = 'Time (s)', ylabel: str = '', zlabel: str = '', view: str = '2d', elev: float = 34.0, azim: float = -52.0, zscale: float = 1.0, show_grid: bool = False, card_title: str = '', description: str = '', no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Specgram:
+        """Add a time-frequency STFT / Mel `Specgram` (2D heatmap + 3D waterfall, static or live `AudioStream`) at `(row, col)`."""
+        ...
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
@@ -1409,6 +1459,9 @@ class Figure:
     def voxels(self, filled: Any, *, facecolors: Any = None, edgecolor: str | None = None, cmap: str = 'viridis', color: str | None = None, alpha: float = 0.95, gap: float = 0.0, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = 'X', ylabel: str = 'Y', zlabel: str = 'Z', xlim: Sequence[float] | None = None, ylim: Sequence[float] | None = None, zlim: Sequence[float] | None = None, elev: float = 28.0, azim: float = -52.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Voxels:
         """Add a 3D volumetric voxel grid (`Voxels`) with interior face culling at `(row, col)`."""
         ...
+    def specgram(self, signal: Any, *, fs: float | None = None, nfft: int = 256, noverlap: int | None = None, window: str = 'hann', mode: str = 'psd', scale: str = 'dB', n_mels: int = 64, fmin: float | None = None, fmax: float | None = None, window_sec: float | None = None, cmap: str = 'magma', vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = 'Time (s)', ylabel: str = '', zlabel: str = '', view: str = '2d', elev: float = 34.0, azim: float = -52.0, zscale: float = 1.0, show_grid: bool = False, card_title: str = '', description: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Specgram:
+        """Add a time-frequency STFT / Mel `Specgram` (2D heatmap + 3D waterfall, static or live `AudioStream`) at `(row, col)`."""
+        ...
     def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, v_3d: Any = None, w_3d: Any = None, *, x: Any = None, y: Any = None, z: Any = None, w: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = 'Z', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, zlim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Any:
         """Add a 2D `Quiver` vector field (or auto-detect 3D `Quiver3D` for 6-arg `(x, y, z, u, v, w)` or 3D `(U, V, W)`)."""
         ...
@@ -1539,6 +1592,9 @@ def show(fig: Figure | Visual, *, backend: str = 'auto', block: bool = True, hos
     ...
 def sparse(data: Any, *, shape: tuple[int, int] | None = None, precision: float = 0.0, color: str | None = None, cmap: str | None = None, marginals: bool = True, show_stats: bool = True, max_grid: int = 96, card_title: str = '', label: str = '', description: str = '', **figure_kwargs: Any) -> Sparse:
     """Create a standalone 2D `Sparse` structural sparsity diagnostic visualization."""
+    ...
+def specgram(signal: Any, *, fs: float | None = None, nfft: int = 256, noverlap: int | None = None, window: str = 'hann', mode: str = 'psd', scale: str = 'dB', n_mels: int = 64, fmin: float | None = None, fmax: float | None = None, window_sec: float | None = None, cmap: str = 'magma', vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = 'Time (s)', ylabel: str = '', zlabel: str = '', view: str = '2d', elev: float = 34.0, azim: float = -52.0, zscale: float = 1.0, show_grid: bool = False, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (760, 440), theme: str = 'dark', fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Specgram:
+    """Create a standalone time-frequency `Specgram` (STFT or Mel, static or live `AudioStream`)."""
     ...
 def stackplot(x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Plot:
     """Create a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""

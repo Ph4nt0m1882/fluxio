@@ -88,6 +88,8 @@ nav:
           - Bar3D (3D Shaded Prisms): charts/bar3d.md
           - Quiver3D (3D Vector Fields): charts/quiver3d.md
           - Voxels (Volumetric Cubes): charts/voxels.md
+      - 6. Signal Processing & Spectra:
+          - Specgram (STFT, Mel & Live Audio): charts/specgram.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

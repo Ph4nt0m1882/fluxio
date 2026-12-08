@@ -35,6 +35,7 @@ from .radar import Radar, radar
 from .scatter import Scatter, scatter
 from .scatter3d import Scatter3D, scatter3d
 from .sparse import MatrixSparseAccessor, Sparse, sparse
+from .specgram import Specgram, specgram
 from .stem import Stem
 from .step import Step, stairs, step
 from .streamplot import Streamplot, streamplot
@@ -78,6 +79,7 @@ __all__ = [
     "Scene",
     "Space3D",
     "Sparse",
+    "Specgram",
     "Stem",
     "Step",
     "Streamplot",
@@ -116,6 +118,7 @@ __all__ = [
     "scatter",
     "scatter3d",
     "sparse",
+    "specgram",
     "stackplot",
     "stairs",
     "step",

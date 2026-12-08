@@ -32,6 +32,7 @@ import { renderRadarChart } from "./radar";
 import { renderScatterChart } from "./scatter";
 import { renderScatter3DChart } from "./scatter3d";
 import { renderSparseChart } from "./sparse";
+import { renderSpecgramChart } from "./specgram";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
@@ -631,6 +632,24 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.x_domain = fr.x_domain;
       cell.y_domain = fr.y_domain;
       cell.z_domain = fr.z_domain;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+    },
+  },
+  specgram: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderSpecgramChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.nrows = fr.nrows;
+      cell.ncols = fr.ncols;
+      cell.x = fr.x;
+      cell.y = fr.y;
+      cell.values = fr.values;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
       cell.vmin = fr.vmin;
       cell.vmax = fr.vmax;
     },

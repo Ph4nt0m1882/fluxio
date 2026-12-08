@@ -1934,6 +1934,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "bar3d",
       "quiver3d",
       "voxels",
+      "specgram",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3224,6 +3225,45 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     ]);
     for (const c of fig.cells) {
       expect("allow_3d" in c && c.allow_3d).toBe(true);
+    }
+  });
+
+  it("parses Specgram specs (STFT & Mel) and applies live tick updates", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_sp",
+          kind: "specgram",
+          fs: 16000,
+          nfft: 256,
+          mode: "mel",
+          scale: "db",
+          nrows: 2,
+          ncols: 2,
+          x: [0.01, 0.02],
+          y: [100, 1000],
+          values: [
+            [-40, -20],
+            [-30, -10],
+          ],
+          x_domain: [0, 0.03],
+          y_domain: [0, 2000],
+          vmin: -80,
+          vmax: 0,
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("specgram");
+    if (cell.kind === "specgram") {
+      expect(cell.mode).toBe("mel");
+      expect(cell.allow_3d).toBe(true);
+      applyTickMessage(fig, {
+        type: "tick",
+        t: 0.1,
+        updates: [{ id: "c_sp", values: [[-10, -5], [-8, -2]], vmin: -20, vmax: 0 }],
+      });
+      expect(cell.values[1]![1]).toBe(-2);
     }
   });
 });

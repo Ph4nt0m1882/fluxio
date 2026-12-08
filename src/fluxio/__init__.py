@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from pathlib import Path
+from .audio import AudioStream
 from .charts import (
     Axis2D,
     Bar,
@@ -35,6 +36,7 @@ from .charts import (
     Scene,
     Space3D,
     Sparse,
+    Specgram,
     Stem,
     Step,
     Streamplot,
@@ -72,6 +74,7 @@ from .charts import (
     scatter,
     scatter3d,
     sparse,
+    specgram,
     stackplot,
     stairs,
     step,
@@ -111,6 +114,7 @@ __all__ = [
     "SLIDEV_LIGHT_THEME",
     "VALID_ACCENT_SIDES",
     "VALID_VARIANTS",
+    "AudioStream",
     "Axis2D",
     "BackgroundImage",
     "Bar",
@@ -150,6 +154,7 @@ __all__ = [
     "Scene",
     "Space3D",
     "Sparse",
+    "Specgram",
     "Stem",
     "Step",
     "Streamplot",
@@ -198,6 +203,7 @@ __all__ = [
     "setup_slidev",
     "show",
     "sparse",
+    "specgram",
     "stackplot",
     "stairs",
     "step",
