@@ -64,4 +64,5 @@ fx.streamplot(swirling_flow, x=xs, y=ys, density=0.8, cmap="viridis", card_title
 | `color` | `None` | Fixed monochrome streamline color (disables colormap & colorbar by default). |
 | `linewidth` | `1.6` | Numeric stroke width in logical pixels, or `"speed"` for speed-proportional thickness. |
 | `arrowsize` | `1.0` | Directional arrowhead scale factor along streamlines. |
+| `geometry` | `"planar"` | `"planar"` (default) or `"spherical"` (projects streamlines onto an interactive 3D orthographic globe). |
 | `no_bg` | `False` | Transparent background for Slidev decks and overlays. |

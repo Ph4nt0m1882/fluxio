@@ -15,6 +15,7 @@ from ._field2d_render import (
     Field2DPillowFrame,
     Field2DSvgFrame,
     ansi_rgb_fg,
+    project_sphere_point,
     render_field2d_pillow_scaffold,
     render_field2d_svg_scaffold,
 )
@@ -297,6 +298,9 @@ class Quiver(Field2D):
         ylabel: str = "",
         xlim: tuple[float, float] | None = None,
         ylim: tuple[float, float] | None = None,
+        geometry: str = "planar",
+        elev: float = 22.0,
+        azim: float = -20.0,
         show_grid: bool = True,
         card_title: str = "",
         card_subtitle: str = "",
@@ -321,8 +325,11 @@ class Quiver(Field2D):
             theme=theme,
             size=size,
             fps=fps,
-            allow_3d=False,
-            view="2d",
+            allow_3d=(str(geometry).strip().lower() == "spherical"),
+            view="3d" if str(geometry).strip().lower() == "spherical" else "2d",
+            geometry=geometry,
+            elev=elev,
+            azim=azim,
             cmap=cmap,
             colorbar=eff_cbar,
             colorbar_label=colorbar_label,
@@ -440,7 +447,7 @@ class Quiver(Field2D):
             {
                 "kind": "quiver",
                 "resolved_style": resolved,
-                "view": "2d",
+                "view": "3d" if self.geometry == "spherical" else "2d",
                 "use_cmap": self.use_cmap,
                 "arrow_color": self.arrow_color,
                 "normalize": self.normalize,
@@ -490,6 +497,9 @@ def quiver(
     ylabel: str = "",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    geometry: str = "planar",
+    elev: float = 22.0,
+    azim: float = -20.0,
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -525,6 +535,9 @@ def quiver(
         ylabel=ylabel,
         xlim=xlim,
         ylim=ylim,
+        geometry=geometry,
+        elev=elev,
+        azim=azim,
         show_grid=show_grid,
         card_title=card_title,
         card_subtitle=card_subtitle,
@@ -611,6 +624,67 @@ def _render_quiver_pillow(
             fr.pdraw.line([(x0, y0), (bx, by)], fill=col, width=lw)
             fr.pdraw.polygon([(x1, y1), hl, hr], fill=col)
 
+    def _draw_spherical(fr: Field2DPillowFrame, cx: float, cy: float, rad: float) -> None:
+        if fr.pdraw is None:
+            return
+        x_span = max(1e-12, fr.x_max - fr.x_min)
+        y_span = max(1e-12, fr.y_max - fr.y_min)
+        spacing_px = max(20.0 * s, min((cell_dx / x_span) * 1.45 * math.pi * rad, (cell_dy / y_span) * 1.45 * math.pi * rad))
+        eps = 0.012
+
+        for arr in arrows:
+            ax, ay, u, v, mag, cv = (
+                float(arr[0]),
+                float(arr[1]),
+                float(arr[2]),
+                float(arr[3]),
+                float(arr[4]),
+                float(arr[5]),
+            )
+            if mag < 1e-12:
+                continue
+            un = (ax - fr.x_min) / x_span
+            vn = (ay - fr.y_min) / y_span
+            if vn < 0.03 or vn > 0.97:
+                continue
+            px, py, zc = project_sphere_point(un, vn, cx, cy, rad, fr.elev, fr.azim)
+            if zc <= 0.08:
+                continue
+            px2, py2, _ = project_sphere_point(
+                un + eps * (u / mag),
+                vn + eps * (v / mag),
+                cx,
+                cy,
+                rad,
+                fr.elev,
+                fr.azim,
+            )
+            su = px2 - px
+            sv = -(py2 - py)
+            sm = math.hypot(su, sv)
+            if sm < 1e-9:
+                continue
+            geom = _compute_arrow_geometry_px(
+                px,
+                py,
+                (su / sm) * mag,
+                (sv / sm) * mag,
+                mag,
+                max_mag,
+                spacing_px * (0.55 + 0.45 * zc),
+                scale,
+                normalize,
+                pivot,
+            )
+            if geom is None:
+                continue
+            x0, y0, x1, y1, hl, hr = geom
+            col_hex = sample_field_colormap_hex(max(0.0, min(1.0, (cv - vmin) / v_span)), fr.cmap_name) if use_cmap else arrow_col
+            col = fr.rgba(col_hex, alpha)
+            bx, by = 0.5 * (hl[0] + hr[0]), 0.5 * (hl[1] + hr[1])
+            fr.pdraw.line([(x0, y0), (bx, by)], fill=col, width=lw)
+            fr.pdraw.polygon([(x1, y1), hl, hr], fill=col)
+
     render_field2d_pillow_scaffold(
         tdraw,
         cell,
@@ -628,6 +702,7 @@ def _render_quiver_pillow(
         y_domain=y_dom,
         draw_2d=_draw_2d,
         draw_3d=lambda _fr: None,
+        draw_spherical=_draw_spherical,
     )
 
 
@@ -700,6 +775,70 @@ def _render_quiver_svg(
             )
         return parts
 
+    def _draw_spherical(fr: Field2DSvgFrame, cx: float, cy: float, rad: float) -> list[str]:
+        parts: list[str] = []
+        x_span = max(1e-12, fr.x_max - fr.x_min)
+        y_span = max(1e-12, fr.y_max - fr.y_min)
+        spacing_px = max(20.0, min((cell_dx / x_span) * 1.45 * math.pi * rad, (cell_dy / y_span) * 1.45 * math.pi * rad))
+        eps = 0.012
+
+        for arr in arrows:
+            ax, ay, u, v, mag, cv = (
+                float(arr[0]),
+                float(arr[1]),
+                float(arr[2]),
+                float(arr[3]),
+                float(arr[4]),
+                float(arr[5]),
+            )
+            if mag < 1e-12:
+                continue
+            un = (ax - fr.x_min) / x_span
+            vn = (ay - fr.y_min) / y_span
+            if vn < 0.03 or vn > 0.97:
+                continue
+            px, py, zc = project_sphere_point(un, vn, cx, cy, rad, fr.elev, fr.azim)
+            if zc <= 0.08:
+                continue
+            px2, py2, _ = project_sphere_point(
+                un + eps * (u / mag),
+                vn + eps * (v / mag),
+                cx,
+                cy,
+                rad,
+                fr.elev,
+                fr.azim,
+            )
+            su = px2 - px
+            sv = -(py2 - py)
+            sm = math.hypot(su, sv)
+            if sm < 1e-9:
+                continue
+            geom = _compute_arrow_geometry_px(
+                px,
+                py,
+                (su / sm) * mag,
+                (sv / sm) * mag,
+                mag,
+                max_mag,
+                spacing_px * (0.55 + 0.45 * zc),
+                scale,
+                normalize,
+                pivot,
+            )
+            if geom is None:
+                continue
+            x0, y0, x1, y1, hl, hr = geom
+            col_hex = sample_field_colormap_hex(max(0.0, min(1.0, (cv - vmin) / v_span)), fr.cmap_name) if use_cmap else html.escape(arrow_col)
+            bx, by = 0.5 * (hl[0] + hr[0]), 0.5 * (hl[1] + hr[1])
+            parts.append(
+                f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{bx:.1f}" y2="{by:.1f}" '
+                f'stroke="{col_hex}" stroke-width="{lw:.2f}" stroke-opacity="{alpha:.2f}" stroke-linecap="round"/>'
+            )
+            pts = f"{x1:.1f},{y1:.1f} {hl[0]:.1f},{hl[1]:.1f} {hr[0]:.1f},{hr[1]:.1f}"
+            parts.append(f'<polygon points="{pts}" fill="{col_hex}" fill-opacity="{alpha:.2f}"/>')
+        return parts
+
     return render_field2d_svg_scaffold(
         cell,
         cs,
@@ -714,6 +853,7 @@ def _render_quiver_svg(
         cbar_prefix="quiver",
         draw_2d=_draw_2d,
         draw_3d=lambda _fr: [],
+        draw_spherical=_draw_spherical,
     )
 
 

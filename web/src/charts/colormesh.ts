@@ -17,9 +17,13 @@ import {
 } from "./axis2d";
 import { computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
 import {
+  beginSphereClipAndBackdrop,
+  computeSphereViewport,
+  finishSphereGraticuleAndRim,
   getField2DCameraState,
   isCameraEffectively3D,
   projectFieldPoint3D,
+  projectSpherePoint,
   renderField2DColorbar,
   renderField2DToggleBadge,
   sampleFieldColormap,
@@ -255,15 +259,17 @@ export function renderColormeshChart(
   const inkAlpha = isRev ? cs.muted_opacity : 0.85;
   const txtBase = isRev ? cs.reverse_ink : cs.text;
 
+  const isSpherical = cell.geometry === "spherical";
   const cam = getField2DCameraState(
     cell.id,
     cell.view,
     cell.elev,
     cell.azim,
     cell.allow_3d,
+    isSpherical,
   );
   stepField2DCamera(cam);
-  const in3D = isCameraEffectively3D(cam);
+  const in3D = isSpherical || isCameraEffectively3D(cam);
 
   const padX = 20 * s;
   const titleText = cell.label.trim();
@@ -283,7 +289,7 @@ export function renderColormeshChart(
     ctx.restore();
   }
 
-  if (cell.allow_3d) {
+  if (cell.allow_3d && !isSpherical) {
     const badgeX = rect.x + padX + (titleWidth > 0 ? titleWidth + 10 * s : 0);
     renderField2DToggleBadge(ctx, cam, badgeX, rect.y + 11 * s, s, cs, pointerWorld);
   }
@@ -480,6 +486,55 @@ export function renderColormeshChart(
       ctx.restore();
     }
     ctx.restore();
+  } else if (isSpherical) {
+    const vp = computeSphereViewport(area);
+    beginSphereClipAndBackdrop(ctx, vp, cs);
+    const facets: Array<{
+      zAvg: number;
+      pts: Array<{ x: number; y: number }>;
+      mc: MeshCellQuad;
+    }> = [];
+    for (const mc of meshCells) {
+      const p3 = mc.quad.map((q) =>
+        projectSpherePoint((q.x - xMin) / xSpan, (q.y - yMin) / ySpan, vp, cam.elev, cam.azim),
+      );
+      const zs = p3.map((p) => p.z);
+      if (Math.max(...zs) <= 0 || Math.min(...zs) < -0.18) continue;
+      const zAvg = (zs[0]! + zs[1]! + zs[2]! + zs[3]!) * 0.25;
+      facets.push({ zAvg, pts: p3.map((p) => ({ x: p.x, y: p.y })), mc });
+    }
+    facets.sort((a, b) => a.zAvg - b.zAvg);
+    for (const { zAvg, pts, mc } of facets) {
+      const norm = Math.max(0, Math.min(1, (mc.avgVal - vmin) / vSpan));
+      const rgb = sampleFieldColormapRgb(norm, cell.cmap);
+      const col = shadeRgbHex(rgb, 0.52 + 0.48 * Math.max(0, Math.min(1, zAvg)));
+      drawQuad(
+        ctx,
+        pts,
+        rgbaString(col, cell.alpha),
+        edgeCol ? rgbaString(edgeCol, 0.55) : rgbaString(col, cell.alpha),
+        edgeCol ? cell.linewidth : 0.6,
+      );
+      const cx = (pts[0]!.x + pts[1]!.x + pts[2]!.x + pts[3]!.x) * 0.25;
+      const cy = (pts[0]!.y + pts[1]!.y + pts[2]!.y + pts[3]!.y) * 0.25;
+      const xs = mc.quad.map((p) => p.x);
+      const ys = mc.quad.map((p) => p.y);
+      hitCandidates.push({
+        id: `${mc.iy}_${mc.ix}`,
+        target: {
+          iy: mc.iy,
+          ix: mc.ix,
+          val: mc.avgVal,
+          anchorX: cx,
+          anchorY: cy,
+          color: col,
+          quad: pts,
+          xRange: [Math.min(...xs), Math.max(...xs)],
+          yRange: [Math.min(...ys), Math.max(...ys)],
+        },
+      });
+    }
+    finishSphereGraticuleAndRim(ctx, vp, cam.elev, cam.azim, cell.grid, cs);
   } else {
     // 3D orthographic view
     const floorPts = [

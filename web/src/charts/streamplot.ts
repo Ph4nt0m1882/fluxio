@@ -11,7 +11,17 @@ import {
   truncateCanvasText,
 } from "./axis2d";
 import { computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
-import { renderField2DColorbar, sampleFieldColormap } from "./field2d";
+import {
+  beginSphereClipAndBackdrop,
+  computeSphereViewport,
+  finishSphereGraticuleAndRim,
+  getField2DCameraState,
+  projectSpherePoint,
+  renderField2DColorbar,
+  sampleFieldColormap,
+  stepField2DCamera,
+  unprojectSpherePoint,
+} from "./field2d";
 
 export function sampleStreamplotVelocity(
   cell: StreamplotCellSpec,
@@ -87,13 +97,14 @@ export function renderStreamplotChart(
 
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHover);
 
-  const padL = Math.round(44 * fscale);
+  const isSpherical = cell.geometry === "spherical";
+  const padL = Math.round((isSpherical ? 18 : 44) * fscale);
   const hasCbar = Boolean(cell.colorbar);
   const padR = Math.round((hasCbar ? 62 : 18) * fscale);
   const titleText = cell.label || "";
   const hasHeader = titleText.length > 0;
   const padT = Math.round((hasHeader ? 36 : 16) * fscale);
-  const padB = Math.round((cell.xlabel ? 36 : 26) * fscale);
+  const padB = Math.round((isSpherical ? 18 : cell.xlabel ? 36 : 26) * fscale);
 
   if (hasHeader) {
     ctx.save();
@@ -120,6 +131,117 @@ export function renderStreamplotChart(
   const yMax = cell.y_domain[1] > yMin ? cell.y_domain[1] : yMin + 1;
   const xSpan = xMax - xMin;
   const ySpan = yMax - yMin;
+
+  if (isSpherical) {
+    const cam = getField2DCameraState(cell.id, "3d", cell.elev, cell.azim, true, true);
+    stepField2DCamera(cam);
+    const vp = computeSphereViewport({ x: axX, y: axY, width: axW, height: axH });
+    const vmin = cell.vmin ?? 0;
+    const vmax = cell.vmax ?? 1;
+    const vSpan = Math.max(1e-12, vmax - vmin);
+    const maxSpeed = Math.max(1e-9, cell.max_speed);
+    const baseColor = cell.stream_color || cs.accent;
+    const alpha = Math.max(0.1, Math.min(1, cell.alpha));
+    const headLen = Math.max(4.5, 6.8 * cell.arrowsize * fscale);
+    const headW = headLen * 0.44;
+    const eps = 0.014;
+
+    beginSphereClipAndBackdrop(ctx, vp, cs);
+    ctx.lineCap = "round";
+
+    for (const sl of cell.streamlines) {
+      const pts = sl.points;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const p0 = pts[k]!, p1 = pts[k + 1]!;
+        const q0 = projectSpherePoint((p0[0] - xMin) / xSpan, (p0[1] - yMin) / ySpan, vp, cam.elev, cam.azim);
+        const q1 = projectSpherePoint((p1[0] - xMin) / xSpan, (p1[1] - yMin) / ySpan, vp, cam.elev, cam.azim);
+        if (q0.z < 0 || q1.z < 0) continue;
+        const spdM = 0.5 * (p0[2] + p1[2]);
+        const cvM = 0.5 * (p0[3] + p1[3]);
+        const colHex = cell.use_cmap
+          ? sampleFieldColormap(Math.max(0, Math.min(1, (cvM - vmin) / vSpan)), cell.cmap)
+          : baseColor;
+        ctx.strokeStyle = rgbaString(colHex, alpha);
+        ctx.lineWidth = cell.vary_linewidth
+          ? 0.75 + 2.6 * Math.min(1, spdM / maxSpeed)
+          : Math.max(0.7, cell.linewidth);
+        ctx.beginPath();
+        ctx.moveTo(q0.x, q0.y);
+        ctx.lineTo(q1.x, q1.y);
+        ctx.stroke();
+      }
+
+      for (const arr of sl.arrows) {
+        const un = (arr[0] - xMin) / xSpan;
+        const vn = (arr[1] - yMin) / ySpan;
+        const q0 = projectSpherePoint(un, vn, vp, cam.elev, cam.azim);
+        if (q0.z < 0.08) continue;
+        const q1 = projectSpherePoint(un + eps * arr[2], vn + eps * arr[3], vp, cam.elev, cam.azim);
+        const dxPx = q1.x - q0.x;
+        const dyPx = q1.y - q0.y;
+        const dn = Math.hypot(dxPx, dyPx);
+        if (dn < 1e-9) continue;
+        const ux = dxPx / dn, uy = dyPx / dn;
+        const tipX = q0.x + ux * headLen * 0.55;
+        const tipY = q0.y + uy * headLen * 0.55;
+        const bx = tipX - ux * headLen, by = tipY - uy * headLen;
+        const colHex = cell.use_cmap
+          ? sampleFieldColormap(Math.max(0, Math.min(1, (arr[4] - vmin) / vSpan)), cell.cmap)
+          : baseColor;
+        ctx.fillStyle = rgbaString(colHex, Math.min(1, alpha + 0.05));
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(bx - uy * headW, by + ux * headW);
+        ctx.lineTo(bx + uy * headW, by - ux * headW);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    finishSphereGraticuleAndRim(ctx, vp, cam.elev, cam.azim, cell.grid, cs);
+
+    if (hasCbar) {
+      const zTicks = computeAxisTicks(vmin, vmax, 4);
+      renderField2DColorbar(
+        ctx,
+        { x: axX, y: axY, width: axW, height: axH },
+        vmin,
+        vmax,
+        zTicks,
+        cell.cmap,
+        cell.colorbar_label || "|v|",
+        cs,
+        fscale,
+      );
+    }
+
+    if (pointerWorld) {
+      const ray = unprojectSpherePoint(pointerWorld.x, pointerWorld.y, vp, cam.elev, cam.azim);
+      if (ray) {
+        const xv = xMin + ray.u * xSpan;
+        const yv = yMin + ray.v * ySpan;
+        const vel = sampleStreamplotVelocity(cell, xv, yv);
+        if (vel) {
+          const deg = (Math.atan2(vel.v, vel.u) * 180) / Math.PI;
+          renderKeyValueTooltip(ctx, rect, {
+            anchorX: pointerWorld.x,
+            anchorY: pointerWorld.y,
+            accentColor: cs.accent,
+            title: `(${formatTickNumber(xv)}, ${formatTickNumber(yv)})`,
+            rows: [
+              ["|v|", formatTickNumber(vel.speed)],
+              ["(u, v)", `(${formatTickNumber(vel.u)}, ${formatTickNumber(vel.v)})`],
+              ["θ", `${deg.toFixed(1)}°`],
+            ],
+            highlightRowIndex: 0,
+            font: fontFam,
+            alpha: 0.96,
+          });
+        }
+      }
+    }
+    return;
+  }
 
   const toPxX = (xv: number): number => axX + ((xv - xMin) / xSpan) * axW;
   const toPxY = (yv: number): number => axY + axH - ((yv - yMin) / ySpan) * axH;

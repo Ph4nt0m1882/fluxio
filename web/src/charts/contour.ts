@@ -11,7 +11,16 @@ import {
   truncateCanvasText,
 } from "./axis2d";
 import { computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
-import { renderField2DColorbar } from "./field2d";
+import {
+  beginSphereClipAndBackdrop,
+  computeSphereViewport,
+  finishSphereGraticuleAndRim,
+  getField2DCameraState,
+  projectSpherePoint,
+  renderField2DColorbar,
+  stepField2DCamera,
+  unprojectSpherePoint,
+} from "./field2d";
 
 interface PolyVert {
   x: number;
@@ -120,13 +129,14 @@ export function renderContourChart(
 
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHover);
 
-  const padL = Math.round(44 * fscale);
+  const isSpherical = cell.geometry === "spherical";
+  const padL = Math.round((isSpherical ? 18 : 44) * fscale);
   const hasCbar = Boolean(cell.colorbar);
   const padR = Math.round((hasCbar ? 62 : 18) * fscale);
   const titleText = cell.label || "";
   const hasHeader = titleText.length > 0;
   const padT = Math.round((hasHeader ? 36 : 16) * fscale);
-  const padB = Math.round((cell.xlabel ? 36 : 26) * fscale);
+  const padB = Math.round((isSpherical ? 18 : cell.xlabel ? 36 : 26) * fscale);
 
   if (hasHeader) {
     ctx.save();
@@ -151,6 +161,176 @@ export function renderContourChart(
   const xMax = cell.x_domain[1] > xMin ? cell.x_domain[1] : xMin + 1;
   const yMin = cell.y_domain[0];
   const yMax = cell.y_domain[1] > yMin ? cell.y_domain[1] : yMin + 1;
+
+  if (isSpherical) {
+    const cam = getField2DCameraState(cell.id, "3d", cell.elev, cell.azim, true, true);
+    stepField2DCamera(cam);
+    const vp = computeSphereViewport({ x: axX, y: axY, width: axW, height: axH });
+    const xSpan = xMax - xMin;
+    const ySpan = yMax - yMin;
+    const projXY = (xv: number, yv: number) =>
+      projectSpherePoint((xv - xMin) / xSpan, (yv - yMin) / ySpan, vp, cam.elev, cam.azim);
+
+    beginSphereClipAndBackdrop(ctx, vp, cs);
+
+    if (cell.fill && cell.levels.length >= 2 && cell.x.length >= 2 && cell.y.length >= 2) {
+      const xs = cell.x;
+      const ys = cell.y;
+      const vals = cell.values;
+      const levels = cell.levels;
+      const nBands = Math.min(levels.length - 1, cell.band_colors.length);
+      const alpha = Math.max(0.1, Math.min(1, cell.alpha));
+      ctx.lineWidth = 0.7;
+      for (let i = 0; i < ys.length - 1; i++) {
+        const y0 = ys[i]!, y1 = ys[i + 1]!, yc = 0.5 * (y0 + y1);
+        const row0 = vals[i], row1 = vals[i + 1];
+        if (!row0 || !row1) continue;
+        for (let j = 0; j < xs.length - 1; j++) {
+          const v00 = row0[j], v10 = row0[j + 1], v11 = row1[j + 1], v01 = row1[j];
+          if (v00 == null || v10 == null || v11 == null || v01 == null) continue;
+          const x0 = xs[j]!, x1 = xs[j + 1]!, xc = 0.5 * (x0 + x1);
+          const vc = 0.25 * (v00 + v10 + v11 + v01);
+          const p00: PolyVert = { x: x0, y: y0, v: v00 };
+          const p10: PolyVert = { x: x1, y: y0, v: v10 };
+          const p11: PolyVert = { x: x1, y: y1, v: v11 };
+          const p01: PolyVert = { x: x0, y: y1, v: v01 };
+          const pc: PolyVert = { x: xc, y: yc, v: vc };
+          const tris: [PolyVert, PolyVert, PolyVert][] = [
+            [p00, p10, pc],
+            [p10, p11, pc],
+            [p11, p01, pc],
+            [p01, p00, pc],
+          ];
+          for (const tri of tris) {
+            const tMin = Math.min(tri[0].v, tri[1].v, tri[2].v);
+            const tMax = Math.max(tri[0].v, tri[1].v, tri[2].v);
+            for (let b = 0; b < nBands; b++) {
+              const lo = levels[b]!, hi = levels[b + 1]!;
+              if (tMax < lo || tMin > hi) continue;
+              let poly = clipPolyHalfspace(tri, lo, true);
+              if (poly.length >= 3) poly = clipPolyHalfspace(poly, hi, false);
+              if (poly.length >= 3) {
+                const p3 = poly.map((pt) => projXY(pt.x, pt.y));
+                let maxZ = -2, minZ = 2;
+                for (const q of p3) {
+                  if (q.z > maxZ) maxZ = q.z;
+                  if (q.z < minZ) minZ = q.z;
+                }
+                if (maxZ <= 0 || minZ < -0.12) continue;
+                const col = rgbaString(cell.band_colors[b]!, alpha);
+                ctx.fillStyle = col;
+                ctx.strokeStyle = col;
+                ctx.beginPath();
+                ctx.moveTo(p3[0]!.x, p3[0]!.y);
+                for (let k = 1; k < p3.length; k++) ctx.lineTo(p3[k]!.x, p3[k]!.y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (cell.lines || !cell.fill) {
+      const lineOp = cell.fill ? 0.72 : 0.95;
+      ctx.lineWidth = Math.max(0.75, cell.linewidth);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const iso of cell.isolines) {
+        ctx.strokeStyle = rgbaString(iso.color, lineOp);
+        ctx.beginPath();
+        for (const path of iso.paths) {
+          let pen = false;
+          for (const pt of path) {
+            const q = projXY(pt[0], pt[1]);
+            if (q.z >= 0) {
+              if (!pen) {
+                ctx.moveTo(q.x, q.y);
+                pen = true;
+              } else {
+                ctx.lineTo(q.x, q.y);
+              }
+            } else {
+              pen = false;
+            }
+          }
+        }
+        ctx.stroke();
+      }
+    }
+
+    if (cell.clabel) {
+      const fs = Math.max(8.5, Math.round(9.5 * fscale));
+      ctx.font = `700 ${fs}px ${fontFam}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const pillBg = isRev ? cs.accent : cs.text === "#0f172a" || cs.text === "#111827" ? "#f8fafc" : "#0b1120";
+      for (const iso of cell.isolines) {
+        const anchor = iso.label_pos;
+        if (!anchor || anchor.length < 2) continue;
+        const q = projXY(anchor[0], anchor[1]);
+        if (q.z < 0.22) continue;
+        const tw = ctx.measureText(iso.label).width;
+        ctx.fillStyle = rgbaString(pillBg, 0.88);
+        ctx.beginPath();
+        ctx.roundRect(q.x - tw / 2 - 4, q.y - fs / 2 - 2, tw + 8, fs + 4, 3);
+        ctx.fill();
+        ctx.fillStyle = rgbaString(iso.color, 0.98);
+        ctx.fillText(iso.label, q.x, q.y);
+      }
+    }
+
+    finishSphereGraticuleAndRim(ctx, vp, cam.elev, cam.azim, cell.grid, cs);
+
+    if (hasCbar) {
+      const vmin = cell.vmin ?? 0;
+      const vmax = cell.vmax ?? 1;
+      const zTicks = computeAxisTicks(vmin, vmax, 4);
+      renderField2DColorbar(
+        ctx,
+        { x: axX, y: axY, width: axW, height: axH },
+        vmin,
+        vmax,
+        zTicks,
+        cell.cmap,
+        cell.colorbar_label || "",
+        cs,
+        fscale,
+      );
+    }
+
+    if (!pointerWorld) {
+      clearStickyHoverTarget(cell.id);
+      return;
+    }
+    const ray = unprojectSpherePoint(pointerWorld.x, pointerWorld.y, vp, cam.elev, cam.azim);
+    if (!ray) {
+      clearStickyHoverTarget(cell.id);
+      return;
+    }
+    const xv = xMin + ray.u * xSpan;
+    const yv = yMin + ray.v * ySpan;
+    const zv = sampleContourBilinear(cell, xv, yv);
+    if (zv !== null) {
+      renderKeyValueTooltip(ctx, rect, {
+        anchorX: pointerWorld.x,
+        anchorY: pointerWorld.y,
+        accentColor: cs.accent,
+        title: cell.fill ? "Spherical Contourf" : "Spherical Contour",
+        rows: [
+          [cell.colorbar_label || "z", formatTickNumber(zv)],
+          [cell.xlabel || "lon", formatTickNumber(xv)],
+          [cell.ylabel || "lat", formatTickNumber(yv)],
+        ],
+        highlightRowIndex: 0,
+        font: fontFam,
+        alpha: 0.96,
+      });
+    }
+    return;
+  }
 
   const toPxX = (xv: number): number => axX + ((xv - xMin) / (xMax - xMin)) * axW;
   const toPxY = (yv: number): number => axY + axH - ((yv - yMin) / (yMax - yMin)) * axH;

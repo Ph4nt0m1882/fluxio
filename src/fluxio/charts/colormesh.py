@@ -14,6 +14,7 @@ from ._common import DynamicSourceBuffer
 from ._field2d_render import (
     Field2DPillowFrame,
     Field2DSvgFrame,
+    project_sphere_point,
     render_field2d_halfblock_tui,
     render_field2d_pillow_scaffold,
     render_field2d_svg_scaffold,
@@ -340,6 +341,7 @@ class Colormesh(Field2D):
         y: Any = None,
         c: Any = None,
         *,
+        x: Any = None,
         cmap: str = "viridis",
         vmin: float | None = None,
         vmax: float | None = None,
@@ -355,6 +357,7 @@ class Colormesh(Field2D):
         unit: str = "",
         precision: int | None = None,
         view: str = "2d",
+        geometry: str = "planar",
         allow_3d: bool = True,
         elev: float = 38.0,
         azim: float = -52.0,
@@ -385,8 +388,9 @@ class Colormesh(Field2D):
             vmax=vmax,
             allow_3d=allow_3d,
             view=view,
-            elev=elev,
-            azim=azim,
+            geometry=geometry,
+            elev=22.0 if (str(geometry).strip().lower() == "spherical" and elev == 38.0) else elev,
+            azim=-20.0 if (str(geometry).strip().lower() == "spherical" and azim == -52.0) else azim,
             zscale=zscale,
             xlabel=xlabel,
             ylabel=ylabel,
@@ -419,7 +423,10 @@ class Colormesh(Field2D):
         self._static_y: Any = None
         self._static_c: Any = None
         self._dyn_buf = DynamicSourceBuffer()
-        self._bind_inputs(c_or_x, y, c)
+        if c is None and x is not None and y is not None:
+            self._bind_inputs(x, y, c_or_x)
+        else:
+            self._bind_inputs(c_or_x, y, c)
 
     def _bind_inputs(self, c_or_x: Any, y: Any, c: Any) -> None:
         if callable(c_or_x):
@@ -523,6 +530,7 @@ def colormesh(
     y: Any = None,
     c: Any = None,
     *,
+    x: Any = None,
     cmap: str = "viridis",
     vmin: float | None = None,
     vmax: float | None = None,
@@ -538,6 +546,7 @@ def colormesh(
     unit: str = "",
     precision: int | None = None,
     view: str = "2d",
+    geometry: str = "planar",
     allow_3d: bool = True,
     elev: float = 38.0,
     azim: float = -52.0,
@@ -565,6 +574,7 @@ def colormesh(
         c_or_x,
         y,
         c,
+        x=x,
         cmap=cmap,
         vmin=vmin,
         vmax=vmax,
@@ -580,6 +590,7 @@ def colormesh(
         unit=unit,
         precision=precision,
         view=view,
+        geometry=geometry,
         allow_3d=allow_3d,
         elev=elev,
         azim=azim,
@@ -803,6 +814,31 @@ def _render_colormesh_pillow(
             out_col = frame.rgba(str(edge_col), 0.72) if edge_col else frame.rgba("#0f172a", 0.22)
             frame.tdraw.polygon(top_pts, fill=frame.rgba(top_col, alpha), outline=out_col)
 
+    def draw_spherical(frame: Field2DPillowFrame, cx: float, cy: float, rad: float) -> None:
+        if frame.pdraw is None:
+            return
+        x_span = max(1e-12, frame.x_max - frame.x_min)
+        y_span = max(1e-12, frame.y_max - frame.y_min)
+        facets: list[tuple[float, list[tuple[float, float]], float]] = []
+        for _iy, _ix, quad, avg_v, _c4 in mesh_cells:
+            p3 = [
+                project_sphere_point((qx - frame.x_min) / x_span, (qy - frame.y_min) / y_span, cx, cy, rad, frame.elev, frame.azim)
+                for qx, qy in quad
+            ]
+            zs = [pt[2] for pt in p3]
+            if max(zs) <= 0.0 or min(zs) < -0.18:
+                continue
+            facets.append((sum(zs) * 0.25, [(pt[0], pt[1]) for pt in p3], avg_v))
+        facets.sort(key=lambda it: it[0])
+        for z_avg, pts, avg_v in facets:
+            norm = max(0.0, min(1.0, (avg_v - vmin) / v_span))
+            rgb = sample_field_colormap_rgb(norm, frame.cmap_name)
+            shade = 0.52 + 0.48 * max(0.0, min(1.0, z_avg))
+            col_hex = _shade_rgb(rgb, shade)
+            col = frame.rgba(col_hex, alpha)
+            out_col = frame.rgba(str(edge_col), 0.55) if edge_col else col
+            frame.pdraw.polygon(pts, fill=col, outline=out_col)
+
     render_field2d_pillow_scaffold(
         tdraw,
         cell,
@@ -820,6 +856,7 @@ def _render_colormesh_pillow(
         y_domain=y_dom,
         draw_2d=draw_2d,
         draw_3d=draw_3d,
+        draw_spherical=draw_spherical,
     )
 
 
@@ -913,6 +950,35 @@ def _render_colormesh_svg(
             )
         return parts
 
+    def draw_spherical(frame: Field2DSvgFrame, cx: float, cy: float, rad: float) -> list[str]:
+        parts: list[str] = []
+        x_span = max(1e-12, frame.x_max - frame.x_min)
+        y_span = max(1e-12, frame.y_max - frame.y_min)
+        facets: list[tuple[float, list[tuple[float, float]], float]] = []
+        for _iy, _ix, quad, avg_v, _c4 in mesh_cells:
+            p3 = [
+                project_sphere_point((qx - frame.x_min) / x_span, (qy - frame.y_min) / y_span, cx, cy, rad, frame.elev, frame.azim)
+                for qx, qy in quad
+            ]
+            zs = [pt[2] for pt in p3]
+            if max(zs) <= 0.0 or min(zs) < -0.18:
+                continue
+            facets.append((sum(zs) * 0.25, [(pt[0], pt[1]) for pt in p3], avg_v))
+        facets.sort(key=lambda it: it[0])
+        for z_avg, pts, avg_v in facets:
+            norm = max(0.0, min(1.0, (avg_v - vmin) / v_span))
+            rgb = sample_field_colormap_rgb(norm, frame.cmap_name)
+            shade = 0.52 + 0.48 * max(0.0, min(1.0, z_avg))
+            col_hex = _shade_rgb(rgb, shade)
+            pts_s = " ".join(f"{px:.1f},{py:.1f}" for px, py in pts)
+            stroke_attr = (
+                f'stroke="{html.escape(str(edge_col))}" stroke-opacity="0.55" stroke-width="{lw:.2f}"'
+                if edge_col
+                else f'stroke="{col_hex}" stroke-width="0.5"'
+            )
+            parts.append(f'  <polygon points="{pts_s}" fill="{col_hex}" fill-opacity="{alpha:.3f}" {stroke_attr} />')
+        return parts
+
     return render_field2d_svg_scaffold(
         cell,
         cs,
@@ -927,6 +993,7 @@ def _render_colormesh_svg(
         cbar_prefix="cm_cb",
         draw_2d=draw_2d,
         draw_3d=draw_3d,
+        draw_spherical=draw_spherical,
     )
 
 

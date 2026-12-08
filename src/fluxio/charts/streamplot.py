@@ -15,6 +15,7 @@ from ._field2d_render import (
     Field2DPillowFrame,
     Field2DSvgFrame,
     ansi_rgb_fg,
+    project_sphere_point,
     render_field2d_pillow_scaffold,
     render_field2d_svg_scaffold,
 )
@@ -378,6 +379,9 @@ class Streamplot(Field2D):
         ylabel: str = "",
         xlim: tuple[float, float] | None = None,
         ylim: tuple[float, float] | None = None,
+        geometry: str = "planar",
+        elev: float = 22.0,
+        azim: float = -20.0,
         show_grid: bool = True,
         card_title: str = "",
         card_subtitle: str = "",
@@ -398,8 +402,11 @@ class Streamplot(Field2D):
             theme=theme,
             size=size,
             fps=fps,
-            allow_3d=False,
-            view="2d",
+            allow_3d=(str(geometry).strip().lower() == "spherical"),
+            view="3d" if str(geometry).strip().lower() == "spherical" else "2d",
+            geometry=geometry,
+            elev=elev,
+            azim=azim,
             cmap=cmap,
             colorbar=eff_cbar,
             colorbar_label=colorbar_label,
@@ -499,7 +506,7 @@ class Streamplot(Field2D):
             {
                 "kind": "streamplot",
                 "resolved_style": resolved,
-                "view": "2d",
+                "view": "3d" if self.geometry == "spherical" else "2d",
                 "use_cmap": self.use_cmap,
                 "stream_color": self.stream_color,
                 "vary_linewidth": self.vary_linewidth,
@@ -545,6 +552,9 @@ def streamplot(
     ylabel: str = "",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    geometry: str = "planar",
+    elev: float = 22.0,
+    azim: float = -20.0,
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -577,6 +587,9 @@ def streamplot(
         ylabel=ylabel,
         xlim=xlim,
         ylim=ylim,
+        geometry=geometry,
+        elev=elev,
+        azim=azim,
         show_grid=show_grid,
         card_title=card_title,
         card_subtitle=card_subtitle,
@@ -673,6 +686,57 @@ def _render_streamplot_pillow(
                     col_hex = stream_col
                 fr.pdraw.polygon([tip, hl, hr], fill=fr.rgba(col_hex, min(1.0, alpha + 0.05)))
 
+    def _draw_spherical(fr: Field2DPillowFrame, cx: float, cy: float, rad: float) -> None:
+        if fr.pdraw is None:
+            return
+        x_span = max(1e-12, fr.x_max - fr.x_min)
+        y_span = max(1e-12, fr.y_max - fr.y_min)
+        head_len = max(4.5 * s, 6.8 * arrowsize * fr.fscale * s)
+        head_w = head_len * 0.44
+        eps = 0.014
+
+        for sl in streamlines:
+            pts = sl.get("points") or []
+            for k in range(len(pts) - 1):
+                p0, p1 = pts[k], pts[k + 1]
+                x0, y0, z0 = project_sphere_point(
+                    (float(p0[0]) - fr.x_min) / x_span, (float(p0[1]) - fr.y_min) / y_span, cx, cy, rad, fr.elev, fr.azim
+                )
+                x1, y1, z1 = project_sphere_point(
+                    (float(p1[0]) - fr.x_min) / x_span, (float(p1[1]) - fr.y_min) / y_span, cx, cy, rad, fr.elev, fr.azim
+                )
+                if z0 < 0.0 or z1 < 0.0:
+                    continue
+                spd_m = 0.5 * (float(p0[2]) + float(p1[2]))
+                cv_m = 0.5 * (float(p0[3]) + float(p1[3]))
+                col_hex = sample_field_colormap_hex(max(0.0, min(1.0, (cv_m - vmin) / v_span)), fr.cmap_name) if use_cmap else stream_col
+                lw_px = (
+                    max(1, int(round((0.75 + 2.6 * min(1.0, spd_m / max_speed)) * s)))
+                    if vary_lw
+                    else max(1, int(round(base_lw * s)))
+                )
+                fr.pdraw.line([(x0, y0), (x1, y1)], fill=fr.rgba(col_hex, alpha), width=lw_px)
+
+            for arr in sl.get("arrows") or []:
+                ax, ay, tx, ty, cv = float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4])
+                un = (ax - fr.x_min) / x_span
+                vn = (ay - fr.y_min) / y_span
+                px, py, zc = project_sphere_point(un, vn, cx, cy, rad, fr.elev, fr.azim)
+                if zc < 0.08:
+                    continue
+                px2, py2, _ = project_sphere_point(un + eps * tx, vn + eps * ty, cx, cy, rad, fr.elev, fr.azim)
+                dx_px, dy_px = px2 - px, py2 - py
+                dn = math.hypot(dx_px, dy_px)
+                if dn < 1e-9:
+                    continue
+                ux, uy = dx_px / dn, dy_px / dn
+                tip = (px + ux * head_len * 0.55, py + uy * head_len * 0.55)
+                bx, by = tip[0] - ux * head_len, tip[1] - uy * head_len
+                hl = (bx - uy * head_w, by + ux * head_w)
+                hr = (bx + uy * head_w, by - ux * head_w)
+                col_hex = sample_field_colormap_hex(max(0.0, min(1.0, (cv - vmin) / v_span)), fr.cmap_name) if use_cmap else stream_col
+                fr.pdraw.polygon([tip, hl, hr], fill=fr.rgba(col_hex, min(1.0, alpha + 0.05)))
+
     render_field2d_pillow_scaffold(
         tdraw,
         cell,
@@ -690,6 +754,7 @@ def _render_streamplot_pillow(
         y_domain=y_dom,
         draw_2d=_draw_2d,
         draw_3d=lambda _fr: None,
+        draw_spherical=_draw_spherical,
     )
 
 
@@ -768,6 +833,57 @@ def _render_streamplot_svg(
                 parts.append(f'<polygon points="{pts_s}" fill="{col_hex}" fill-opacity="{min(1.0, alpha + 0.05):.2f}"/>')
         return parts
 
+    def _draw_spherical(fr: Field2DSvgFrame, cx: float, cy: float, rad: float) -> list[str]:
+        parts: list[str] = []
+        x_span = max(1e-12, fr.x_max - fr.x_min)
+        y_span = max(1e-12, fr.y_max - fr.y_min)
+        head_len = max(4.5, 6.8 * arrowsize * fr.fscale)
+        head_w = head_len * 0.44
+        eps = 0.014
+
+        for sl in streamlines:
+            pts = sl.get("points") or []
+            for k in range(len(pts) - 1):
+                p0, p1 = pts[k], pts[k + 1]
+                x0, y0, z0 = project_sphere_point(
+                    (float(p0[0]) - fr.x_min) / x_span, (float(p0[1]) - fr.y_min) / y_span, cx, cy, rad, fr.elev, fr.azim
+                )
+                x1, y1, z1 = project_sphere_point(
+                    (float(p1[0]) - fr.x_min) / x_span, (float(p1[1]) - fr.y_min) / y_span, cx, cy, rad, fr.elev, fr.azim
+                )
+                if z0 < 0.0 or z1 < 0.0:
+                    continue
+                spd_m = 0.5 * (float(p0[2]) + float(p1[2]))
+                cv_m = 0.5 * (float(p0[3]) + float(p1[3]))
+                col_hex = sample_field_colormap_hex(max(0.0, min(1.0, (cv_m - vmin) / v_span)), fr.cmap_name) if use_cmap else html.escape(stream_col)
+                lw_v = (0.75 + 2.6 * min(1.0, spd_m / max_speed)) if vary_lw else base_lw
+                parts.append(
+                    f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" '
+                    f'stroke="{col_hex}" stroke-width="{lw_v:.2f}" stroke-opacity="{alpha:.2f}" stroke-linecap="round"/>'
+                )
+
+            for arr in sl.get("arrows") or []:
+                ax, ay, tx, ty, cv = float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]), float(arr[4])
+                un = (ax - fr.x_min) / x_span
+                vn = (ay - fr.y_min) / y_span
+                px, py, zc = project_sphere_point(un, vn, cx, cy, rad, fr.elev, fr.azim)
+                if zc < 0.08:
+                    continue
+                px2, py2, _ = project_sphere_point(un + eps * tx, vn + eps * ty, cx, cy, rad, fr.elev, fr.azim)
+                dx_px, dy_px = px2 - px, py2 - py
+                dn = math.hypot(dx_px, dy_px)
+                if dn < 1e-9:
+                    continue
+                ux, uy = dx_px / dn, dy_px / dn
+                tip_x, tip_y = px + ux * head_len * 0.55, py + uy * head_len * 0.55
+                bx, by = tip_x - ux * head_len, tip_y - uy * head_len
+                hl_x, hl_y = bx - uy * head_w, by + ux * head_w
+                hr_x, hr_y = bx + uy * head_w, by - ux * head_w
+                col_hex = sample_field_colormap_hex(max(0.0, min(1.0, (cv - vmin) / v_span)), fr.cmap_name) if use_cmap else html.escape(stream_col)
+                pts_s = f"{tip_x:.1f},{tip_y:.1f} {hl_x:.1f},{hl_y:.1f} {hr_x:.1f},{hr_y:.1f}"
+                parts.append(f'<polygon points="{pts_s}" fill="{col_hex}" fill-opacity="{min(1.0, alpha + 0.05):.2f}"/>')
+        return parts
+
     return render_field2d_svg_scaffold(
         cell,
         cs,
@@ -782,6 +898,7 @@ def _render_streamplot_svg(
         cbar_prefix="stream",
         draw_2d=_draw_2d,
         draw_3d=lambda _fr: [],
+        draw_spherical=_draw_spherical,
     )
 
 

@@ -27,8 +27,10 @@ from ._field2d_render import (
     ansi_fg,
     ansi_rgb_bg,
     ansi_rgb_fg,
+    project_sphere_point,
     render_field2d_pillow_scaffold,
     render_field2d_svg_scaffold,
+    unproject_sphere_point,
 )
 from .base import register_chart_renderers
 from .families import (
@@ -453,6 +455,7 @@ class Image(Field2D):
         credit: str = "",
         allow_3d: bool = False,
         view: str = "2d",
+        geometry: str = "planar",
         elev: float = 38.0,
         azim: float = -52.0,
         zscale: float = 1.0,
@@ -506,8 +509,9 @@ class Image(Field2D):
             vmax=vmax,
             allow_3d=allow_3d,
             view=view,
-            elev=elev,
-            azim=azim,
+            geometry=geometry,
+            elev=22.0 if (str(geometry).strip().lower() == "spherical" and elev == 38.0) else elev,
+            azim=-20.0 if (str(geometry).strip().lower() == "spherical" and azim == -52.0) else azim,
             zscale=zscale,
             xlabel=xlabel,
             ylabel=ylabel,
@@ -778,6 +782,7 @@ def image(
     credit: str = "",
     allow_3d: bool = False,
     view: str = "2d",
+    geometry: str = "planar",
     elev: float = 38.0,
     azim: float = -52.0,
     zscale: float = 1.0,
@@ -818,6 +823,7 @@ def image(
         credit=credit,
         allow_3d=allow_3d,
         view=view,
+        geometry=geometry,
         elev=elev,
         azim=azim,
         zscale=zscale,
@@ -972,6 +978,60 @@ def _render_image_pillow(
     vmax = float(cell.get("vmax") or 1.0)
     if vmax <= vmin:
         vmax = vmin + 1.0
+
+    # Spherical globe texture mapping via ray-sphere inverse projection
+    if str(cell.get("geometry", "planar")).lower() == "spherical":
+        src_pil = src_im
+        sw, sh = src_pil.size
+        src_px = src_pil.load()
+
+        def draw_spherical_img(frame: Field2DPillowFrame, cx: float, cy: float, rad: float) -> None:
+            if frame.plot_layer is None or src_px is None:
+                return
+            dst_px = frame.plot_layer.load()
+            if dst_px is None:
+                return
+            pw_i, ph_i = frame.plot_layer.size
+            x0 = max(0, int(math.floor(cx - rad)))
+            x1 = min(pw_i - 1, int(math.ceil(cx + rad)))
+            y0 = max(0, int(math.floor(cy - rad)))
+            y1 = min(ph_i - 1, int(math.ceil(cy + rad)))
+            for py_i in range(y0, y1 + 1):
+                for px_i in range(x0, x1 + 1):
+                    hit = unproject_sphere_point(px_i + 0.5, py_i + 0.5, cx, cy, rad, frame.elev, frame.azim)
+                    if hit is None:
+                        continue
+                    u_n, v_n, shade = hit
+                    sx_i = min(sw - 1, max(0, int(round(u_n * (sw - 1)))))
+                    sy_i = min(sh - 1, max(0, int(round((1.0 - v_n) * (sh - 1)))))
+                    r8, g8, b8, a8 = src_px[sx_i, sy_i]
+                    dst_px[px_i, py_i] = (
+                        min(255, int(round(r8 * shade))),
+                        min(255, int(round(g8 * shade))),
+                        min(255, int(round(b8 * shade))),
+                        a8,
+                    )
+
+        render_field2d_pillow_scaffold(
+            tdraw,
+            cell,
+            cs,
+            cw,
+            ch,
+            rw,
+            rh,
+            fscale,
+            s,
+            helpers,
+            vmin=vmin,
+            vmax=vmax,
+            x_domain=(0.0, float(img_w)),
+            y_domain=(0.0, float(img_h)),
+            draw_2d=lambda _f: None,
+            draw_3d=lambda _f: None,
+            draw_spherical=draw_spherical_img,
+        )
+        return
 
     # If 3D relief mode is active on a scalar matrix, delegate to Field2D 3D scaffold
     if is_3d and cell.get("scalar_grid"):
@@ -1367,6 +1427,64 @@ def _render_image_svg(
     vmax = float(cell.get("vmax") or 1.0)
     if vmax <= vmin:
         vmax = vmin + 1.0
+
+    if str(cell.get("geometry", "planar")).lower() == "spherical":
+        src_pil = _png_data_url_to_pil(data_url) if data_url else PILImage.new("RGBA", (16, 16), (22, 78, 160, 255))
+        sw, sh = src_pil.size
+        src_px = src_pil.load()
+
+        def draw_spherical_svg(frame: Field2DSvgFrame, cx: float, cy: float, rad: float) -> list[str]:
+            parts_s: list[str] = []
+            if src_px is None:
+                return parts_s
+            n_lat = min(36, max(12, sh))
+            n_lon = min(72, max(24, sw))
+            facets: list[tuple[float, str, str]] = []
+            for i_lat in range(n_lat):
+                v0 = i_lat / n_lat
+                v1 = (i_lat + 1) / n_lat
+                vm = 0.5 * (v0 + v1)
+                sy_i = min(sh - 1, max(0, int(round((1.0 - vm) * (sh - 1)))))
+                for j_lon in range(n_lon):
+                    u0 = j_lon / n_lon
+                    u1 = (j_lon + 1) / n_lon
+                    um = 0.5 * (u0 + v1 * 0.0 + u1)
+                    p3 = [
+                        project_sphere_point(u0, v0, cx, cy, rad, frame.elev, frame.azim),
+                        project_sphere_point(u1, v0, cx, cy, rad, frame.elev, frame.azim),
+                        project_sphere_point(u1, v1, cx, cy, rad, frame.elev, frame.azim),
+                        project_sphere_point(u0, v1, cx, cy, rad, frame.elev, frame.azim),
+                    ]
+                    zs = [pt[2] for pt in p3]
+                    if max(zs) <= 0.0 or min(zs) < -0.16:
+                        continue
+                    z_avg = sum(zs) * 0.25
+                    sx_i = min(sw - 1, max(0, int(round(um * (sw - 1)))))
+                    r8, g8, b8, _a8 = src_px[sx_i, sy_i]
+                    col_hex = shade_rgb_hex((r8, g8, b8), 0.48 + 0.52 * max(0.0, min(1.0, z_avg)))
+                    pts_s = " ".join(f"{pt[0]:.1f},{pt[1]:.1f}" for pt in p3)
+                    facets.append((z_avg, pts_s, col_hex))
+            facets.sort(key=lambda it: it[0])
+            for _z, pts_s, col_hex in facets:
+                parts_s.append(f'  <polygon points="{pts_s}" fill="{col_hex}" stroke="{col_hex}" stroke-width="0.6" />')
+            return parts_s
+
+        return render_field2d_svg_scaffold(
+            cell,
+            cs,
+            rx,
+            ry,
+            rw,
+            rh,
+            vmin=vmin,
+            vmax=vmax,
+            cbar_prefix="img_sph",
+            x_domain=(0.0, float(img_w)),
+            y_domain=(0.0, float(img_h)),
+            draw_2d=lambda _f: [],
+            draw_3d=lambda _f: [],
+            draw_spherical=draw_spherical_svg,
+        )
 
     if is_3d and cell.get("scalar_grid"):
         grid_vals = cell["scalar_grid"]

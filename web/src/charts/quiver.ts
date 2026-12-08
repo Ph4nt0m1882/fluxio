@@ -11,7 +11,16 @@ import {
   truncateCanvasText,
 } from "./axis2d";
 import { computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
-import { renderField2DColorbar, sampleFieldColormap } from "./field2d";
+import {
+  beginSphereClipAndBackdrop,
+  computeSphereViewport,
+  finishSphereGraticuleAndRim,
+  getField2DCameraState,
+  projectSpherePoint,
+  renderField2DColorbar,
+  sampleFieldColormap,
+  stepField2DCamera,
+} from "./field2d";
 
 export interface QuiverArrowGeom {
   x0: number;
@@ -103,13 +112,14 @@ export function renderQuiverChart(
 
   renderCardSurfaceAndFrame(ctx, rect, cs, rawHover);
 
-  const padL = Math.round(44 * fscale);
+  const isSpherical = cell.geometry === "spherical";
+  const padL = Math.round((isSpherical ? 18 : 44) * fscale);
   const hasCbar = Boolean(cell.colorbar);
   const padR = Math.round((hasCbar ? 62 : 18) * fscale);
   const titleText = cell.label || "";
   const hasHeader = titleText.length > 0;
   const padT = Math.round((hasHeader ? 36 : 16) * fscale);
-  const padB = Math.round((cell.xlabel ? 36 : 26) * fscale);
+  const padB = Math.round((isSpherical ? 18 : cell.xlabel ? 36 : 26) * fscale);
 
   if (hasHeader) {
     ctx.save();
@@ -134,6 +144,93 @@ export function renderQuiverChart(
   const xMax = cell.x_domain[1] > xMin ? cell.x_domain[1] : xMin + 1;
   const yMin = cell.y_domain[0];
   const yMax = cell.y_domain[1] > yMin ? cell.y_domain[1] : yMin + 1;
+
+  if (isSpherical) {
+    const cam = getField2DCameraState(cell.id, "3d", cell.elev, cell.azim, true, true);
+    stepField2DCamera(cam);
+    const vp = computeSphereViewport({ x: axX, y: axY, width: axW, height: axH });
+    const xSpan = xMax - xMin;
+    const ySpan = yMax - yMin;
+    const spacingPx = Math.max(
+      20,
+      Math.min((cell.cell_dx / xSpan) * 1.45 * Math.PI * vp.radius, (cell.cell_dy / ySpan) * 1.45 * Math.PI * vp.radius),
+    );
+    const vmin = cell.vmin ?? 0;
+    const vmax = cell.vmax ?? 1;
+    const vSpan = Math.max(1e-12, vmax - vmin);
+    const baseColor = cell.arrow_color || cs.accent;
+    const alpha = Math.max(0.1, Math.min(1, cell.alpha));
+    const eps = 0.012;
+
+    beginSphereClipAndBackdrop(ctx, vp, cs);
+    ctx.lineWidth = Math.max(0.8, cell.linewidth);
+    ctx.lineCap = "round";
+
+    for (const arr of cell.arrows) {
+      const [ax, ay, u, v, mag, cv] = arr;
+      if (mag < 1e-12) continue;
+      const un = (ax - xMin) / xSpan;
+      const vn = (ay - yMin) / ySpan;
+      if (vn < 0.03 || vn > 0.97) continue;
+      const p0 = projectSpherePoint(un, vn, vp, cam.elev, cam.azim);
+      if (p0.z <= 0.08) continue;
+      const p1 = projectSpherePoint(un + eps * (u / mag), vn + eps * (v / mag), vp, cam.elev, cam.azim);
+      const su = p1.x - p0.x;
+      const sv = -(p1.y - p0.y);
+      const sm = Math.hypot(su, sv);
+      if (sm < 1e-9) continue;
+      const geom = computeQuiverArrowGeom(
+        p0.x,
+        p0.y,
+        (su / sm) * mag,
+        (sv / sm) * mag,
+        mag,
+        cell.max_mag,
+        spacingPx * (0.55 + 0.45 * p0.z),
+        cell.scale,
+        cell.normalize,
+        cell.pivot,
+      );
+      if (!geom) continue;
+      const colHex = cell.use_cmap
+        ? sampleFieldColormap(Math.max(0, Math.min(1, (cv - vmin) / vSpan)), cell.cmap)
+        : baseColor;
+      const col = rgbaString(colHex, alpha);
+      const bx = 0.5 * (geom.hlx + geom.hrx);
+      const by = 0.5 * (geom.hly + geom.hry);
+      ctx.strokeStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(geom.x0, geom.y0);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(geom.x1, geom.y1);
+      ctx.lineTo(geom.hlx, geom.hly);
+      ctx.lineTo(geom.hrx, geom.hry);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    finishSphereGraticuleAndRim(ctx, vp, cam.elev, cam.azim, cell.grid, cs);
+
+    if (hasCbar) {
+      const zTicks = computeAxisTicks(vmin, vmax, 4);
+      renderField2DColorbar(
+        ctx,
+        { x: axX, y: axY, width: axW, height: axH },
+        vmin,
+        vmax,
+        zTicks,
+        cell.cmap,
+        cell.colorbar_label || "|v|",
+        cs,
+        fscale,
+      );
+    }
+    return;
+  }
 
   const toPxX = (xv: number): number => axX + ((xv - xMin) / (xMax - xMin)) * axW;
   const toPxY = (yv: number): number => axY + axH - ((yv - yMin) / (yMax - yMin)) * axH;

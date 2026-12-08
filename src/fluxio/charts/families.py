@@ -639,6 +639,7 @@ FIELD_COLORMAPS: dict[str, tuple[tuple[int, int, int], ...]] = {
 }
 
 VALID_FIELD_VIEWS = ("2d", "3d")
+VALID_FIELD_GEOMETRIES = ("planar", "spherical")
 
 
 def sample_field_colormap_rgb(t: float, cmap_name: str = "viridis") -> tuple[int, int, int]:
@@ -728,6 +729,7 @@ class Field2D(Visual):
         vmax: float | None = None,
         allow_3d: bool = True,
         view: str = "2d",
+        geometry: str = "planar",
         elev: float = 38.0,
         azim: float = -52.0,
         zscale: float = 1.0,
@@ -749,14 +751,25 @@ class Field2D(Visual):
         v_norm = str(view).strip().lower()
         if v_norm not in VALID_FIELD_VIEWS:
             raise ValueError(f"Invalid Field2D view={view!r}. Expected '2d' or '3d'.")
+        g_norm = str(geometry or "planar").strip().lower()
+        if g_norm not in VALID_FIELD_GEOMETRIES:
+            raise ValueError(
+                f"Invalid Field2D geometry={geometry!r}. Expected 'planar' or 'spherical'."
+            )
+        self.geometry = g_norm
         self.cmap = str(cmap).strip().lower() or "viridis"
         self.colorbar = bool(colorbar)
         self.colorbar_label = str(colorbar_label)
         self.vmin = float(vmin) if vmin is not None else None
         self.vmax = float(vmax) if vmax is not None else None
-        self.allow_3d = bool(allow_3d)
-        self.view = v_norm if self.allow_3d else "2d"
-        self.elev = max(8.0, min(89.5, float(elev)))
+        if self.geometry == "spherical":
+            self.allow_3d = True
+            self.view = "3d"
+            self.elev = max(-89.5, min(89.5, float(elev)))
+        else:
+            self.allow_3d = bool(allow_3d)
+            self.view = v_norm if self.allow_3d else "2d"
+            self.elev = max(8.0, min(89.5, float(elev)))
         self.azim = float(azim)
         self.zscale = max(0.1, float(zscale))
         self.xlabel = str(xlabel)
@@ -816,6 +829,7 @@ class Field2D(Visual):
             "vmax": self.vmax,
             "allow_3d": self.allow_3d,
             "view": self.view,
+            "geometry": self.geometry,
             "elev": self.elev,
             "azim": self.azim,
             "zscale": self.zscale,

@@ -15,6 +15,7 @@ from ._common import DynamicSourceBuffer, mix_hex
 from ._field2d_render import (
     Field2DPillowFrame,
     Field2DSvgFrame,
+    project_sphere_point,
     render_field2d_halfblock_tui,
     render_field2d_pillow_scaffold,
     render_field2d_svg_scaffold,
@@ -457,6 +458,9 @@ class Contour(Field2D):
         ylabel: str = "",
         xlim: tuple[float, float] | None = None,
         ylim: tuple[float, float] | None = None,
+        geometry: str = "planar",
+        elev: float = 22.0,
+        azim: float = -20.0,
         show_grid: bool = True,
         card_title: str = "",
         card_subtitle: str = "",
@@ -474,8 +478,11 @@ class Contour(Field2D):
             theme=theme,
             size=size,
             fps=fps,
-            allow_3d=False,
-            view="2d",
+            allow_3d=(str(geometry).strip().lower() == "spherical"),
+            view="3d" if str(geometry).strip().lower() == "spherical" else "2d",
+            geometry=geometry,
+            elev=elev,
+            azim=azim,
             cmap=cmap,
             colorbar=colorbar,
             colorbar_label=colorbar_label,
@@ -609,7 +616,7 @@ class Contour(Field2D):
             {
                 "kind": "contour",
                 "resolved_style": resolved,
-                "view": "2d",
+                "view": "3d" if self.geometry == "spherical" else "2d",
                 "fill": self.fill,
                 "lines": self.lines,
                 "clabel": self.clabel,
@@ -668,6 +675,9 @@ def contour(
     ylabel: str = "",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    geometry: str = "planar",
+    elev: float = 22.0,
+    azim: float = -20.0,
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -699,6 +709,9 @@ def contour(
         ylabel=ylabel,
         xlim=xlim,
         ylim=ylim,
+        geometry=geometry,
+        elev=elev,
+        azim=azim,
         show_grid=show_grid,
         card_title=card_title,
         card_subtitle=card_subtitle,
@@ -731,6 +744,9 @@ def contourf(
     ylabel: str = "",
     xlim: tuple[float, float] | None = None,
     ylim: tuple[float, float] | None = None,
+    geometry: str = "planar",
+    elev: float = 22.0,
+    azim: float = -20.0,
     show_grid: bool = True,
     card_title: str = "",
     card_subtitle: str = "",
@@ -762,6 +778,9 @@ def contourf(
         ylabel=ylabel,
         xlim=xlim,
         ylim=ylim,
+        geometry=geometry,
+        elev=elev,
+        azim=azim,
         show_grid=show_grid,
         card_title=card_title,
         card_subtitle=card_subtitle,
@@ -777,6 +796,179 @@ def contourf(
 # ---------------------------------------------------------------------------
 # Headless Pillow, SVG & Terminal Renderers
 # ---------------------------------------------------------------------------
+
+
+def _draw_contour_spherical_pillow(
+    fr: Field2DPillowFrame,
+    cx: float,
+    cy: float,
+    rad: float,
+    xs: list[float],
+    ys: list[float],
+    values: list[list[float | None]],
+    levels: list[float],
+    band_colors: list[str],
+    isolines: list[dict[str, Any]],
+    fill_on: bool,
+    lines_on: bool,
+    clabel_on: bool,
+    lw: int,
+    alpha: float,
+    cs: Mapping[str, Any],
+    s: float,
+    load_font: Any,
+) -> None:
+    if fr.pdraw is None:
+        return
+    x_span = max(1e-12, fr.x_max - fr.x_min)
+    y_span = max(1e-12, fr.y_max - fr.y_min)
+
+    def _proj_xy(xv: float, yv: float) -> tuple[float, float, float]:
+        un = (xv - fr.x_min) / x_span
+        vn = (yv - fr.y_min) / y_span
+        return project_sphere_point(un, vn, cx, cy, rad, fr.elev, fr.azim)
+
+    if fill_on and len(levels) >= 2 and len(xs) >= 2 and len(ys) >= 2:
+        for b_idx, poly in _iter_filled_band_polygons(xs, ys, values, levels):
+            if b_idx >= len(band_colors):
+                continue
+            p3 = [_proj_xy(px, py) for px, py in poly]
+            if max(pt[2] for pt in p3) <= 0.0 or min(pt[2] for pt in p3) < -0.12:
+                continue
+            pts = [(pt[0], pt[1]) for pt in p3]
+            col = fr.rgba(band_colors[b_idx], alpha)
+            fr.pdraw.polygon(pts, fill=col, outline=col)
+
+    if lines_on or not fill_on:
+        line_alpha = 0.72 if fill_on else 0.95
+        for iso in isolines:
+            col_hex = str(iso.get("color", "#38bdf8"))
+            col = fr.rgba(col_hex, line_alpha)
+            for path in iso.get("paths") or []:
+                seg: list[tuple[float, float]] = []
+                for pt in path:
+                    px, py, zc = _proj_xy(float(pt[0]), float(pt[1]))
+                    if zc >= 0.0:
+                        seg.append((px, py))
+                    else:
+                        if len(seg) >= 2:
+                            fr.pdraw.line(seg, fill=col, width=lw, joint="curve")
+                        seg = []
+                if len(seg) >= 2:
+                    fr.pdraw.line(seg, fill=col, width=lw, joint="curve")
+
+    if clabel_on:
+        f_lbl = load_font(max(8, int(round(9.5 * fr.fscale * s))), bold=True, mono=fr.is_mono)
+        bg_hex = "#0b1120" if cs.get("text", "#f8fafc") in ("#f8fafc", "#ffffff", "#e2e8f0") else "#f8fafc"
+        if fr.is_rev:
+            bg_hex = str(cs.get("accent", "#0f172a"))
+        for iso in isolines:
+            anchor = iso.get("label_pos")
+            if not anchor or len(anchor) < 2:
+                continue
+            px, py, zc = _proj_xy(float(anchor[0]), float(anchor[1]))
+            if zc < 0.22:
+                continue
+            txt = str(iso.get("label", ""))
+            tb = fr.pdraw.textbbox((0, 0), txt, font=f_lbl)
+            tw = tb[2] - tb[0]
+            th = tb[3] - tb[1]
+            pad_x, pad_y = 3.5 * s, 1.8 * s
+            fr.pdraw.rounded_rectangle(
+                [px - tw / 2 - pad_x, py - th / 2 - pad_y, px + tw / 2 + pad_x, py + th / 2 + pad_y],
+                radius=3.0 * s,
+                fill=fr.rgba(bg_hex, 0.86),
+            )
+            fr.pdraw.text((px, py), txt, fill=fr.rgba(str(iso.get("color", "#f8fafc")), 0.98), font=f_lbl, anchor="mm")
+
+
+def _draw_contour_spherical_svg(
+    fr: Field2DSvgFrame,
+    cx: float,
+    cy: float,
+    rad: float,
+    xs: list[float],
+    ys: list[float],
+    values: list[list[float | None]],
+    levels: list[float],
+    band_colors: list[str],
+    isolines: list[dict[str, Any]],
+    fill_on: bool,
+    lines_on: bool,
+    clabel_on: bool,
+    lw: float,
+    alpha: float,
+    cs: Mapping[str, Any],
+) -> list[str]:
+    parts: list[str] = []
+    x_span = max(1e-12, fr.x_max - fr.x_min)
+    y_span = max(1e-12, fr.y_max - fr.y_min)
+
+    def _proj_xy(xv: float, yv: float) -> tuple[float, float, float]:
+        return project_sphere_point((xv - fr.x_min) / x_span, (yv - fr.y_min) / y_span, cx, cy, rad, fr.elev, fr.azim)
+
+    if fill_on and len(levels) >= 2 and len(xs) >= 2 and len(ys) >= 2:
+        for b_idx, poly in _iter_filled_band_polygons(xs, ys, values, levels):
+            if b_idx >= len(band_colors):
+                continue
+            p3 = [_proj_xy(px, py) for px, py in poly]
+            if max(pt[2] for pt in p3) <= 0.0 or min(pt[2] for pt in p3) < -0.12:
+                continue
+            pts_str = " ".join(f"{pt[0]:.1f},{pt[1]:.1f}" for pt in p3)
+            col = band_colors[b_idx]
+            parts.append(
+                f'<polygon points="{pts_str}" fill="{col}" fill-opacity="{alpha:.2f}" '
+                f'stroke="{col}" stroke-width="0.6" stroke-opacity="{alpha:.2f}"/>'
+            )
+
+    if lines_on or not fill_on:
+        line_op = 0.72 if fill_on else 0.95
+        for iso in isolines:
+            col = html.escape(str(iso.get("color", "#38bdf8")))
+            for path in iso.get("paths") or []:
+                seg: list[str] = []
+                for pt in path:
+                    px, py, zc = _proj_xy(float(pt[0]), float(pt[1]))
+                    if zc >= 0.0:
+                        seg.append(f"{px:.1f},{py:.1f}")
+                    else:
+                        if len(seg) >= 2:
+                            parts.append(
+                                f'<polyline points="{" ".join(seg)}" fill="none" stroke="{col}" '
+                                f'stroke-width="{lw:.2f}" stroke-opacity="{line_op:.2f}" stroke-linecap="round"/>'
+                            )
+                        seg = []
+                if len(seg) >= 2:
+                    parts.append(
+                        f'<polyline points="{" ".join(seg)}" fill="none" stroke="{col}" '
+                        f'stroke-width="{lw:.2f}" stroke-opacity="{line_op:.2f}" stroke-linecap="round"/>'
+                    )
+
+    if clabel_on:
+        bg_hex = "#0b1120" if cs.get("text", "#f8fafc") in ("#f8fafc", "#ffffff", "#e2e8f0") else "#f8fafc"
+        if fr.is_rev:
+            bg_hex = html.escape(str(cs.get("accent", "#0f172a")))
+        fs = max(8.5, 9.5 * fr.fscale)
+        for iso in isolines:
+            anchor = iso.get("label_pos")
+            if not anchor or len(anchor) < 2:
+                continue
+            px, py, zc = _proj_xy(float(anchor[0]), float(anchor[1]))
+            if zc < 0.22:
+                continue
+            txt = html.escape(str(iso.get("label", "")))
+            tw = max(14.0, len(txt) * fs * 0.62)
+            th = fs + 4.0
+            lcol = html.escape(str(iso.get("color", "#f8fafc")))
+            parts.append(
+                f'<rect x="{px - tw / 2 - 3:.1f}" y="{py - th / 2:.1f}" '
+                f'width="{tw + 6:.1f}" height="{th:.1f}" rx="3" fill="{bg_hex}" fill-opacity="0.86"/>'
+            )
+            parts.append(
+                f'<text x="{px:.1f}" y="{py + fs * 0.35:.1f}" fill="{lcol}" '
+                f'font-size="{fs:.1f}" font-weight="700" text-anchor="middle">{txt}</text>'
+            )
+    return parts
 
 
 def _render_contour_pillow(
@@ -878,6 +1070,9 @@ def _render_contour_pillow(
         y_domain=y_dom,
         draw_2d=_draw_2d,
         draw_3d=lambda _fr: None,
+        draw_spherical=lambda fr, cx, cy, rad: _draw_contour_spherical_pillow(
+            fr, cx, cy, rad, xs, ys, values, levels, band_colors, isolines, fill_on, lines_on, clabel_on, lw, alpha, cs, s, load_font
+        ),
     )
 
 
@@ -980,6 +1175,9 @@ def _render_contour_svg(
         cbar_prefix="contour",
         draw_2d=_draw_2d,
         draw_3d=lambda _fr: [],
+        draw_spherical=lambda fr, cx, cy, rad: _draw_contour_spherical_svg(
+            fr, cx, cy, rad, xs, ys, values, levels, band_colors, isolines, fill_on, lines_on, clabel_on, lw, alpha, cs
+        ),
     )
 
 

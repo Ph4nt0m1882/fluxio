@@ -69,6 +69,14 @@ import { sampleContourBilinear } from "../src/charts/contour";
 import { computeQuiverArrowGeom } from "../src/charts/quiver";
 import { sampleStreamplotVelocity } from "../src/charts/streamplot";
 import {
+  computeSphereViewport as computeSphereVpTest,
+  getField2DCameraState as getCamTest,
+  orbitField2DCamera as orbitCamTest,
+  projectSpherePoint as projSphereTest,
+  resetAllField2DCameras as resetCamsTest,
+  unprojectSpherePoint as unprojSphereTest,
+} from "../src/charts/field2d";
+import {
   projectFieldPoint3D,
   sampleFieldColormap,
   toggleField2DCamera,
@@ -3000,6 +3008,52 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_sp2", max_speed: 6.2 }],
       });
       expect(cSt.max_speed).toBe(6.2);
+    }
+  });
+
+  it("supports Field2D spherical geometry projection, inverse ray-hit, and pole-to-pole orbit", () => {
+    resetCamsTest();
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_globe",
+          kind: "contour",
+          geometry: "spherical",
+          elev: -25,
+          azim: 40,
+          x: [-180, 180],
+          y: [-90, 90],
+          values: [
+            [0, 1],
+            [1, 2],
+          ],
+          levels: [0.5, 1.5],
+          band_colors: ["#38bdf8"],
+          isolines: [],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("contour");
+    if (cell.kind === "contour") {
+      expect(cell.geometry).toBe("spherical");
+      expect(cell.allow_3d).toBe(true);
+      expect(cell.view).toBe("3d");
+      expect(cell.elev).toBe(-25);
+
+      const vp = computeSphereVpTest({ x: 0, y: 0, width: 300, height: 240 });
+      const p = projSphereTest(0.62, 0.35, vp, -25, 40);
+      expect(p.z).toBeGreaterThan(0.5);
+      const inv = unprojSphereTest(p.x, p.y, vp, -25, 40);
+      expect(inv).not.toBeNull();
+      expect(inv!.u).toBeCloseTo(0.62, 4);
+      expect(inv!.v).toBeCloseTo(0.35, 4);
+
+      const st = getCamTest("c_globe", "3d", -25, 40, true, true);
+      expect(st.spherical).toBe(true);
+      orbitCamTest("c_globe", 20, -80, -25, 40);
+      expect(st.elev).toBeLessThan(-25);
+      expect(st.elev).toBeGreaterThanOrEqual(-89.5);
     }
   });
 });

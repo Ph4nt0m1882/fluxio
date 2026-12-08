@@ -51,6 +51,7 @@ export interface Field2DBaseFields extends BaseCellFields {
   vmax: number | null;
   allow_3d: boolean;
   view: Field2DViewMode;
+  geometry: "planar" | "spherical";
   elev: number;
   azim: number;
   zscale: number;
@@ -534,6 +535,7 @@ export interface Hist2DCellSpec {
   alpha: number;
   allow_3d: boolean;
   view: Field2DViewMode;
+  geometry: "planar" | "spherical";
   elev: number;
   azim: number;
   zscale: number;
@@ -672,6 +674,7 @@ export interface HexbinCellSpec {
   alpha: number;
   allow_3d: boolean;
   view: Field2DViewMode;
+  geometry: "planar" | "spherical";
   elev: number;
   azim: number;
   zscale: number;
@@ -1960,11 +1963,20 @@ function parseField2DBaseFields(
   idx: number,
   styleObj: CellStyleOverride | null,
 ): Field2DBaseFields {
-  const allow_3d = Boolean(item.allow_3d ?? true);
+  const geomRaw = String(item.geometry ?? "planar").trim().toLowerCase();
+  const geometry: "planar" | "spherical" = geomRaw === "spherical" ? "spherical" : "planar";
+  const allow_3d = geometry === "spherical" ? true : Boolean(item.allow_3d ?? true);
   const view: Field2DViewMode =
-    allow_3d && String(item.view ?? "2d").trim().toLowerCase() === "3d"
+    geometry === "spherical" ||
+    (allow_3d && String(item.view ?? "2d").trim().toLowerCase() === "3d")
       ? "3d"
       : "2d";
+  const elevNum = Number(item.elev ?? (geometry === "spherical" ? 22 : 38));
+  const elev =
+    geometry === "spherical"
+      ? Math.max(-89.5, Math.min(89.5, elevNum))
+      : Math.max(8, Math.min(89.5, elevNum));
+  const azim = Number(item.azim ?? (geometry === "spherical" ? -20 : -52));
   return {
     ...parseBaseCellFields(item, idx, styleObj),
     cmap: String(item.cmap ?? "viridis").trim().toLowerCase() || "viridis",
@@ -1974,8 +1986,9 @@ function parseField2DBaseFields(
     vmax: parseOptFiniteNumber(item.vmax),
     allow_3d,
     view,
-    elev: Math.max(8, Math.min(89.5, Number(item.elev ?? 38))),
-    azim: Number(item.azim ?? -52),
+    geometry,
+    elev,
+    azim,
     zscale: Math.max(0.1, Number(item.zscale ?? 1)),
     xlabel: String(item.xlabel ?? ""),
     ylabel: String(item.ylabel ?? ""),
@@ -4056,11 +4069,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
             .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
             .map((f) => parseCFrame(f))
         : null;
+      const fBase = parseField2DBaseFields(item, idx, styleObj);
       return {
-        ...parseField2DBaseFields(item, idx, styleObj),
+        ...fBase,
         kind: "contour",
-        allow_3d: false,
-        view: "2d",
+        allow_3d: fBase.geometry === "spherical",
+        view: fBase.geometry === "spherical" ? "3d" : "2d",
         fill: Boolean(item.fill ?? false),
         lines: Boolean(item.lines ?? !item.fill),
         clabel: Boolean(item.clabel ?? false),
@@ -4113,11 +4127,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       const pivRaw = String(item.pivot ?? "mid").toLowerCase();
       const pivot: "tail" | "mid" | "tip" =
         pivRaw === "tail" || pivRaw === "tip" ? pivRaw : "mid";
+      const fBase = parseField2DBaseFields(item, idx, styleObj);
       return {
-        ...parseField2DBaseFields(item, idx, styleObj),
+        ...fBase,
         kind: "quiver",
-        allow_3d: false,
-        view: "2d",
+        allow_3d: fBase.geometry === "spherical",
+        view: fBase.geometry === "spherical" ? "3d" : "2d",
         use_cmap: Boolean(item.use_cmap ?? true),
         arrow_color: typeof item.arrow_color === "string" ? item.arrow_color : null,
         normalize: Boolean(item.normalize ?? false),
@@ -4187,11 +4202,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
             .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
             .map((f) => parseSpFrame(f))
         : null;
+      const fBase = parseField2DBaseFields(item, idx, styleObj);
       return {
-        ...parseField2DBaseFields(item, idx, styleObj),
+        ...fBase,
         kind: "streamplot",
-        allow_3d: false,
-        view: "2d",
+        allow_3d: fBase.geometry === "spherical",
+        view: fBase.geometry === "spherical" ? "3d" : "2d",
         use_cmap: Boolean(item.use_cmap ?? true),
         stream_color: typeof item.stream_color === "string" ? item.stream_color : null,
         vary_linewidth: Boolean(item.vary_linewidth ?? false),

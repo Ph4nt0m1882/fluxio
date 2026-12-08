@@ -115,6 +115,7 @@ export interface Field2DCameraState {
   lastStepMs: number;
   animating: boolean;
   allow3d: boolean;
+  spherical: boolean;
   toggleRect: { x: number; y: number; width: number; height: number } | null;
 }
 
@@ -135,10 +136,11 @@ export function getField2DCameraState(
   defaultElev3D = 38,
   defaultAzim3D = -52,
   allow3d = true,
+  spherical = false,
 ): Field2DCameraState {
   let st = cameraRegistry.get(cellId);
   if (!st) {
-    const startIn3D = allow3d && initialView === "3d";
+    const startIn3D = spherical || (allow3d && initialView === "3d");
     const e0 = startIn3D ? defaultElev3D : 90;
     const a0 = startIn3D ? defaultAzim3D : -90;
     st = {
@@ -151,13 +153,15 @@ export function getField2DCameraState(
       savedAzim3D: defaultAzim3D,
       lastStepMs: typeof performance !== "undefined" ? performance.now() : 0,
       animating: false,
-      allow3d,
+      allow3d: spherical || allow3d,
+      spherical,
       toggleRect: null,
     };
     cameraRegistry.set(cellId, st);
   }
-  st.allow3d = allow3d;
-  if (!allow3d && st.mode !== "2d") {
+  if (spherical) st.spherical = true;
+  st.allow3d = st.spherical || allow3d;
+  if (!st.allow3d && st.mode !== "2d") {
     st.mode = "2d";
     st.elev = 90;
     st.azim = -90;
@@ -224,7 +228,8 @@ export function orbitField2DCamera(
     st.mode = "3d";
   }
   const nextAzim = st.azim - dxPx * 0.58;
-  const nextElev = Math.max(10, Math.min(89.5, st.elev + dyPx * 0.46));
+  const minElev = st.spherical ? -89.5 : 10;
+  const nextElev = Math.max(minElev, Math.min(89.5, st.elev + dyPx * 0.46));
   st.azim = nextAzim;
   st.elev = nextElev;
   st.targetAzim = nextAzim;
@@ -396,5 +401,161 @@ export function renderField2DColorbar(
     ctx.textBaseline = "bottom";
     ctx.fillText(colorbarLabel, cbX + cbW, cbY - 3 * s);
   }
+  ctx.restore();
+}
+
+// --- Spherical Orthographic Globe Projection Helpers (`geometry === "spherical"`) ---
+
+export interface SphereViewport {
+  cx: number;
+  cy: number;
+  radius: number;
+}
+
+export function computeSphereViewport(area: PlotArea): SphereViewport {
+  return {
+    cx: area.x + area.width * 0.5,
+    cy: area.y + area.height * 0.5,
+    radius: Math.max(16, 0.46 * Math.min(area.width, area.height)),
+  };
+}
+
+export function projectSpherePoint(
+  uNorm: number,
+  vNorm: number,
+  vp: SphereViewport,
+  elevDeg: number,
+  azimDeg: number,
+): { x: number; y: number; z: number } {
+  const lon = (2 * uNorm - 1) * Math.PI;
+  const lat = (vNorm - 0.5) * Math.PI;
+  const phi0 = (elevDeg * Math.PI) / 180;
+  const lam0 = (azimDeg * Math.PI) / 180;
+  const dlam = lon - lam0;
+
+  const cosLat = Math.cos(lat);
+  const sinLat = Math.sin(lat);
+  const cosP0 = Math.cos(phi0);
+  const sinP0 = Math.sin(phi0);
+  const cosDl = Math.cos(dlam);
+  const sinDl = Math.sin(dlam);
+
+  const xCam = cosLat * sinDl;
+  const yCam = cosP0 * sinLat - sinP0 * cosLat * cosDl;
+  const zCam = sinP0 * sinLat + cosP0 * cosLat * cosDl;
+  return {
+    x: vp.cx + vp.radius * xCam,
+    y: vp.cy - vp.radius * yCam,
+    z: zCam,
+  };
+}
+
+export function unprojectSpherePoint(
+  px: number,
+  py: number,
+  vp: SphereViewport,
+  elevDeg: number,
+  azimDeg: number,
+): { u: number; v: number; shade: number } | null {
+  const invR = 1 / Math.max(1e-9, vp.radius);
+  const nx = (px - vp.cx) * invR;
+  const ny = -(py - vp.cy) * invR;
+  const r2 = nx * nx + ny * ny;
+  if (r2 > 1) return null;
+  const nz = Math.sqrt(Math.max(0, 1 - r2));
+
+  const phi0 = (elevDeg * Math.PI) / 180;
+  const lam0 = (azimDeg * Math.PI) / 180;
+  const cosP0 = Math.cos(phi0);
+  const sinP0 = Math.sin(phi0);
+
+  const sinLat = Math.max(-1, Math.min(1, ny * cosP0 + nz * sinP0));
+  const lat = Math.asin(sinLat);
+  let lon = lam0 + Math.atan2(nx, nz * cosP0 - ny * sinP0);
+  lon = ((((lon + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+
+  const u = Math.max(0, Math.min(1, (lon / Math.PI + 1) * 0.5));
+  const v = Math.max(0, Math.min(1, lat / Math.PI + 0.5));
+  const dotL = Math.max(0, -0.38 * nx + 0.42 * ny + 0.824 * nz);
+  return { u, v, shade: 0.34 + 0.66 * dotL };
+}
+
+export function beginSphereClipAndBackdrop(
+  ctx: CanvasRenderingContext2D,
+  vp: SphereViewport,
+  cs: ResolvedCellStyle,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(vp.cx, vp.cy, vp.radius, 0, Math.PI * 2);
+  ctx.fillStyle =
+    cs.variant === "reverse"
+      ? rgbaString(cs.reverse_ink, 0.16)
+      : rgbaString("#0b1326", 0.92);
+  ctx.fill();
+  ctx.clip();
+}
+
+export function finishSphereGraticuleAndRim(
+  ctx: CanvasRenderingContext2D,
+  vp: SphereViewport,
+  elevDeg: number,
+  azimDeg: number,
+  showGrid: boolean,
+  cs: ResolvedCellStyle,
+): void {
+  if (showGrid) {
+    ctx.strokeStyle =
+      cs.variant === "reverse"
+        ? rgbaString(cs.reverse_ink, 0.24)
+        : rgbaString("#f8fafc", 0.22);
+    ctx.lineWidth = 0.9;
+    for (const latDeg of [-60, -30, 0, 30, 60]) {
+      const vn = (latDeg + 90) / 180;
+      ctx.beginPath();
+      let penDown = false;
+      for (let k = 0; k <= 72; k++) {
+        const pt = projectSpherePoint(k / 72, vn, vp, elevDeg, azimDeg);
+        if (pt.z >= 0) {
+          if (!penDown) {
+            ctx.moveTo(pt.x, pt.y);
+            penDown = true;
+          } else {
+            ctx.lineTo(pt.x, pt.y);
+          }
+        } else {
+          penDown = false;
+        }
+      }
+      ctx.stroke();
+    }
+    for (let lonDeg = -150; lonDeg <= 180; lonDeg += 30) {
+      const un = (lonDeg + 180) / 360;
+      ctx.beginPath();
+      let penDown = false;
+      for (let k = 0; k <= 48; k++) {
+        const pt = projectSpherePoint(un, k / 48, vp, elevDeg, azimDeg);
+        if (pt.z >= 0) {
+          if (!penDown) {
+            ctx.moveTo(pt.x, pt.y);
+            penDown = true;
+          } else {
+            ctx.lineTo(pt.x, pt.y);
+          }
+        } else {
+          penDown = false;
+        }
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(vp.cx, vp.cy, vp.radius, 0, Math.PI * 2);
+  ctx.strokeStyle = rgbaString(cs.accent, 0.55);
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
   ctx.restore();
 }

@@ -101,4 +101,42 @@ fx.contourf(traveling_wave, x=xs, y=ys, levels=8, cmap="viridis", card_title="Wa
 | `line_color` | `None` | Override isoline color (otherwise sampled from `cmap` or auto-contrasted over filled bands). |
 | `linewidth` | `1.6` | Isoline stroke width in logical pixels (`1.1` default in `contourf`). |
 | `colorbar` | `True` | Display the vertical value colorbar on the right. |
+| `geometry` | `"planar"` | `"planar"` (default 2D grid) or `"spherical"` (interactive 3D orthographic globe with drag-to-orbit via `elev`, `azim`). |
 | `no_bg` | `False` | Transparent background for Slidev decks and overlays. |
+
+---
+
+## Spherical Globe Projection (`geometry="spherical"`)
+
+Pass `geometry="spherical"` (also supported on `fx.image`, `fx.colormesh`, `fx.quiver`, and `fx.streamplot`) to project your `[lon, lat]` field onto an interactive 3D orthographic globe with back-hemisphere culling, graticule meridians/parallels, and 60 FPS pointer drag rotation:
+
+```python
+import math
+import fluxio as fx
+
+lons = [-180.0 + 360.0 * j / 47.0 for j in range(48)]
+lats = [-90.0 + 180.0 * i / 23.0 for i in range(24)]
+Z = fx.Matrix(
+    [
+        [
+            math.cos(math.radians(lat)) ** 2 * math.cos(2.0 * math.radians(lon))
+            + 0.5 * math.sin(math.radians(lat))
+            for lon in lons
+        ]
+        for lat in lats
+    ]
+)
+
+fx.contourf(
+    Z,
+    x=lons,
+    y=lats,
+    levels=9,
+    lines=True,
+    geometry="spherical",
+    elev=22,
+    azim=-25,
+    cmap="turbo",
+    card_title="Planetary Harmonic Globe",
+).show()
+```

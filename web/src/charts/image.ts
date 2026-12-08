@@ -20,6 +20,9 @@ import {
   renderTuiHeaderAndBadge,
 } from "./base";
 import {
+  beginSphereClipAndBackdrop,
+  computeSphereViewport,
+  finishSphereGraticuleAndRim,
   getField2DCameraState,
   isCameraEffectively3D,
   projectFieldPoint3D,
@@ -28,6 +31,7 @@ import {
   sampleFieldColormapRgb,
   shadeRgbHex,
   stepField2DCamera,
+  unprojectSpherePoint,
 } from "./field2d";
 
 interface DecodedImageEntry {
@@ -469,19 +473,21 @@ export function renderImageChart(
   const inkAlpha = isRev ? cs.muted_opacity : 0.85;
   const txtBase = isRev ? cs.reverse_ink : cs.text;
 
-  const allow3D = Boolean(cell.allow_3d && cell.scalar_grid && cell.scalar_grid.length > 0);
+  const isSpherical = cell.geometry === "spherical";
+  const allow3D = isSpherical || Boolean(cell.allow_3d && cell.scalar_grid && cell.scalar_grid.length > 0);
   const camState = getField2DCameraState(
     cell.id,
     cell.view,
     cell.elev,
     cell.azim,
     allow3D,
+    isSpherical,
   );
   stepField2DCamera(camState);
-  const in3D = allow3D && isCameraEffectively3D(camState);
+  const in3D = isSpherical || (allow3D && isCameraEffectively3D(camState));
 
   const hasTitle = cell.label.trim().length > 0;
-  const hasHeader = hasTitle || cell.dynamic || allow3D;
+  const hasHeader = hasTitle || cell.dynamic || (allow3D && !isSpherical);
   const padX = 18 * s;
 
   if (isMono) {
@@ -498,7 +504,7 @@ export function renderImageChart(
     ctx.restore();
   }
 
-  if (allow3D) {
+  if (allow3D && !isSpherical) {
     renderField2DToggleBadge(
       ctx,
       camState,
@@ -541,6 +547,70 @@ export function renderImageChart(
     width: Math.max(36, rect.width - leftPad - cbarReserve),
     height: Math.max(32, rect.height - topPad - botPad),
   };
+
+  // --- Spherical Textured Globe Mode ---
+  if (isSpherical) {
+    imageLayoutRegistry.delete(cell.id);
+    const vp = computeSphereViewport(plotBox);
+    const mainEntry = getDecodedImage(cell.data_url, onAsyncImageDecode);
+    const mainReady = Boolean(
+      mainEntry &&
+        mainEntry.img.complete &&
+        (mainEntry.img.naturalWidth > 0 || mainEntry.img.width > 0),
+    );
+
+    beginSphereClipAndBackdrop(ctx, vp, cs);
+    if (mainReady && mainEntry && typeof document !== "undefined") {
+      const sw = mainEntry.width || mainEntry.img.naturalWidth || mainEntry.img.width;
+      const sh = mainEntry.height || mainEntry.img.naturalHeight || mainEntry.img.height;
+      const src = mainEntry.pixels ?? extractImagePixels(mainEntry.img);
+      if (src && sw > 0 && sh > 0) {
+        mainEntry.pixels = src;
+        const diam = Math.max(8, Math.ceil(vp.radius * 2));
+        const gc = document.createElement("canvas");
+        gc.width = diam;
+        gc.height = diam;
+        const gctx = gc.getContext("2d");
+        if (gctx) {
+          const outImg = gctx.createImageData(diam, diam);
+          const dst = outImg.data;
+          const localVp = { cx: diam * 0.5, cy: diam * 0.5, radius: diam * 0.5 };
+          for (let py = 0; py < diam; py++) {
+            for (let px = 0; px < diam; px++) {
+              const hit = unprojectSpherePoint(px + 0.5, py + 0.5, localVp, camState.elev, camState.azim);
+              if (!hit) continue;
+              const sx = Math.min(sw - 1, Math.max(0, Math.round(hit.u * (sw - 1))));
+              const sy = Math.min(sh - 1, Math.max(0, Math.round((1 - hit.v) * (sh - 1))));
+              const sOff = (sy * sw + sx) * 4;
+              const dOff = (py * diam + px) * 4;
+              dst[dOff] = Math.min(255, Math.round(src[sOff]! * hit.shade));
+              dst[dOff + 1] = Math.min(255, Math.round(src[sOff + 1]! * hit.shade));
+              dst[dOff + 2] = Math.min(255, Math.round(src[sOff + 2]! * hit.shade));
+              dst[dOff + 3] = src[sOff + 3]!;
+            }
+          }
+          gctx.putImageData(outImg, 0, 0);
+          ctx.drawImage(gc, vp.cx - vp.radius, vp.cy - vp.radius, vp.radius * 2, vp.radius * 2);
+        }
+      }
+    }
+    finishSphereGraticuleAndRim(ctx, vp, camState.elev, camState.azim, cell.grid, cs);
+
+    if (cell.colorbar) {
+      renderField2DColorbar(
+        ctx,
+        plotBox,
+        vmin,
+        vmax,
+        zTicks,
+        cell.cmap,
+        cell.colorbar_label,
+        cs,
+        s,
+      );
+    }
+    return;
+  }
 
   // --- 3D Scalar Heightfield Mode ---
   if (in3D && cell.scalar_grid) {

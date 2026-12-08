@@ -107,6 +107,184 @@ def _compute_field_ticks(
     return x_ticks, y_ticks, z_ticks
 
 
+def compute_sphere_viewport(
+    ax_x: float,
+    ax_y: float,
+    ax_w: float,
+    ax_h: float,
+) -> tuple[float, float, float]:
+    """Return `(cx, cy, radius)` for a spherical globe centered inside `(ax_x, ax_y, ax_w, ax_h)`."""
+    cx = ax_x + ax_w * 0.5
+    cy = ax_y + ax_h * 0.5
+    radius = max(16.0, 0.46 * min(ax_w, ax_h))
+    return cx, cy, radius
+
+
+def project_sphere_point(
+    u_norm: float,
+    v_norm: float,
+    cx: float,
+    cy: float,
+    radius: float,
+    elev_deg: float,
+    azim_deg: float,
+) -> tuple[float, float, float]:
+    """Orthographic spherical projection of `(u_norm, v_norm) in [0, 1]^2` -> `(px, py, z_cam)`.
+
+    `u_norm in [0, 1]` maps to longitude `[-pi, pi]`; `v_norm in [0, 1]` maps to latitude `[-pi/2, pi/2]`.
+    `z_cam > 0` indicates the visible front hemisphere.
+    """
+    lon = (2.0 * u_norm - 1.0) * math.pi
+    lat = (v_norm - 0.5) * math.pi
+    phi0 = math.radians(elev_deg)
+    lam0 = math.radians(azim_deg)
+    dlam = lon - lam0
+
+    cos_lat = math.cos(lat)
+    sin_lat = math.sin(lat)
+    cos_p0 = math.cos(phi0)
+    sin_p0 = math.sin(phi0)
+    cos_dl = math.cos(dlam)
+    sin_dl = math.sin(dlam)
+
+    x_cam = cos_lat * sin_dl
+    y_cam = cos_p0 * sin_lat - sin_p0 * cos_lat * cos_dl
+    z_cam = sin_p0 * sin_lat + cos_p0 * cos_lat * cos_dl
+    return (cx + radius * x_cam, cy - radius * y_cam, z_cam)
+
+
+def unproject_sphere_point(
+    px: float,
+    py: float,
+    cx: float,
+    cy: float,
+    radius: float,
+    elev_deg: float,
+    azim_deg: float,
+) -> tuple[float, float, float] | None:
+    """Inverse orthographic globe ray-hit: `(px, py)` -> `(u_norm, v_norm, lambert_shade)` or `None`."""
+    nx = (px - cx) / max(1e-9, radius)
+    ny = -(py - cy) / max(1e-9, radius)
+    r2 = nx * nx + ny * ny
+    if r2 > 1.0:
+        return None
+    nz = math.sqrt(max(0.0, 1.0 - r2))
+
+    phi0 = math.radians(elev_deg)
+    lam0 = math.radians(azim_deg)
+    cos_p0 = math.cos(phi0)
+    sin_p0 = math.sin(phi0)
+
+    sin_lat = max(-1.0, min(1.0, ny * cos_p0 + nz * sin_p0))
+    lat = math.asin(sin_lat)
+    lon = lam0 + math.atan2(nx, nz * cos_p0 - ny * sin_p0)
+    # Wrap lon into [-pi, pi]
+    lon = ((lon + math.pi) % (2.0 * math.pi)) - math.pi
+
+    u_norm = max(0.0, min(1.0, (lon / math.pi + 1.0) * 0.5))
+    v_norm = max(0.0, min(1.0, lat / math.pi + 0.5))
+    # Soft directional light from top-left-front (-0.38, 0.42, 0.82)
+    dot_l = max(0.0, -0.38 * nx + 0.42 * ny + 0.824 * nz)
+    shade = 0.34 + 0.66 * dot_l
+    return (u_norm, v_norm, shade)
+
+
+def render_sphere_graticule_pillow(
+    draw: ImageDraw.ImageDraw,
+    cx: float,
+    cy: float,
+    radius: float,
+    elev_deg: float,
+    azim_deg: float,
+    col: tuple[int, int, int, int],
+    lw: int = 1,
+) -> None:
+    """Draw front-hemisphere meridians (every 30 deg) & parallels (every 30 deg) onto `draw`."""
+    # Parallels (-60, -30, 0, 30, 60)
+    for lat_deg in (-60, -30, 0, 30, 60):
+        v_n = (lat_deg + 90.0) / 180.0
+        seg: list[tuple[float, float]] = []
+        for k in range(73):
+            u_n = k / 72.0
+            px, py, zc = project_sphere_point(u_n, v_n, cx, cy, radius, elev_deg, azim_deg)
+            if zc >= 0.0:
+                seg.append((px, py))
+            else:
+                if len(seg) >= 2:
+                    draw.line(seg, fill=col, width=lw)
+                seg = []
+        if len(seg) >= 2:
+            draw.line(seg, fill=col, width=lw)
+
+    # Meridians (-150..180 step 30)
+    for lon_deg in range(-150, 181, 30):
+        u_n = (lon_deg + 180.0) / 360.0
+        seg = []
+        for k in range(49):
+            v_n = k / 48.0
+            px, py, zc = project_sphere_point(u_n, v_n, cx, cy, radius, elev_deg, azim_deg)
+            if zc >= 0.0:
+                seg.append((px, py))
+            else:
+                if len(seg) >= 2:
+                    draw.line(seg, fill=col, width=lw)
+                seg = []
+        if len(seg) >= 2:
+            draw.line(seg, fill=col, width=lw)
+
+
+def render_sphere_graticule_svg(
+    cx: float,
+    cy: float,
+    radius: float,
+    elev_deg: float,
+    azim_deg: float,
+    stroke_hex: str,
+    opacity: float = 0.22,
+) -> list[str]:
+    parts: list[str] = []
+    for lat_deg in (-60, -30, 0, 30, 60):
+        v_n = (lat_deg + 90.0) / 180.0
+        seg: list[str] = []
+        for k in range(73):
+            px, py, zc = project_sphere_point(k / 72.0, v_n, cx, cy, radius, elev_deg, azim_deg)
+            if zc >= 0.0:
+                seg.append(f"{px:.1f},{py:.1f}")
+            else:
+                if len(seg) >= 2:
+                    parts.append(
+                        f'  <polyline points="{" ".join(seg)}" fill="none" stroke="{stroke_hex}" '
+                        f'stroke-opacity="{opacity:.2f}" stroke-width="0.9" />'
+                    )
+                seg = []
+        if len(seg) >= 2:
+            parts.append(
+                f'  <polyline points="{" ".join(seg)}" fill="none" stroke="{stroke_hex}" '
+                f'stroke-opacity="{opacity:.2f}" stroke-width="0.9" />'
+            )
+
+    for lon_deg in range(-150, 181, 30):
+        u_n = (lon_deg + 180.0) / 360.0
+        seg = []
+        for k in range(49):
+            px, py, zc = project_sphere_point(u_n, k / 48.0, cx, cy, radius, elev_deg, azim_deg)
+            if zc >= 0.0:
+                seg.append(f"{px:.1f},{py:.1f}")
+            else:
+                if len(seg) >= 2:
+                    parts.append(
+                        f'  <polyline points="{" ".join(seg)}" fill="none" stroke="{stroke_hex}" '
+                        f'stroke-opacity="{opacity:.2f}" stroke-width="0.9" />'
+                    )
+                seg = []
+        if len(seg) >= 2:
+            parts.append(
+                f'  <polyline points="{" ".join(seg)}" fill="none" stroke="{stroke_hex}" '
+                f'stroke-opacity="{opacity:.2f}" stroke-width="0.9" />'
+            )
+    return parts
+
+
 @dataclass
 class Field2DPillowFrame:
     """Computed Pillow coordinate space & 2D/3D projection helpers for `Field2D` charts."""
@@ -212,6 +390,7 @@ def render_field2d_pillow_scaffold(
     y_domain: tuple[float, float] | None = None,
     draw_2d: Callable[[Field2DPillowFrame], None],
     draw_3d: Callable[[Field2DPillowFrame], None],
+    draw_spherical: Callable[[Field2DPillowFrame, float, float, float], None] | None = None,
     draw_3d_xy_grid: bool = False,
 ) -> None:
     """Render shared `Field2D` chrome (header, 2D/3D axes frame, colorbar, ticks) onto Pillow."""
@@ -230,9 +409,10 @@ def render_field2d_pillow_scaffold(
     zlabel = str(cell.get("zlabel", "")).strip()
     cmap_name = str(cell.get("cmap", "viridis"))
     show_cbar = bool(cell.get("colorbar", True))
-    is_3d = bool(cell.get("allow_3d", True)) and str(cell.get("view", "2d")).lower() == "3d"
-    elev = float(cell.get("elev", 38.0)) if is_3d else 90.0
-    azim = float(cell.get("azim", -52.0)) if is_3d else -90.0
+    is_spherical = str(cell.get("geometry", "planar")).lower() == "spherical" and draw_spherical is not None
+    is_3d = is_spherical or (bool(cell.get("allow_3d", True)) and str(cell.get("view", "2d")).lower() == "3d")
+    elev = float(cell.get("elev", 22.0 if is_spherical else 38.0)) if is_3d else 90.0
+    azim = float(cell.get("azim", -20.0 if is_spherical else -52.0)) if is_3d else -90.0
     zscale = float(cell.get("zscale", 1.0))
 
     ink_hex = str(cs["reverse_ink"] if is_rev else cs["muted"])
@@ -371,6 +551,85 @@ def render_field2d_pillow_scaffold(
             ImageDraw.Draw(yl_im).text((yl_im.width * 0.5, yl_im.height * 0.5), ylabel, fill=rgba(ink_hex, min(1.0, ink_op + 0.1)), font=f_axis, anchor="mm")
             rot = yl_im.rotate(90, expand=True)
             tdraw._image.alpha_composite(rot, dest=(max(2, int(round(ax_x - max_yt_w - 24.0 * fscale * s))), int(round(ax_y + (ax_h - rot.height) * 0.5))))  # type: ignore[attr-defined]
+    elif is_spherical and draw_spherical is not None:
+        pw_i, ph_i = max(4, int(round(ax_w))), max(4, int(round(ax_h)))
+        plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
+        pdraw = ImageDraw.Draw(plot_layer)
+        loc_cx, loc_cy, radius = compute_sphere_viewport(0.0, 0.0, float(pw_i), float(ph_i))
+        # Deep ocean / night-side sphere disc
+        pdraw.ellipse(
+            [loc_cx - radius, loc_cy - radius, loc_cx + radius, loc_cy + radius],
+            fill=rgba("#0b1326" if not is_rev else str(cs["reverse_ink"]), 0.92 if not is_rev else 0.16),
+        )
+        frame = Field2DPillowFrame(
+            tdraw=tdraw,
+            plot_layer=plot_layer,
+            pdraw=pdraw,
+            cell=cell,
+            cs=cs,
+            rgba=rgba,
+            cw_i=cw_i,
+            ch_i=ch_i,
+            ax_x=ax_x,
+            ax_y=ax_y,
+            ax_w=ax_w,
+            ax_h=ax_h,
+            fscale=fscale,
+            s=s,
+            is_3d=True,
+            elev=elev,
+            azim=azim,
+            zscale=zscale,
+            is_rev=is_rev,
+            is_mono=is_mono,
+            cmap_name=cmap_name,
+            ink_hex=ink_hex,
+            ink_op=ink_op,
+            txt_hex=txt_hex,
+            txt_op=txt_op,
+            f_hdr=f_hdr,
+            f_tick=f_tick,
+            f_axis=f_axis,
+            x_min=x_min,
+            x_max=x_max,
+            y_min=y_min,
+            y_max=y_max,
+            vmin=vmin,
+            vmax=vmax,
+            x_ticks=x_ticks,
+            y_ticks=y_ticks,
+            z_ticks=z_ticks,
+            to_local_x=to_local_x,
+            to_local_y=to_local_y,
+            proj=proj,
+        )
+        draw_spherical(frame, loc_cx, loc_cy, radius)
+        if cell.get("grid", True):
+            render_sphere_graticule_pillow(
+                pdraw,
+                loc_cx,
+                loc_cy,
+                radius,
+                elev,
+                azim,
+                rgba("#f8fafc" if not is_rev else str(cs["reverse_ink"]), 0.22),
+                lw=max(1, int(round(0.9 * s))),
+            )
+        # Circular mask so polygons/lines never bleed outside the globe silhouette
+        circle_mask = Image.new("L", (pw_i, ph_i), 0)
+        ImageDraw.Draw(circle_mask).ellipse(
+            [loc_cx - radius, loc_cy - radius, loc_cx + radius, loc_cy + radius],
+            fill=255,
+        )
+        clipped = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
+        clipped.paste(plot_layer, (0, 0), mask=circle_mask)
+        # Atmospheric limb rim
+        ImageDraw.Draw(clipped).ellipse(
+            [loc_cx - radius, loc_cy - radius, loc_cx + radius, loc_cy + radius],
+            outline=rgba(str(cs.get("accent", ink_hex)), 0.55),
+            width=max(1, int(round(1.5 * s))),
+        )
+        tdraw._image.alpha_composite(clipped, dest=(int(round(ax_x)), int(round(ax_y))))  # type: ignore[attr-defined]
     else:
         floor_pts = [proj(-0.5, -0.5, 0.0), proj(0.5, -0.5, 0.0), proj(0.5, 0.5, 0.0), proj(-0.5, 0.5, 0.0)]
         tdraw.polygon(floor_pts, fill=rgba("#090d16", 0.44), outline=rgba(ink_hex, 0.36))
@@ -480,6 +739,7 @@ def render_field2d_svg_scaffold(
     y_domain: tuple[float, float] | None = None,
     draw_2d: Callable[[Field2DSvgFrame], list[str]],
     draw_3d: Callable[[Field2DSvgFrame], list[str]],
+    draw_spherical: Callable[[Field2DSvgFrame, float, float, float], list[str]] | None = None,
     draw_3d_xy_grid: bool = False,
 ) -> list[str]:
     """Render shared `Field2D` chrome (header, 2D/3D frame, SVG colorbar) into vector markup."""
@@ -497,9 +757,10 @@ def render_field2d_svg_scaffold(
     zlabel = str(cell.get("zlabel", "")).strip()
     cmap_name = str(cell.get("cmap", "viridis"))
     show_cbar = bool(cell.get("colorbar", True))
-    is_3d = bool(cell.get("allow_3d", True)) and str(cell.get("view", "2d")).lower() == "3d"
-    elev = float(cell.get("elev", 38.0)) if is_3d else 90.0
-    azim = float(cell.get("azim", -52.0)) if is_3d else -90.0
+    is_spherical = str(cell.get("geometry", "planar")).lower() == "spherical" and draw_spherical is not None
+    is_3d = is_spherical or (bool(cell.get("allow_3d", True)) and str(cell.get("view", "2d")).lower() == "3d")
+    elev = float(cell.get("elev", 22.0 if is_spherical else 38.0)) if is_3d else 90.0
+    azim = float(cell.get("azim", -20.0 if is_spherical else -52.0)) if is_3d else -90.0
     zscale = float(cell.get("zscale", 1.0))
 
     ink_hex = html.escape(str(cs["reverse_ink"] if is_rev else cs["muted"]))
@@ -639,6 +900,25 @@ def render_field2d_svg_scaffold(
                 f'transform="rotate(-90 {ly_x:.1f} {ly_y:.1f})" fill="{ink_hex}" '
                 f'font-family="{cell_font}" font-size="{11.5 * fscale:.1f}" font-weight="600">{html.escape(ylabel)}</text>'
             )
+    elif is_spherical and draw_spherical is not None:
+        cx_s, cy_s, rad_s = compute_sphere_viewport(ax_x, ax_y, ax_w, ax_h)
+        clip_id = f"sph_clip_{html.escape(str(cell.get('id', 'fld')))}"
+        out.append(
+            f'  <defs><clipPath id="{clip_id}"><circle cx="{cx_s:.1f}" cy="{cy_s:.1f}" r="{rad_s:.1f}" /></clipPath></defs>'
+        )
+        out.append(
+            f'  <circle cx="{cx_s:.1f}" cy="{cy_s:.1f}" r="{rad_s:.1f}" fill="#0b1326" fill-opacity="0.92" />'
+        )
+        out.append(f'  <g clip-path="url(#{clip_id})">')
+        out.extend(draw_spherical(frame, cx_s, cy_s, rad_s))
+        if cell.get("grid", True):
+            out.extend(render_sphere_graticule_svg(cx_s, cy_s, rad_s, elev, azim, "#f8fafc", 0.22))
+        out.append("  </g>")
+        acc_hex = html.escape(str(cs.get("accent", ink_hex)))
+        out.append(
+            f'  <circle cx="{cx_s:.1f}" cy="{cy_s:.1f}" r="{rad_s:.1f}" fill="none" '
+            f'stroke="{acc_hex}" stroke-opacity="0.55" stroke-width="1.5" />'
+        )
     else:
         fl_pts = " ".join(
             f"{p[0]:.2f},{p[1]:.2f}"
