@@ -37,6 +37,7 @@ from .charts import (
     Sparse,
     Stem,
     Step,
+    Streamplot,
     Violinplot,
     Visual,
 )
@@ -281,6 +282,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "matrix",
     "sparse",
     "quiver",
+    "streamplot",
     "radar",
     "node_graph",
 )
@@ -1862,6 +1864,11 @@ class Figure:
         Quiver,
         "quiver",
         doc="Add a 2D `Quiver` vector field chart (accepts `fx.Matrix`, 2D/1D lists, or NumPy arrays) at `(row, col)`.",
+    )
+    streamplot = _make_figure_chart_method(
+        Streamplot,
+        "streamplot",
+        doc="Add a 2D `Streamplot` continuous flow streamline chart (RK2 integration, segment colormapping, `fx.Matrix`) at `(row, col)`.",
     )
 
     def contourf(

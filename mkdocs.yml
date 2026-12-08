@@ -77,6 +77,7 @@ nav:
           - Sparse (Sparsity & Matrix.sparse): charts/sparse.md
           - Contour & contourf (Isolines & Bands): charts/contour.md
           - Quiver (2D Vector Fields): charts/quiver.md
+          - Streamplot (Flow Streamlines): charts/streamplot.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
       - 8. Indicators & KPIs:

@@ -33,6 +33,7 @@ from .scatter import Scatter
 from .sparse import MatrixSparseAccessor, Sparse, sparse
 from .stem import Stem
 from .step import Step, stairs, step
+from .streamplot import Streamplot, streamplot
 from .violinplot import Violinplot, violinplot
 
 __all__ = [
@@ -67,6 +68,7 @@ __all__ = [
     "Sparse",
     "Stem",
     "Step",
+    "Streamplot",
     "Violinplot",
     "Visual",
     "barh",
@@ -96,5 +98,6 @@ __all__ = [
     "stackplot",
     "stairs",
     "step",
+    "streamplot",
     "violinplot",
 ]

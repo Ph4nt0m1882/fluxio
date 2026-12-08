@@ -175,6 +175,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">2D vector field arrows accepting fx.Matrix, 2D grids, or 1D scattered vectors with magnitude colormaps, normalize=True, pivot control, and Unicode TUI arrows.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="streamplot/">
+    <img class="fx-gallery-thumb" src="../assets/charts/streamplot.png" alt="Streamplot — fig.streamplot()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Field2D</span>
+      <h3 class="fx-gallery-title">Streamplot — fig.streamplot()</h3>
+      <p class="fx-gallery-desc">Continuous 2D flow streamlines integrated via bidirectional RK2 with Jobard-Lefer spacing masks, segment-by-segment speed colormapping, arrowheads, and linewidth='speed'.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections

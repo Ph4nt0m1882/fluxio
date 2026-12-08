@@ -1109,6 +1109,73 @@ def _build_quiver_thumb() -> Any:
     return fig
 
 
+def _build_streamplot_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Streamplot — RK2 Flow Lines, Speed Coloring & Dynamic Width",
+        size=(760, 428),
+    )
+    fig.style(
+        background=fx.Gradient(["#090d16", "#0f172a", "#1e1b4b"], angle=135),
+        radius=20,
+    )
+
+    n = 24
+    xs = [-3.0 + 6.0 * j / (n - 1) for j in range(n)]
+    ys = [-3.0 + 6.0 * i / (n - 1) for i in range(n)]
+
+    # Left: Classic nonlinear phase-plane flow stored as fx.Matrix
+    u_phase = fx.Matrix([[-1.0 - x * x + y for x in xs] for y in ys])
+    v_phase = fx.Matrix([[1.0 + x - y * y for x in xs] for y in ys])
+
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").streamplot(
+        u_phase,
+        v_phase,
+        x=xs,
+        y=ys,
+        density=0.95,
+        cmap="viridis",
+        xlabel="x",
+        ylabel="y",
+        colorbar_label="|v|",
+        card_title="Phase Portrait (fx.Matrix)",
+    )
+
+    # Right: Double vortex / cylinder wake with speed-proportional linewidth
+    u_wake: list[list[float]] = []
+    v_wake: list[list[float]] = []
+    for y in ys:
+        ru, rv = [], []
+        for x in xs:
+            r2 = x * x + y * y + 0.35
+            # Potential flow past a cylinder + mild circulation
+            ux = 1.0 - (x * x - y * y) / (r2 * r2) - 0.65 * y / r2
+            vy = -(2.0 * x * y) / (r2 * r2) + 0.65 * x / r2
+            ru.append(ux)
+            rv.append(vy)
+        u_wake.append(ru)
+        v_wake.append(rv)
+
+    fig[0, 1].style(accent="#f97316", accent_side="right").streamplot(
+        u_wake,
+        v_wake,
+        x=xs,
+        y=ys,
+        density=1.0,
+        linewidth="speed",
+        cmap="plasma",
+        xlabel="x",
+        ylabel="y",
+        colorbar_label="|v|",
+        card_title="Cylinder Flow (linewidth='speed')",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -1414,6 +1481,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="2D vector field arrows accepting fx.Matrix, 2D grids, or 1D scattered vectors with magnitude colormaps, normalize=True, pivot control, and Unicode TUI arrows.",
         builder=_build_quiver_thumb,
+    ),
+    GalleryEntry(
+        slug="streamplot",
+        title="Streamplot — fig.streamplot()",
+        family="Field2D",
+        category="3. 2D Grids, Images & Scalar Fields",
+        accent_class="fx-cyan",
+        summary="Continuous 2D flow streamlines integrated via bidirectional RK2 with Jobard-Lefer spacing masks, segment-by-segment speed colormapping, arrowheads, and linewidth='speed'.",
+        builder=_build_streamplot_thumb,
     ),
     GalleryEntry(
         slug="radar",

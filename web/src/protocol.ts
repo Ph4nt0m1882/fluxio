@@ -1591,6 +1591,47 @@ export interface QuiverCellSpec extends Field2DBaseFields {
   frames: QuiverFrame[] | null;
 }
 
+export interface StreamlineItem {
+  points: Array<[number, number, number, number]>;
+  arrows: Array<[number, number, number, number, number]>;
+}
+
+export interface StreamplotFrame {
+  nrows: number;
+  ncols: number;
+  x: number[];
+  y: number[];
+  u: Array<Array<number | null>>;
+  v: Array<Array<number | null>>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  max_speed: number;
+  vmin: number;
+  vmax: number;
+  streamlines: StreamlineItem[];
+}
+
+export interface StreamplotCellSpec extends Field2DBaseFields {
+  kind: "streamplot";
+  use_cmap: boolean;
+  stream_color: string | null;
+  vary_linewidth: boolean;
+  linewidth: number;
+  arrowsize: number;
+  alpha: number;
+  nrows: number;
+  ncols: number;
+  x: number[];
+  y: number[];
+  u: Array<Array<number | null>>;
+  v: Array<Array<number | null>>;
+  x_domain: [number, number];
+  y_domain: [number, number];
+  max_speed: number;
+  streamlines: StreamlineItem[];
+  frames: StreamplotFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1615,7 +1656,8 @@ export type CellSpec =
   | MatrixCellSpec
   | SparseCellSpec
   | ContourCellSpec
-  | QuiverCellSpec;
+  | QuiverCellSpec
+  | StreamplotCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -1696,6 +1738,10 @@ export interface TickUpdate {
   cell_dx?: number;
   cell_dy?: number;
   max_mag?: number;
+  u?: Array<Array<number | null>>;
+  v?: Array<Array<number | null>>;
+  max_speed?: number;
+  streamlines?: StreamlineItem[];
   bands_data?: Array<Partial<PlotBandFrame>>;
   series_data?: Array<
     Partial<PlotSeriesFrame> &
@@ -4084,6 +4130,79 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "streamplot") {
+      const parseSpFrame = (frRaw: Record<string, unknown>): StreamplotFrame => {
+        const xs = Array.isArray(frRaw.x) ? frRaw.x.map((v) => Number(v)) : [0, 1];
+        const ys = Array.isArray(frRaw.y) ? frRaw.y.map((v) => Number(v)) : [0, 1];
+        const parseGrid = (g: unknown): Array<Array<number | null>> =>
+          Array.isArray(g)
+            ? g.map((r) =>
+                Array.isArray(r)
+                  ? r.map((v) => (v === null || v === undefined ? null : Number(v)))
+                  : [],
+              )
+            : [];
+        const xdRaw =
+          Array.isArray(frRaw.x_domain) && frRaw.x_domain.length >= 2
+            ? ([Number(frRaw.x_domain[0]), Number(frRaw.x_domain[1])] as [number, number])
+            : ([xs[0] ?? 0, xs[xs.length - 1] ?? 1] as [number, number]);
+        const ydRaw =
+          Array.isArray(frRaw.y_domain) && frRaw.y_domain.length >= 2
+            ? ([Number(frRaw.y_domain[0]), Number(frRaw.y_domain[1])] as [number, number])
+            : ([ys[0] ?? 0, ys[ys.length - 1] ?? 1] as [number, number]);
+        const streamlines: StreamlineItem[] = Array.isArray(frRaw.streamlines)
+          ? frRaw.streamlines
+              .filter((sl): sl is Record<string, unknown> => Boolean(sl && typeof sl === "object"))
+              .map((sl) => ({
+                points: Array.isArray(sl.points)
+                  ? sl.points
+                      .filter((p): p is unknown[] => Array.isArray(p) && p.length >= 4)
+                      .map((p) => [Number(p[0]), Number(p[1]), Number(p[2]), Number(p[3])])
+                  : [],
+                arrows: Array.isArray(sl.arrows)
+                  ? sl.arrows
+                      .filter((a): a is unknown[] => Array.isArray(a) && a.length >= 5)
+                      .map((a) => [Number(a[0]), Number(a[1]), Number(a[2]), Number(a[3]), Number(a[4])])
+                  : [],
+              }))
+          : [];
+        return {
+          nrows: Math.max(2, Number(frRaw.nrows ?? ys.length)),
+          ncols: Math.max(2, Number(frRaw.ncols ?? xs.length)),
+          x: xs,
+          y: ys,
+          u: parseGrid(frRaw.u),
+          v: parseGrid(frRaw.v),
+          x_domain: xdRaw,
+          y_domain: ydRaw,
+          max_speed: Math.max(1e-9, Number(frRaw.max_speed ?? 1)),
+          vmin: Number(frRaw.vmin ?? 0),
+          vmax: Number(frRaw.vmax ?? 1),
+          streamlines,
+        };
+      };
+      const baseFr = parseSpFrame(item);
+      const frames: StreamplotFrame[] | null = Array.isArray(item.frames)
+        ? item.frames
+            .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object"))
+            .map((f) => parseSpFrame(f))
+        : null;
+      return {
+        ...parseField2DBaseFields(item, idx, styleObj),
+        kind: "streamplot",
+        allow_3d: false,
+        view: "2d",
+        use_cmap: Boolean(item.use_cmap ?? true),
+        stream_color: typeof item.stream_color === "string" ? item.stream_color : null,
+        vary_linewidth: Boolean(item.vary_linewidth ?? false),
+        linewidth: Math.max(0.6, Number(item.linewidth ?? 1.6)),
+        arrowsize: Math.max(0.4, Number(item.arrowsize ?? 1)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        ...baseFr,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -4370,6 +4489,19 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (typeof upd.max_mag === "number") cell.max_mag = upd.max_mag;
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "streamplot") {
+      if (typeof upd.nrows === "number") cell.nrows = upd.nrows;
+      if (typeof upd.ncols === "number") cell.ncols = upd.ncols;
+      if (Array.isArray(upd.x)) cell.x = upd.x;
+      if (Array.isArray(upd.y)) cell.y = upd.y;
+      if (Array.isArray(upd.u)) cell.u = upd.u;
+      if (Array.isArray(upd.v)) cell.v = upd.v;
+      if (upd.x_domain) cell.x_domain = upd.x_domain;
+      if (upd.y_domain) cell.y_domain = upd.y_domain;
+      if (typeof upd.max_speed === "number") cell.max_speed = upd.max_speed;
+      if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
+      if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+      if (Array.isArray(upd.streamlines)) cell.streamlines = upd.streamlines;
     }
   }
 }

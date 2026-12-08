@@ -30,6 +30,7 @@ import { renderScatterChart } from "./scatter";
 import { renderSparseChart } from "./sparse";
 import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
+import { renderStreamplotChart } from "./streamplot";
 import { renderViolinplotChart } from "./violinplot";
 
 export interface ChartRenderContext<C extends CellSpec = CellSpec> {
@@ -464,6 +465,27 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.max_mag = fr.max_mag;
       cell.vmin = fr.vmin;
       cell.vmax = fr.vmax;
+    },
+  },
+  streamplot: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderStreamplotChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.nrows = fr.nrows;
+      cell.ncols = fr.ncols;
+      cell.x = fr.x;
+      cell.y = fr.y;
+      cell.u = fr.u;
+      cell.v = fr.v;
+      cell.x_domain = fr.x_domain;
+      cell.y_domain = fr.y_domain;
+      cell.max_speed = fr.max_speed;
+      cell.vmin = fr.vmin;
+      cell.vmax = fr.vmax;
+      cell.streamlines = fr.streamlines;
     },
   },
 };

@@ -33,6 +33,7 @@ from .charts import (
     Sparse,
     Stem,
     Step,
+    Streamplot,
     Violinplot,
     Visual,
     barh,
@@ -61,6 +62,7 @@ from .charts import (
     stackplot,
     stairs,
     step,
+    streamplot,
     violinplot,
 )
 from .figure import Figure, FigureStyle, SubplotSlot
@@ -126,6 +128,7 @@ __all__ = [
     "Sparse",
     "Stem",
     "Step",
+    "Streamplot",
     "SubplotSlot",
     "Threshold",
     "ToolbarConfig",
@@ -165,6 +168,7 @@ __all__ = [
     "stackplot",
     "stairs",
     "step",
+    "streamplot",
     "violinplot",
 ]
 

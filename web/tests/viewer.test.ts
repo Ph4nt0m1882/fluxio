@@ -67,6 +67,7 @@ import { computeMatrixSquareLayout } from "../src/charts/matrix";
 import { computeSparseLayout } from "../src/charts/sparse";
 import { sampleContourBilinear } from "../src/charts/contour";
 import { computeQuiverArrowGeom } from "../src/charts/quiver";
+import { sampleStreamplotVelocity } from "../src/charts/streamplot";
 import {
   projectFieldPoint3D,
   sampleFieldColormap,
@@ -1903,6 +1904,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "sparse",
       "contour",
       "quiver",
+      "streamplot",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -2896,6 +2898,108 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_qv", max_mag: 4.5 }],
       });
       expect(cQv.max_mag).toBe(4.5);
+    }
+  });
+
+  it("parses Streamplot specs, interpolates bilinear hover velocity, and applies frames/ticks", () => {
+    const sFig = parseFigureSpec({
+      fps: 10,
+      cells: [
+        {
+          id: "c_sp2",
+          kind: "streamplot",
+          use_cmap: true,
+          vary_linewidth: true,
+          nrows: 2,
+          ncols: 2,
+          x: [0, 2],
+          y: [0, 2],
+          u: [
+            [1, 3],
+            [1, 3],
+          ],
+          v: [
+            [0, 0],
+            [2, 2],
+          ],
+          x_domain: [0, 2],
+          y_domain: [0, 2],
+          max_speed: 4,
+          vmin: 0,
+          vmax: 4,
+          streamlines: [
+            {
+              points: [
+                [0, 0, 1, 1],
+                [1, 1, 2, 2],
+              ],
+              arrows: [[0.5, 0.5, 0.707, 0.707, 1.5]],
+            },
+          ],
+          frames: [
+            {
+              nrows: 2,
+              ncols: 2,
+              x: [0, 2],
+              y: [0, 2],
+              u: [
+                [1, 3],
+                [1, 3],
+              ],
+              v: [
+                [0, 0],
+                [2, 2],
+              ],
+              x_domain: [0, 2],
+              y_domain: [0, 2],
+              max_speed: 4,
+              vmin: 0,
+              vmax: 4,
+              streamlines: [],
+            },
+            {
+              nrows: 2,
+              ncols: 2,
+              x: [0, 2],
+              y: [0, 2],
+              u: [
+                [2, 4],
+                [2, 4],
+              ],
+              v: [
+                [0, 0],
+                [2, 2],
+              ],
+              x_domain: [0, 2],
+              y_domain: [0, 2],
+              max_speed: 5,
+              vmin: 0,
+              vmax: 5,
+              streamlines: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const cSt = sFig.cells[0]!;
+    expect(cSt.kind).toBe("streamplot");
+    if (cSt.kind === "streamplot") {
+      expect(cSt.vary_linewidth).toBe(true);
+      const vel = sampleStreamplotVelocity(cSt, 1, 1);
+      expect(vel).not.toBeNull();
+      expect(vel!.u).toBeCloseTo(2, 5);
+      expect(vel!.v).toBeCloseTo(1, 5);
+
+      applyCellOfflineFrame(cSt, 0.1, sFig.fps);
+      expect(cSt.max_speed).toBe(5);
+
+      applyTickMessage(sFig, {
+        type: "tick",
+        t: 0.2,
+        updates: [{ id: "c_sp2", max_speed: 6.2 }],
+      });
+      expect(cSt.max_speed).toBe(6.2);
     }
   });
 });
