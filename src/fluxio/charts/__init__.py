@@ -29,6 +29,7 @@ from .number import Number, NumberSource
 from .pie import Pie, pie
 from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
 from .plot3d import Plot3D, plot3d
+from .psd import Psd, psd
 from .quiver import Quiver, quiver
 from .quiver3d import Quiver3D, quiver3d
 from .radar import Radar, radar
@@ -71,6 +72,7 @@ __all__ = [
     "Plot",
     "Plot3D",
     "Polar2D",
+    "Psd",
     "Quiver",
     "Quiver3D",
     "Radar",
@@ -112,6 +114,7 @@ __all__ = [
     "pie",
     "plot",
     "plot3d",
+    "psd",
     "quiver",
     "quiver3d",
     "radar",

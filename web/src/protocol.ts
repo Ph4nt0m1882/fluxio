@@ -1965,6 +1965,41 @@ export interface SpecgramCellSpec extends Field2DBaseFields {
   frames: SpecgramFrame[] | null;
 }
 
+export interface PsdPeakSpec {
+  freq: number;
+  value: number;
+}
+
+export interface PsdSeriesSpec {
+  label: string;
+  color: string;
+  freqs: number[];
+  values: number[];
+  peaks: PsdPeakSpec[];
+}
+
+export interface PsdFrame {
+  t: number;
+  series: PsdSeriesSpec[];
+}
+
+export interface PsdCellSpec extends Axis2DBaseFields {
+  kind: "psd";
+  fs: number;
+  nfft: number;
+  window: string;
+  detrend: string;
+  scale: "db" | "linear";
+  fill: boolean;
+  fill_alpha: number;
+  linewidth: number;
+  linestyle: "solid" | "dashed" | "dotted";
+  show_legend: boolean;
+  legend_pos: "top" | "bottom" | "none";
+  series: PsdSeriesSpec[];
+  frames: PsdFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -1999,7 +2034,8 @@ export type CellSpec =
   | Bar3DCellSpec
   | Quiver3DCellSpec
   | VoxelsCellSpec
-  | SpecgramCellSpec;
+  | SpecgramCellSpec
+  | PsdCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -5130,6 +5166,67 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "psd") {
+      const parsePsdSeries = (rawList: unknown): PsdSeriesSpec[] => {
+        if (!Array.isArray(rawList)) return [];
+        return rawList.map((srRaw) => {
+          const s = (srRaw ?? {}) as Record<string, unknown>;
+          const freqs = Array.isArray(s.freqs) ? s.freqs.map((v) => Number(v ?? 0)) : [];
+          const values = Array.isArray(s.values) ? s.values.map((v) => Number(v ?? 0)) : [];
+          const peaks: PsdPeakSpec[] = Array.isArray(s.peaks)
+            ? s.peaks.map((pkRaw) => {
+                const pk = (pkRaw ?? {}) as Record<string, unknown>;
+                return {
+                  freq: Number(pk.freq ?? 0),
+                  value: Number(pk.value ?? 0),
+                };
+              })
+            : [];
+          return {
+            label: String(s.label ?? ""),
+            color: String(s.color ?? ""),
+            freqs,
+            values,
+            peaks,
+          };
+        });
+      };
+      const frames: PsdFrame[] | null = Array.isArray(item.frames)
+        ? item.frames.map((frRaw) => {
+            const fr = (frRaw ?? {}) as Record<string, unknown>;
+            return {
+              t: Number(fr.t ?? 0),
+              series: parsePsdSeries(fr.series),
+            };
+          })
+        : null;
+      const scaleRaw = String(item.scale ?? "db").trim().toLowerCase();
+      const scale: "db" | "linear" = scaleRaw === "linear" ? "linear" : "db";
+      const lsRaw = String(item.linestyle ?? "solid").trim().toLowerCase();
+      const linestyle: "solid" | "dashed" | "dotted" =
+        lsRaw === "dashed" || lsRaw === "dotted" ? lsRaw : "solid";
+      const lpRaw = String(item.legend_pos ?? "top").trim().toLowerCase();
+      const legend_pos: "top" | "bottom" | "none" =
+        lpRaw === "bottom" || lpRaw === "none" ? lpRaw : "top";
+      return {
+        ...parseAxis2DBaseFields(item, idx, styleObj),
+        kind: "psd",
+        fs: Math.max(1e-6, Number(item.fs ?? 2)),
+        nfft: Math.max(16, Number(item.nfft ?? 256)),
+        window: String(item.window ?? "hann"),
+        detrend: String(item.detrend ?? "mean"),
+        scale,
+        fill: item.fill !== false,
+        fill_alpha: Math.max(0, Math.min(0.85, Number(item.fill_alpha ?? 0.22))),
+        linewidth: Math.max(0.8, Number(item.linewidth ?? 2.2)),
+        linestyle,
+        show_legend: Boolean(item.show_legend),
+        legend_pos,
+        series: parsePsdSeries(item.series),
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -5516,6 +5613,21 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (upd.y_domain) cell.y_domain = upd.y_domain;
       if (typeof upd.vmin === "number") cell.vmin = upd.vmin;
       if (typeof upd.vmax === "number") cell.vmax = upd.vmax;
+    } else if (cell.kind === "psd") {
+      if (Array.isArray(upd.series)) {
+        cell.series = (upd.series as unknown as PsdSeriesSpec[]).map((s) => ({
+          label: String(s.label ?? ""),
+          color: String(s.color ?? ""),
+          freqs: Array.isArray(s.freqs) ? s.freqs.map((v) => Number(v ?? 0)) : [],
+          values: Array.isArray(s.values) ? s.values.map((v) => Number(v ?? 0)) : [],
+          peaks: Array.isArray(s.peaks)
+            ? s.peaks.map((pk) => ({
+                freq: Number(pk.freq ?? 0),
+                value: Number(pk.value ?? 0),
+              }))
+            : [],
+        }));
+      }
     }
   }
 }

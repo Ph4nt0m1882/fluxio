@@ -270,6 +270,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Time-frequency STFT and AI-ready Mel spectrograms with 2D heatmap <-> 3D waterfall view, zero-dependency FFT, and live mic/system PC AudioStream capture.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="psd/">
+    <img class="fx-gallery-thumb" src="../assets/charts/psd.png" alt="Psd — fig.psd() Welch Spectrum" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Psd — fig.psd() Welch Spectrum</h3>
+      <p class="fx-gallery-desc">Welch Power Spectral Density (dB/Hz or linear) with zero-dependency FFT, automatic spectral peak annotations, multi-series comparison, thresholds, and live AudioStream input.</p>
+    </div>
+  </a>
 </div>
 
 ## 7. Polar & Projections

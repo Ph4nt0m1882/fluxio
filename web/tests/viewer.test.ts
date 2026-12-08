@@ -1935,6 +1935,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "quiver3d",
       "voxels",
       "specgram",
+      "psd",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3264,6 +3265,53 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_sp", values: [[-10, -5], [-8, -2]], vmin: -20, vmax: 0 }],
       });
       expect(cell.values[1]![1]).toBe(-2);
+    }
+  });
+
+  it("parses Psd specs (Welch dB/linear, peaks) and applies live tick updates", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_psd",
+          kind: "psd",
+          fs: 2048,
+          nfft: 256,
+          scale: "db",
+          series: [
+            {
+              label: "Tone",
+              color: "#38bdf8",
+              freqs: [0, 256, 512],
+              values: [-60, -8, -55],
+              peaks: [{ freq: 256, value: -8 }],
+            },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("psd");
+    if (cell.kind === "psd") {
+      expect(cell.series[0]!.peaks[0]!.freq).toBe(256);
+      applyTickMessage(fig, {
+        type: "tick",
+        t: 0.1,
+        updates: [
+          {
+            id: "c_psd",
+            series: [
+              {
+                label: "Tone",
+                color: "#38bdf8",
+                freqs: [0, 256, 512],
+                values: [-50, -3, -45],
+                peaks: [{ freq: 256, value: -3 }],
+              },
+            ],
+          } as never,
+        ],
+      });
+      expect(cell.series[0]!.values[1]).toBe(-3);
     }
   });
 });

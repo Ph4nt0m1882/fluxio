@@ -26,6 +26,7 @@ import { isAnyNodeGraphAnimating, renderNodeGraphChart } from "./node_graph";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
 import { renderPlot3DChart } from "./plot3d";
+import { renderPsdChart } from "./psd";
 import { renderQuiverChart } from "./quiver";
 import { renderQuiver3DChart } from "./quiver3d";
 import { renderRadarChart } from "./radar";
@@ -652,6 +653,16 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.y_domain = fr.y_domain;
       cell.vmin = fr.vmin;
       cell.vmax = fr.vmax;
+    },
+  },
+  psd: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry }) {
+      renderPsdChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, cacheEntry);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.series = fr.series;
     },
   },
 };

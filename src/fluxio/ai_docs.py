@@ -1646,6 +1646,57 @@ def _build_specgram_thumb() -> Any:
     return fig
 
 
+def _build_psd_thumb() -> Any:
+    import math
+    import random
+    import fluxio as fx
+
+    rng = random.Random(42)
+    fs = 4096.0
+    n = 4096
+    clean = []
+    noisy = []
+    for i in range(n):
+        t = i / fs
+        base = (
+            1.0 * math.sin(2.0 * math.pi * 440.0 * t)
+            + 0.42 * math.sin(2.0 * math.pi * 880.0 * t)
+            + 0.22 * math.sin(2.0 * math.pi * 1320.0 * t)
+        )
+        clean.append(base + rng.gauss(0.0, 0.04))
+        noisy.append(base + 0.55 * math.sin(2.0 * math.pi * 60.0 * t) + rng.gauss(0.0, 0.25))
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Psd — Welch Power Spectral Density (dB/Hz & Linear)",
+        size=(760, 428),
+        theme="dark",
+    )
+    p0 = fig[0, 0].style(accent="#38bdf8", accent_side="left").psd(
+        {"Raw + 60 Hz Hum": noisy, "Filtered": clean},
+        fs=fs,
+        nfft=512,
+        fmax=1800.0,
+        peaks=3,
+        color=["#f43f5e", "#38bdf8"],
+        card_title="Welch PSD Comparison (dB/Hz)",
+    )
+    p0.threshold(y=-42.0, label="Noise Floor", color="#f59e0b", linestyle="dashed")
+
+    fig[0, 1].style(accent="#10b981", accent_side="right").psd(
+        clean,
+        fs=fs,
+        nfft=512,
+        scale="linear",
+        fmax=1600.0,
+        peaks=3,
+        color="#10b981",
+        card_title="Harmonic Peaks (Linear Scale)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2041,6 +2092,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-amber",
         summary="Time-frequency STFT and AI-ready Mel spectrograms with 2D heatmap <-> 3D waterfall view, zero-dependency FFT, and live mic/system PC AudioStream capture.",
         builder=_build_specgram_thumb,
+    ),
+    GalleryEntry(
+        slug="psd",
+        title="Psd — fig.psd() Welch Spectrum",
+        family="Axis2D",
+        category="6. Signal Processing & Spectra",
+        accent_class="fx-cyan",
+        summary="Welch Power Spectral Density (dB/Hz or linear) with zero-dependency FFT, automatic spectral peak annotations, multi-series comparison, thresholds, and live AudioStream input.",
+        builder=_build_psd_thumb,
     ),
     GalleryEntry(
         slug="radar",

@@ -33,6 +33,7 @@ from .charts import (
     Pie,
     Plot,
     Plot3D,
+    Psd,
     Quiver,
     Quiver3D,
     Radar,
@@ -305,6 +306,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "quiver3d",
     "voxels",
     "specgram",
+    "psd",
     "radar",
     "node_graph",
 )
@@ -2015,6 +2017,11 @@ class Figure:
         Specgram,
         "specgram",
         doc="Add a time-frequency STFT / Mel `Specgram` (2D heatmap + 3D waterfall, static or live `AudioStream`) at `(row, col)`.",
+    )
+    psd = _make_figure_chart_method(
+        Psd,
+        "psd",
+        doc="Add a Welch Power Spectral Density `Psd` chart (dB/Hz or linear, multi-series, auto-peaks, static or live `AudioStream`) at `(row, col)`.",
     )
 
     def quiver(
