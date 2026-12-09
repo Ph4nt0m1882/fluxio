@@ -1939,6 +1939,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "spectrum",
       "cross_spectrum",
       "correlogram",
+      "polar",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3362,6 +3363,49 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         updates: [{ id: "c_corr", peak_lag: 2, peak_x: 2, peak_val: 0.88 } as never],
       });
       expect(corr.peak_lag).toBe(2);
+    }
+  });
+
+  it("parses Polar specs (line, bar/wind-rose, scatter, radial thresholds) and applies live tick updates", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_pol",
+          kind: "polar",
+          start_angle: 90,
+          clockwise: true,
+          theta_unit: "deg",
+          compass: true,
+          layers: [
+            {
+              type: "bar",
+              theta: [0, 90, 180, 270],
+              r: [3, 4, 2, 5],
+              width: [45, 45, 45, 45],
+              color: "#38bdf8",
+              label: "Wind",
+            },
+          ],
+          thresholds: [{ r: 4.5, label: "Gale", color: "#f43f5e" }],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("polar");
+    if (cell.kind === "polar") {
+      expect(cell.compass).toBe(true);
+      expect(cell.thresholds[0]!.r).toBe(4.5);
+      applyTickMessage(fig, {
+        type: "tick",
+        t: 0.1,
+        updates: [
+          {
+            id: "c_pol",
+            layers: [{ type: "bar", theta: [0, 90], r: [6, 7], width: [45, 45], color: "#38bdf8" }],
+          } as never,
+        ],
+      });
+      expect(cell.layers[0]!.r[1]).toBe(7);
     }
   });
 });

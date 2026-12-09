@@ -315,6 +315,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Multi-series polygonal or circular spider/radar chart with linear/smooth curves, heterogeneous/inverted axis ranges, fx.Icon spoke badges, and SLA thresholds.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="polar/">
+    <img class="fx-gallery-thumb" src="../assets/charts/polar.png" alt="Polar — fig.polar() & projection='polar'" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Polar2D</span>
+      <h3 class="fx-gallery-title">Polar — fig.polar() & projection='polar'</h3>
+      <p class="fx-gallery-desc">Continuous (theta, r) polar coordinates supporting curves/lobes, stacked wind-rose sector bars, radius-scaled scatter clouds, compass mode, and radial threshold rings.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

@@ -28,6 +28,7 @@ import { isAnyNodeGraphAnimating, renderNodeGraphChart } from "./node_graph";
 import { isAnyPieAnimating, renderPieChart } from "./pie";
 import { renderPlotChart } from "./plot";
 import { renderPlot3DChart } from "./plot3d";
+import { renderPolarChart } from "./polar";
 import { renderPsdChart } from "./psd";
 import { renderQuiverChart } from "./quiver";
 import { renderQuiver3DChart } from "./quiver3d";
@@ -702,6 +703,16 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.peak_lag = fr.peak_lag;
       cell.peak_x = fr.peak_x;
       cell.peak_val = fr.peak_val;
+    },
+  },
+  polar: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld }) {
+      renderPolarChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.layers = fr.layers;
     },
   },
 };

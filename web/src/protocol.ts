@@ -2094,6 +2094,57 @@ export interface CorrelogramCellSpec extends Axis2DBaseFields {
   frames: CorrelogramFrame[] | null;
 }
 
+export interface PolarLayerSpec {
+  type: "line" | "bar" | "scatter";
+  theta: number[];
+  r: number[];
+  bottom: number[];
+  width: number[];
+  sizes: number[];
+  point_colors: string[];
+  color: string;
+  label: string;
+  linewidth: number;
+  linestyle: "solid" | "dashed" | "dotted";
+  fill: boolean;
+  fill_alpha: number;
+  alpha: number;
+}
+
+export interface PolarThresholdSpec {
+  r: number;
+  label: string;
+  color: string;
+  linestyle: string;
+  linewidth: number;
+  icon_id?: string | null;
+  icon_spec?: IconSpec | null;
+}
+
+export interface PolarFrame {
+  t: number;
+  layers: PolarLayerSpec[];
+}
+
+export interface PolarCellSpec extends BaseCellFields {
+  kind: "polar";
+  start_angle: number;
+  clockwise: boolean;
+  theta_unit: "rad" | "deg";
+  theta_zero: string;
+  compass: boolean;
+  inner_radius: number;
+  rmin: number | null;
+  rmax: number | null;
+  rstep: number | null;
+  show_grid: boolean;
+  show_legend: boolean;
+  legend_pos: "top" | "bottom" | "none";
+  layers: PolarLayerSpec[];
+  thresholds: PolarThresholdSpec[];
+  frames: PolarFrame[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -2132,7 +2183,8 @@ export type CellSpec =
   | PsdCellSpec
   | SpectrumCellSpec
   | CrossSpectrumCellSpec
-  | CorrelogramCellSpec;
+  | CorrelogramCellSpec
+  | PolarCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -5479,6 +5531,79 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "polar") {
+      const parsePolarLayers = (rawList: unknown): PolarLayerSpec[] => {
+        if (!Array.isArray(rawList)) return [];
+        return rawList.map((lyRaw) => {
+          const ly = (lyRaw ?? {}) as Record<string, unknown>;
+          const tRaw = String(ly.type ?? "line").trim().toLowerCase();
+          const type: "line" | "bar" | "scatter" =
+            tRaw === "bar" || tRaw === "scatter" ? tRaw : "line";
+          const lsRaw = String(ly.linestyle ?? "solid").trim().toLowerCase();
+          const linestyle: "solid" | "dashed" | "dotted" =
+            lsRaw === "dashed" || lsRaw === "dotted" ? lsRaw : "solid";
+          return {
+            type,
+            theta: Array.isArray(ly.theta) ? ly.theta.map((v) => Number(v ?? 0)) : [],
+            r: Array.isArray(ly.r) ? ly.r.map((v) => Number(v ?? 0)) : [],
+            bottom: Array.isArray(ly.bottom) ? ly.bottom.map((v) => Number(v ?? 0)) : [],
+            width: Array.isArray(ly.width) ? ly.width.map((v) => Number(v ?? 25)) : [],
+            sizes: Array.isArray(ly.sizes) ? ly.sizes.map((v) => Number(v ?? 4.5)) : [],
+            point_colors: Array.isArray(ly.point_colors) ? ly.point_colors.map((v) => String(v ?? "")) : [],
+            color: String(ly.color ?? ""),
+            label: String(ly.label ?? ""),
+            linewidth: Math.max(0.8, Number(ly.linewidth ?? 2.2)),
+            linestyle,
+            fill: Boolean(ly.fill),
+            fill_alpha: Math.max(0, Math.min(0.85, Number(ly.fill_alpha ?? 0.24))),
+            alpha: Math.max(0.05, Math.min(1, Number(ly.alpha ?? 0.9))),
+          };
+        });
+      };
+      const frames: PolarFrame[] | null = Array.isArray(item.frames)
+        ? item.frames.map((frRaw) => {
+            const fr = (frRaw ?? {}) as Record<string, unknown>;
+            return { t: Number(fr.t ?? 0), layers: parsePolarLayers(fr.layers) };
+          })
+        : null;
+      const thresholds: PolarThresholdSpec[] = Array.isArray(item.thresholds)
+        ? item.thresholds.map((tRaw) => {
+            const th = (tRaw ?? {}) as Record<string, unknown>;
+            return {
+              r: Number(th.r ?? 0),
+              label: String(th.label ?? ""),
+              color: String(th.color ?? "#f43f5e"),
+              linestyle: String(th.linestyle ?? "dashed"),
+              linewidth: Math.max(0.8, Number(th.linewidth ?? 1.6)),
+            };
+          })
+        : [];
+      const theta_unit: "rad" | "deg" =
+        String(item.theta_unit ?? "rad").trim().toLowerCase() === "deg" ? "deg" : "rad";
+      const lpRaw = String(item.legend_pos ?? "top").trim().toLowerCase();
+      const legend_pos: "top" | "bottom" | "none" =
+        lpRaw === "bottom" || lpRaw === "none" ? lpRaw : "top";
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "polar",
+        start_angle: Number(item.start_angle ?? 0),
+        clockwise: Boolean(item.clockwise),
+        theta_unit,
+        theta_zero: String(item.theta_zero ?? "E"),
+        compass: Boolean(item.compass),
+        inner_radius: Math.max(0, Math.min(0.72, Number(item.inner_radius ?? 0))),
+        rmin: parseOptFiniteNumber(item.rmin),
+        rmax: parseOptFiniteNumber(item.rmax),
+        rstep: parseOptFiniteNumber(item.rstep),
+        show_grid: item.show_grid !== false,
+        show_legend: Boolean(item.show_legend),
+        legend_pos,
+        layers: parsePolarLayers(item.layers),
+        thresholds,
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -5920,6 +6045,26 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if ("peak_lag" in u) cell.peak_lag = typeof u.peak_lag === "number" ? u.peak_lag : null;
       if ("peak_x" in u) cell.peak_x = typeof u.peak_x === "number" ? u.peak_x : null;
       if ("peak_val" in u) cell.peak_val = typeof u.peak_val === "number" ? u.peak_val : null;
+    } else if (cell.kind === "polar") {
+      const u = upd as unknown as Record<string, unknown>;
+      if (Array.isArray(u.layers)) {
+        cell.layers = (u.layers as PolarLayerSpec[]).map((ly) => ({
+          type: ly.type === "bar" || ly.type === "scatter" ? ly.type : "line",
+          theta: Array.isArray(ly.theta) ? ly.theta.map((v) => Number(v ?? 0)) : [],
+          r: Array.isArray(ly.r) ? ly.r.map((v) => Number(v ?? 0)) : [],
+          bottom: Array.isArray(ly.bottom) ? ly.bottom.map((v) => Number(v ?? 0)) : [],
+          width: Array.isArray(ly.width) ? ly.width.map((v) => Number(v ?? 25)) : [],
+          sizes: Array.isArray(ly.sizes) ? ly.sizes.map((v) => Number(v ?? 4.5)) : [],
+          point_colors: Array.isArray(ly.point_colors) ? ly.point_colors.map((v) => String(v ?? "")) : [],
+          color: String(ly.color ?? ""),
+          label: String(ly.label ?? ""),
+          linewidth: Math.max(0.8, Number(ly.linewidth ?? 2.2)),
+          linestyle: ly.linestyle === "dashed" || ly.linestyle === "dotted" ? ly.linestyle : "solid",
+          fill: Boolean(ly.fill),
+          fill_alpha: Math.max(0, Math.min(0.85, Number(ly.fill_alpha ?? 0.24))),
+          alpha: Math.max(0.05, Math.min(1, Number(ly.alpha ?? 0.9))),
+        }));
+      }
     }
   }
 }

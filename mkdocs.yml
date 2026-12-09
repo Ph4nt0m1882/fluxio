@@ -96,6 +96,7 @@ nav:
           - Correlogram (acorr & xcorr): charts/correlogram.md
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
+          - Polar (Curves, Wind Rose & Scatter): charts/polar.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
       - 10. Topology, Profiling & Cartography:

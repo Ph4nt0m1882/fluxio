@@ -35,6 +35,7 @@ from .charts import (
     Pie,
     Plot,
     Plot3D,
+    Polar,
     Psd,
     Quiver,
     Quiver3D,
@@ -326,6 +327,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "angle_spectrum",
     "acorr",
     "xcorr",
+    "polar",
     "radar",
     "node_graph",
 )
@@ -773,6 +775,11 @@ class Figure:
         elev: float = 26.0,
         azim: float = -58.0,
         projection: str = "persp",
+        theta_unit: str = "rad",
+        theta_zero: str = "E",
+        clockwise: bool = False,
+        compass: bool = False,
+        inner_radius: float = 0.0,
         xmin: float | None = None,
         xmax: float | None = None,
         xstep: float | None = None,
@@ -787,7 +794,32 @@ class Figure:
         row_span: int = 1,
         col_span: int = 1,
     ) -> Any:
-        """Add or superpose a 2D `Plot` curve (or auto-detect 3D `Plot3D` when `z` is provided)."""
+        """Add or superpose a 2D `Plot` curve (or 3D `Plot3D` when `z` is provided, or `Polar` when `projection='polar'`)."""
+        if str(projection).strip().lower() == "polar":
+            return self.polar(
+                x_or_y,
+                y,
+                mode="line",
+                theta_unit=theta_unit,
+                theta_zero=theta_zero,
+                clockwise=clockwise,
+                compass=compass,
+                inner_radius=inner_radius,
+                fill=bool(fill),
+                fill_alpha=fill_alpha if fill_alpha is not None else 0.24,
+                linewidth=linewidth,
+                linestyle=linestyle,
+                alpha=alpha,
+                color=color,
+                label=label,
+                show_grid=grid,
+                card_title=card_title,
+                description=description,
+                row=row,
+                col=col,
+                row_span=row_span,
+                col_span=col_span,
+            )
         if z is not None or is_3d_series_dict(x_or_y):
             return self.plot3d(
                 x_or_y,
@@ -1315,6 +1347,11 @@ class Figure:
         elev: float = 26.0,
         azim: float = -58.0,
         projection: str = "persp",
+        theta_unit: str = "rad",
+        theta_zero: str = "E",
+        clockwise: bool = False,
+        compass: bool = False,
+        inner_radius: float = 0.0,
         xmin: float | None = None,
         xmax: float | None = None,
         xstep: float | None = None,
@@ -1329,7 +1366,31 @@ class Figure:
         row_span: int = 1,
         col_span: int = 1,
     ) -> Any:
-        """Add or superpose a 2D `Scatter` cloud (or auto-detect 3D `Scatter3D` when `z` is provided)."""
+        """Add or superpose a 2D `Scatter` cloud (or 3D `Scatter3D` when `z` is provided, or `Polar` when `projection='polar'`)."""
+        if str(projection).strip().lower() == "polar":
+            return self.polar(
+                x_or_y,
+                y,
+                mode="scatter",
+                theta_unit=theta_unit,
+                theta_zero=theta_zero,
+                clockwise=clockwise,
+                compass=compass,
+                inner_radius=inner_radius,
+                s=sizes if sizes is not None else s,
+                c=c,
+                cmap=cmap,
+                alpha=alpha,
+                color=color,
+                label=label,
+                show_grid=grid,
+                card_title=card_title,
+                description=description,
+                row=row,
+                col=col,
+                row_span=row_span,
+                col_span=col_span,
+            )
         if z is not None or is_3d_series_dict(x_or_y):
             return self.scatter3d(
                 x_or_y,
@@ -1462,12 +1523,42 @@ class Figure:
         grid: bool = True,
         legend: bool | str = True,
         description: str = "",
+        projection: str = "rectilinear",
+        theta_unit: str = "rad",
+        theta_zero: str = "E",
+        clockwise: bool = False,
+        compass: bool = False,
+        inner_radius: float = 0.0,
         row: int | None = None,
         col: int | None = None,
         row_span: int = 1,
         col_span: int = 1,
-    ) -> Bar:
-        """Add or superpose a vertical/horizontal `Bar` series on the target grid cell."""
+    ) -> Any:
+        """Add or superpose a vertical/horizontal `Bar` series (or polar wind-rose bars when `projection='polar'`)."""
+        if str(projection).strip().lower() == "polar":
+            return self.polar(
+                cats_or_vals,
+                values,
+                mode="bar",
+                theta_unit=theta_unit,
+                theta_zero=theta_zero,
+                clockwise=clockwise,
+                compass=compass,
+                inner_radius=inner_radius,
+                width=None if width == 0.72 else width,
+                bottom=base,
+                color=color,
+                cmap=cmap,
+                alpha=alpha,
+                label=label,
+                show_grid=grid,
+                card_title=card_title,
+                description=description,
+                row=row,
+                col=col,
+                row_span=row_span,
+                col_span=col_span,
+            )
         if row is not None and col is not None:
             for existing in self.cells:
                 if existing.row == row and existing.col == col:
@@ -2083,6 +2174,11 @@ class Figure:
         "xcorr",
         factory=_xcorr_factory,
         doc="Add a Cross-Correlation `Correlogram` chart (`R_xy(lag)` delay estimator with 95% confidence band) at `(row, col)`.",
+    )
+    polar = _make_figure_chart_method(
+        Polar,
+        "polar",
+        doc="Add a continuous `Polar` coordinates chart (`line`, `bar`/wind-rose, `scatter`, superposition & radial thresholds) at `(row, col)`.",
     )
 
     def quiver(

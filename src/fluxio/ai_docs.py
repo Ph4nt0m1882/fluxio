@@ -1838,6 +1838,69 @@ def _build_correlogram_thumb() -> Any:
     return fig
 
 
+def _build_polar_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=3,
+        title="Polar — Wind Rose, Polar Scatter & Antenna Lobes",
+        size=(760, 428),
+        theme="dark",
+    )
+
+    # 1. Stacked Wind Rose (compass, North-clockwise, trapezoidal sectors)
+    ang_deg = [i * 30.0 for i in range(12)]
+    w_base = [2.4, 3.8, 4.6, 3.1, 1.9, 1.4, 1.8, 2.6, 3.4, 4.2, 3.0, 2.2]
+    w_gust = [1.0, 1.8, 2.2, 1.2, 0.7, 0.5, 0.8, 1.1, 1.5, 1.9, 1.2, 0.9]
+    rose = fig[0, 0].style(accent="#38bdf8", accent_side="top").bar(
+        ang_deg,
+        w_base,
+        projection="polar",
+        theta_unit="deg",
+        theta_zero="N",
+        clockwise=True,
+        compass=True,
+        inner_radius=0.14,
+        color="#38bdf8",
+        label="5-15 kt",
+        card_title="Wind Rose",
+    )
+    rose.bar(ang_deg, w_gust, bottom=w_base, color="#f59e0b", label="15+ kt")
+
+    # 2. Polar Scatter (points grow and shift color outward along radius)
+    sc_th = [i * 0.42 for i in range(36)]
+    sc_r = [0.6 + 0.12 * i for i in range(36)]
+    sc_s = [2.8 + 0.24 * i for i in range(36)]
+    fig[0, 1].style(accent="#f43f5e", accent_side="top").scatter(
+        sc_th,
+        sc_r,
+        s=sc_s,
+        c=sc_r,
+        cmap="plasma",
+        projection="polar",
+        card_title="Polar Scatter",
+    )
+
+    # 3. Polar Curves (superposed filled radiation lobes + radial threshold)
+    th = [2.0 * math.pi * i / 120 for i in range(121)]
+    r1 = [1.0 + 0.65 * math.cos(3.0 * t) for t in th]
+    r2 = [0.75 + 0.40 * math.sin(2.0 * t) for t in th]
+    p2 = fig[0, 2].style(accent="#10b981", accent_side="top").plot(
+        th,
+        r1,
+        projection="polar",
+        fill=True,
+        color="#10b981",
+        label="Main",
+        card_title="Antenna Lobes",
+    )
+    p2.plot(th, r2, fill=True, color="#a855f7", label="Side")
+    p2.threshold(r=1.35, label="Gain", color="#f43f5e")
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2278,6 +2341,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="Multi-series polygonal or circular spider/radar chart with linear/smooth curves, heterogeneous/inverted axis ranges, fx.Icon spoke badges, and SLA thresholds.",
         builder=_build_radar_thumb,
+    ),
+    GalleryEntry(
+        slug="polar",
+        title="Polar — fig.polar() & projection='polar'",
+        family="Polar2D",
+        category="7. Polar & Projections",
+        accent_class="fx-cyan",
+        summary="Continuous (theta, r) polar coordinates supporting curves/lobes, stacked wind-rose sector bars, radius-scaled scatter clouds, compass mode, and radial threshold rings.",
+        builder=_build_polar_thumb,
     ),
     GalleryEntry(
         slug="number",
