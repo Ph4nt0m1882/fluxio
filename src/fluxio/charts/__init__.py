@@ -29,7 +29,7 @@ from .matrix import Matrix, matrix
 from .node_graph import NodeGraph, node_graph
 from .number import Number, NumberSource
 from .pie import Pie, pie
-from .plot import Plot, fill, fill_between, fill_betweenx, plot, stackplot
+from .plot import Plot, fill, fill_between, fill_betweenx, loglog, plot, semilogx, semilogy, stackplot
 from .plot3d import Plot3D, plot3d
 from .polar import Polar, polar
 from .psd import Psd, psd
@@ -121,6 +121,7 @@ __all__ = [
     "hist",
     "hist2d",
     "image",
+    "loglog",
     "magnitude_spectrum",
     "matrix",
     "node_graph",
@@ -135,6 +136,8 @@ __all__ = [
     "radar",
     "scatter",
     "scatter3d",
+    "semilogx",
+    "semilogy",
     "sparse",
     "specgram",
     "stackplot",

@@ -31,6 +31,8 @@ CHART_METHOD_ALIASES = {
     "angle_spectrum": "spectrum",
     "acorr": "correlogram",
     "xcorr": "correlogram",
+    "semilogx": "loglog",
+    "semilogy": "loglog",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",

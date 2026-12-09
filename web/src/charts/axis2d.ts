@@ -2,6 +2,7 @@ import type { GridRect } from "../layout";
 import { drawIconCanvas } from "../icons";
 import {
   normalizeLegendPosition,
+  type AxisScaleSpec,
   type IconSpec,
   type LegendPosition,
   type PlotCellSpec,
@@ -10,6 +11,12 @@ import {
 } from "../protocol";
 import { MONOSPACE_STACK, rgbaString, type ResolvedCellStyle } from "../themes";
 import { addRoundedRectSubpath, computeCardUiScale } from "./base";
+import {
+  computeScaleTicks,
+  formatScaleTick,
+  isNonLinearScale,
+  scaleFraction,
+} from "./scales";
 
 export interface PlotArea {
   x: number;
@@ -23,6 +30,8 @@ export interface AxisBounds {
   xMax: number;
   yMin: number;
   yMax: number;
+  xscaleSpec?: AxisScaleSpec | null;
+  yscaleSpec?: AxisScaleSpec | null;
 }
 
 export interface SnappedPoint {
@@ -232,7 +241,11 @@ export function computeAxis2DBounds(
   ymin?: number | null,
   ymax?: number | null,
   thresholds?: ThresholdSpec[],
+  xscaleSpec?: AxisScaleSpec | null,
+  yscaleSpec?: AxisScaleSpec | null,
 ): AxisBounds {
+  const isLogX = xscaleSpec?.type === "log";
+  const isLogY = yscaleSpec?.type === "log";
   const effXMin =
     typeof xmin === "number" && Number.isFinite(xmin)
       ? xmin
@@ -269,10 +282,14 @@ export function computeAxis2DBounds(
       const xv = s.x[i]!;
       const yv = s.y[i]!;
       if (Number.isFinite(xv) && Number.isFinite(yv)) {
-        if (xv < xMin) xMin = xv;
-        if (xv > xMax) xMax = xv;
-        if (yv < yMin) yMin = yv;
-        if (yv > yMax) yMax = yv;
+        if (!isLogX || xv > 0) {
+          if (xv < xMin) xMin = xv;
+          if (xv > xMax) xMax = xv;
+        }
+        if (!isLogY || yv > 0) {
+          if (yv < yMin) yMin = yv;
+          if (yv > yMax) yMax = yv;
+        }
       }
     }
   }
@@ -293,29 +310,41 @@ export function computeAxis2DBounds(
   }
 
   if (!Number.isFinite(xMin) || !Number.isFinite(xMax)) {
-    xMin = 0;
-    xMax = 1;
+    xMin = isLogX ? 1 : 0;
+    xMax = isLogX ? 10 : 1;
   }
   if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) {
-    yMin = 0;
-    yMax = 1;
+    yMin = isLogY ? 1 : 0;
+    yMax = isLogY ? 10 : 1;
   }
 
   let outXMin = effXMin ?? xMin;
   let outXMax = effXMax ?? xMax;
+  if (isLogX) {
+    outXMin = Math.max(1e-12, outXMin);
+    outXMax = Math.max(outXMin * 1.1, outXMax);
+  }
   if (outXMin > outXMax) [outXMin, outXMax] = [outXMax, outXMin];
   if (outXMin === outXMax) {
-    if (effXMin !== null && effXMax === null) outXMax = outXMin + 1;
-    else if (effXMax !== null && effXMin === null) outXMin = outXMax - 1;
+    if (effXMin !== null && effXMax === null) outXMax = isLogX ? outXMin * 10 : outXMin + 1;
+    else if (effXMax !== null && effXMin === null) outXMin = isLogX ? outXMax / 10 : outXMax - 1;
     else {
-      outXMin -= 0.5;
-      outXMax += 0.5;
+      outXMin = isLogX ? outXMin / 2 : outXMin - 0.5;
+      outXMax = isLogX ? outXMax * 2 : outXMax + 0.5;
     }
   }
 
   let autoYMin: number;
   let autoYMax: number;
-  if (yMin === yMax) {
+  if (isLogY) {
+    const yLoP = Math.max(1e-12, yMin);
+    const yHiP = Math.max(yLoP * 1.1, yMax);
+    const l0 = Math.log10(yLoP);
+    const l1 = Math.log10(yHiP);
+    const padL = Math.max(0.08, (l1 - l0) * 0.06);
+    autoYMin = 10 ** (l0 - padL);
+    autoYMax = 10 ** (l1 + padL);
+  } else if (yMin === yMax) {
     const d = yMin === 0 ? 1 : Math.abs(yMin) * 0.1;
     autoYMin = yMin - d;
     autoYMax = yMax + d;
@@ -327,10 +356,14 @@ export function computeAxis2DBounds(
 
   let outYMin = effYMin ?? autoYMin;
   let outYMax = effYMax ?? autoYMax;
+  if (isLogY) {
+    outYMin = Math.max(1e-12, outYMin);
+    outYMax = Math.max(outYMin * 1.1, outYMax);
+  }
   if (outYMin > outYMax) [outYMin, outYMax] = [outYMax, outYMin];
   if (outYMin === outYMax) outYMax = outYMin + 1;
 
-  return { xMin: outXMin, xMax: outXMax, yMin: outYMin, yMax: outYMax };
+  return { xMin: outXMin, xMax: outXMax, yMin: outYMin, yMax: outYMax, xscaleSpec, yscaleSpec };
 }
 
 export function dataToCanvasX(
@@ -338,6 +371,10 @@ export function dataToCanvasX(
   area: PlotArea,
   bounds: AxisBounds,
 ): number {
+  if (isNonLinearScale(bounds.xscaleSpec)) {
+    const fr = scaleFraction(x, bounds.xMin, bounds.xMax, bounds.xscaleSpec);
+    return area.x + (fr ?? 0) * area.width;
+  }
   const span = bounds.xMax - bounds.xMin || 1;
   return area.x + ((x - bounds.xMin) / span) * area.width;
 }
@@ -347,6 +384,10 @@ export function dataToCanvasY(
   area: PlotArea,
   bounds: AxisBounds,
 ): number {
+  if (isNonLinearScale(bounds.yscaleSpec)) {
+    const fr = scaleFraction(y, bounds.yMin, bounds.yMax, bounds.yscaleSpec);
+    return area.y + area.height - (fr ?? 0) * area.height;
+  }
   const span = bounds.yMax - bounds.yMin || 1;
   return area.y + area.height - ((y - bounds.yMin) / span) * area.height;
 }
@@ -523,22 +564,21 @@ export function computeAxis2DLayout(
 
   // Measure Y ticks first so rotated 90° ylabel NEVER collides with wide numbers
   const estHeight = Math.max(32, rect.height - topPad - bottomPad);
-  const yTicksAll = computeAxisTicks(
-    bounds.yMin,
-    bounds.yMax,
-    Math.max(3, Math.floor(estHeight / (52 * s))),
-    opts.ystep,
-    opts.ymin,
-  );
-  const yTicks = yTicksAll.filter(
-    (yt) => yt >= bounds.yMin - 1e-9 && yt <= bounds.yMax + 1e-9,
-  );
+  const yTicks = isNonLinearScale(bounds.yscaleSpec)
+    ? computeScaleTicks(bounds.yMin, bounds.yMax, Math.max(3, Math.floor(estHeight / (52 * s))), bounds.yscaleSpec).major
+    : computeAxisTicks(
+        bounds.yMin,
+        bounds.yMax,
+        Math.max(3, Math.floor(estHeight / (52 * s))),
+        opts.ystep,
+        opts.ymin,
+      ).filter((yt) => yt >= bounds.yMin - 1e-9 && yt <= bounds.yMax + 1e-9);
 
   const tickFontPx = Math.max(10, Math.round(11 * s));
   ctx.font = `500 ${tickFontPx}px ${font}`;
   let maxYTickWidth = 20 * s;
   for (const yt of yTicks) {
-    const w = ctx.measureText(formatTickNumber(yt)).width;
+    const w = ctx.measureText(formatScaleTick(yt, bounds.yscaleSpec)).width;
     if (w > maxYTickWidth) maxYTickWidth = w;
   }
 
@@ -547,19 +587,18 @@ export function computeAxis2DLayout(
     : Math.max(44 * s, 22 * s + maxYTickWidth);
 
   const estWidth = Math.max(40, rect.width - leftPad - 22 * s);
-  const xTicksAll = computeAxisTicks(
-    bounds.xMin,
-    bounds.xMax,
-    Math.max(3, Math.floor(estWidth / (85 * s))),
-    opts.xstep,
-    opts.xmin,
-  );
-  const xTicks = xTicksAll.filter(
-    (xt) => xt >= bounds.xMin - 1e-9 && xt <= bounds.xMax + 1e-9,
-  );
+  const xTicks = isNonLinearScale(bounds.xscaleSpec)
+    ? computeScaleTicks(bounds.xMin, bounds.xMax, Math.max(3, Math.floor(estWidth / (85 * s))), bounds.xscaleSpec).major
+    : computeAxisTicks(
+        bounds.xMin,
+        bounds.xMax,
+        Math.max(3, Math.floor(estWidth / (85 * s))),
+        opts.xstep,
+        opts.xmin,
+      ).filter((xt) => xt >= bounds.xMin - 1e-9 && xt <= bounds.xMax + 1e-9);
   const halfLastXW =
     xTicks.length > 0
-      ? 0.5 * ctx.measureText(formatTickNumber(xTicks[xTicks.length - 1]!)).width
+      ? 0.5 * ctx.measureText(formatScaleTick(xTicks[xTicks.length - 1]!, bounds.xscaleSpec)).width
       : 0;
   const rightPad = Math.max(22 * s, halfLastXW + 14 * s);
 
@@ -805,6 +844,31 @@ export function renderAxis2DScaffold(
   ctx.lineWidth = 1;
 
   // Batch ALL gridlines into a single stroke() call for maximum Canvas 2D throughput
+  if (showGrid) {
+    const minorY = isNonLinearScale(bounds.yscaleSpec)
+      ? computeScaleTicks(bounds.yMin, bounds.yMax, 5, bounds.yscaleSpec).minor
+      : [];
+    const minorX = isNonLinearScale(bounds.xscaleSpec)
+      ? computeScaleTicks(bounds.xMin, bounds.xMax, 5, bounds.xscaleSpec).minor
+      : [];
+    if (minorX.length > 0 || minorY.length > 0) {
+      ctx.beginPath();
+      ctx.strokeStyle = isRev
+        ? rgbaString(cs.reverse_ink, 0.06)
+        : rgbaString(cs.muted, 0.07);
+      for (const myt of minorY) {
+        const py = dataToCanvasY(myt, area, bounds);
+        ctx.moveTo(area.x, py);
+        ctx.lineTo(area.x + area.width, py);
+      }
+      for (const mxt of minorX) {
+        const px = dataToCanvasX(mxt, area, bounds);
+        ctx.moveTo(px, area.y);
+        ctx.lineTo(px, area.y + area.height);
+      }
+      ctx.stroke();
+    }
+  }
   if (showGrid && (xTicks.length > 0 || yTicks.length > 0)) {
     ctx.beginPath();
     ctx.strokeStyle = gridColor;
@@ -833,7 +897,7 @@ export function renderAxis2DScaffold(
   yTicks.forEach((yt, yIdx) => {
     if (yIdx % yLblStride === 0) {
       const py = dataToCanvasY(yt, area, bounds);
-      ctx.fillText(formatTickNumber(yt), area.x - 8 * s, py);
+      ctx.fillText(formatScaleTick(yt, bounds.yscaleSpec), area.x - 8 * s, py);
     }
   });
 
@@ -847,7 +911,7 @@ export function renderAxis2DScaffold(
   xTicks.forEach((xt, xIdx) => {
     if (xIdx % xLblStride === 0) {
       const px = dataToCanvasX(xt, area, bounds);
-      ctx.fillText(formatTickNumber(xt), px, area.y + area.height + 7 * s);
+      ctx.fillText(formatScaleTick(xt, bounds.xscaleSpec), px, area.y + area.height + 7 * s);
     }
   });
 

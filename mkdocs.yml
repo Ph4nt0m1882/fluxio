@@ -97,6 +97,7 @@ nav:
       - 7. Polar & Projections:
           - Radar (Spider & Sonar): charts/radar.md
           - Polar (Curves, Wind Rose & Scatter): charts/polar.md
+          - Log & Custom Scales (semilogx, semilogy, loglog): charts/loglog.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
       - 10. Topology, Profiling & Cartography:

@@ -304,6 +304,8 @@ function computePlotBounds(cell: PlotCellSpec): AxisBounds {
       cell.ymin,
       cell.ymax,
       cell.thresholds,
+      cell.xscale_spec,
+      cell.yscale_spec,
     );
     if (hasHorizBand && cell.xlim === null) {
       const spanX = Math.max(1e-9, b0.xMax - b0.xMin);

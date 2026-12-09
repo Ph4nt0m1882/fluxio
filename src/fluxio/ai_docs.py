@@ -1901,6 +1901,61 @@ def _build_polar_thumb() -> Any:
     return fig
 
 
+def _build_loglog_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=3,
+        title="Log & Custom Scales — semilogy, semilogx (base=2) & loglog",
+        size=(760, 428),
+        theme="dark",
+    )
+
+    # 1. semilogy: f(x)=x bends like a log while exp(0.15x) becomes a straight line!
+    xs1 = [float(i) for i in range(1, 31)]
+    p0 = fig[0, 0].style(accent="#38bdf8", accent_side="top").semilogy(
+        xs1,
+        [math.exp(0.18 * x) for x in xs1],
+        color="#38bdf8",
+        label="exp(0.18x)",
+        card_title="semilogy() (base 10)",
+        xlabel="x",
+        ylabel="y (log10)",
+    )
+    p0.plot(xs1, xs1, color="#f59e0b", label="f(x) = x")
+
+    # 2. semilogx(base=2): doubling X steps (1, 2, 4, 8, 16, 32, 64)
+    xs2 = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0]
+    fig[0, 1].style(accent="#10b981", accent_side="top").semilogx(
+        xs2,
+        [12.0, 23.0, 42.0, 68.0, 84.0, 93.0, 97.0],
+        base=2,
+        marker="circle",
+        fill=True,
+        color="#10b981",
+        card_title="semilogx(base=2)",
+        xlabel="Batch Size (×2)",
+        ylabel="Throughput %",
+    )
+
+    # 3. loglog: power laws x^0.5, x, x^2 become straight lines
+    xs3 = [10.0 ** (i / 12.0) for i in range(0, 37)]
+    p2 = fig[0, 2].style(accent="#a855f7", accent_side="top").loglog(
+        xs3,
+        [x * x for x in xs3],
+        color="#f43f5e",
+        label="x²",
+        card_title="loglog() Power Laws",
+        xlabel="N (log10)",
+        ylabel="Ops (log10)",
+    )
+    p2.plot(xs3, xs3, color="#a855f7", label="x")
+    p2.plot(xs3, [math.sqrt(x) for x in xs3], color="#38bdf8", label="x^0.5")
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2350,6 +2405,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Continuous (theta, r) polar coordinates supporting curves/lobes, stacked wind-rose sector bars, radius-scaled scatter clouds, compass mode, and radial threshold rings.",
         builder=_build_polar_thumb,
+    ),
+    GalleryEntry(
+        slug="loglog",
+        title="Log & Custom Scales — semilogx, semilogy, loglog",
+        family="Axis2D",
+        category="7. Polar & Projections",
+        accent_class="fx-emerald",
+        summary="Logarithmic (base 10, base 2 doubling, natural ln, custom base), symlog, sqrt, custom sequence, and arbitrary monotone callable axis scales across Canvas, Pillow, SVG & Terminal.",
+        builder=_build_loglog_thumb,
     ),
     GalleryEntry(
         slug="number",

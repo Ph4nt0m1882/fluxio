@@ -8,6 +8,12 @@ from dataclasses import dataclass, field
 from typing import Any
 from PIL import Image, ImageDraw
 from ..theme import MONOSPACE_STACK, resolve_cell_style
+from ._scales import (
+    compile_axis_scale,
+    compute_scale_ticks,
+    format_scale_tick,
+    scale_fraction,
+)
 from ..threshold import (
     render_thresholds_pillow_fills,
     render_thresholds_pillow_overlays,
@@ -1214,6 +1220,20 @@ class Plot(Axis2D):
         else:
             compiled_th = self.compile_thresholds_for_series(list(series_specs) + band_equiv)
 
+        bx0_s, bx1_s, by0_s, by1_s = compute_axis2d_bounds(
+            list(series_specs) + band_equiv,
+            self.xlim,
+            self.ylim,
+            xmin=self.xmin,
+            xmax=self.xmax,
+            ymin=self.ymin,
+            ymax=self.ymax,
+            xscale_spec=self._xscale_spec,
+            yscale_spec=self._yscale_spec,
+        )
+        compiled_xs = compile_axis_scale(self._xscale_spec, bx0_s, bx1_s)
+        compiled_ys = compile_axis_scale(self._yscale_spec, by0_s, by1_s)
+
         return {
             "id": self.id,
             "row": self.row,
@@ -1229,6 +1249,8 @@ class Plot(Axis2D):
             "ylabel": self.ylabel,
             "xscale": self.xscale,
             "yscale": self.yscale,
+            "xscale_spec": compiled_xs,
+            "yscale_spec": compiled_ys,
             "xlim": list(self.xlim) if self.xlim else None,
             "ylim": list(self.ylim) if self.ylim else None,
             "xmin": self.xmin,
@@ -1261,6 +1283,47 @@ def plot(
 
     if z is not None or is_3d_series_dict(x_or_y):
         return Plot3D(x_or_y, y, z, **kwargs)
+    return Plot(x_or_y, y, **kwargs)
+
+
+def semilogx(
+    x_or_y: Any = None,
+    y: Any = None,
+    *,
+    base: float = 10.0,
+    **kwargs: Any,
+) -> Plot:
+    """Create a `Plot` with a logarithmic X axis (`base=10` or e.g. `base=2` for doubling steps)."""
+    kwargs["xscale"] = ("log", float(base))
+    return Plot(x_or_y, y, **kwargs)
+
+
+def semilogy(
+    x_or_y: Any = None,
+    y: Any = None,
+    *,
+    base: float = 10.0,
+    **kwargs: Any,
+) -> Plot:
+    """Create a `Plot` with a logarithmic Y axis (`base=10` or e.g. `base=2` for doubling steps)."""
+    kwargs["yscale"] = ("log", float(base))
+    return Plot(x_or_y, y, **kwargs)
+
+
+def loglog(
+    x_or_y: Any = None,
+    y: Any = None,
+    *,
+    basex: float = 10.0,
+    basey: float = 10.0,
+    base: float | None = None,
+    **kwargs: Any,
+) -> Plot:
+    """Create a `Plot` with logarithmic X and Y axes (`basex`, `basey`, or shared `base`)."""
+    bx = float(base if base is not None else basex)
+    by = float(base if base is not None else basey)
+    kwargs["xscale"] = ("log", bx)
+    kwargs["yscale"] = ("log", by)
     return Plot(x_or_y, y, **kwargs)
 
 
@@ -1634,6 +1697,8 @@ def _compute_plot_bounds(cell: Mapping[str, Any]) -> tuple[float, float, float, 
             ymin=cell.get("ymin"),
             ymax=cell.get("ymax"),
             thresholds=thresholds,
+            xscale_spec=cell.get("xscale_spec"),
+            yscale_spec=cell.get("yscale_spec"),
         )
         if has_horiz_band and cell.get("xlim") is None:
             span_x = max(1e-9, bx1 - bx0)
@@ -1896,18 +1961,26 @@ def _render_plot_pillow(
         bot_pad = (46.0 if xlabel else 30.0) * fscale * s
 
     # 3. Dynamic collision-free left & right margins based on actual tick widths
+    xs_spec = cell.get("xscale_spec")
+    ys_spec = cell.get("yscale_spec")
     x_min, x_max, y_min, y_max = _compute_plot_bounds(cell)
     est_ax_h = max(32.0 * s, ch_i - top_pad - bot_pad)
-    y_ticks = compute_axis_ticks(
-        y_min,
-        y_max,
-        max(3, int(est_ax_h / (52.0 * s))),
-        step=cell.get("ystep"),
-        explicit_min=cell.get("ymin"),
-    )
-    vis_y_ticks = [yt for yt in y_ticks if y_min - 1e-9 <= yt <= y_max + 1e-9]
+    if ys_spec and ys_spec.get("type", "linear") != "linear":
+        vis_y_ticks, minor_y_ticks = compute_scale_ticks(
+            y_min, y_max, max(3, int(est_ax_h / (52.0 * s))), spec=ys_spec, step=cell.get("ystep")
+        )
+    else:
+        y_ticks = compute_axis_ticks(
+            y_min,
+            y_max,
+            max(3, int(est_ax_h / (52.0 * s))),
+            step=cell.get("ystep"),
+            explicit_min=cell.get("ymin"),
+        )
+        vis_y_ticks = [yt for yt in y_ticks if y_min - 1e-9 <= yt <= y_max + 1e-9]
+        minor_y_ticks = []
     max_ytick_w = max(
-        (tdraw.textlength(format_tick_number(yt), font=f_tick) for yt in vis_y_ticks),
+        (tdraw.textlength(format_scale_tick(yt, ys_spec), font=f_tick) for yt in vis_y_ticks),
         default=20.0 * s,
     )
 
@@ -1917,16 +1990,22 @@ def _render_plot_pillow(
         else max(44.0 * fscale * s, 22.0 * fscale * s + max_ytick_w)
     )
     est_ax_w = max(40.0 * s, cw_i - left_pad - 22.0 * fscale * s)
-    x_ticks = compute_axis_ticks(
-        x_min,
-        x_max,
-        max(3, int(est_ax_w / (85.0 * s))),
-        step=cell.get("xstep"),
-        explicit_min=cell.get("xmin"),
-    )
-    vis_x_ticks = [xt for xt in x_ticks if x_min - 1e-9 <= xt <= x_max + 1e-9]
+    if xs_spec and xs_spec.get("type", "linear") != "linear":
+        vis_x_ticks, minor_x_ticks = compute_scale_ticks(
+            x_min, x_max, max(3, int(est_ax_w / (85.0 * s))), spec=xs_spec, step=cell.get("xstep")
+        )
+    else:
+        x_ticks = compute_axis_ticks(
+            x_min,
+            x_max,
+            max(3, int(est_ax_w / (85.0 * s))),
+            step=cell.get("xstep"),
+            explicit_min=cell.get("xmin"),
+        )
+        vis_x_ticks = [xt for xt in x_ticks if x_min - 1e-9 <= xt <= x_max + 1e-9]
+        minor_x_ticks = []
     half_last_xw = (
-        0.5 * tdraw.textlength(format_tick_number(vis_x_ticks[-1]), font=f_tick)
+        0.5 * tdraw.textlength(format_scale_tick(vis_x_ticks[-1], xs_spec), font=f_tick)
         if vis_x_ticks
         else 0.0
     )
@@ -1938,14 +2017,25 @@ def _render_plot_pillow(
     ax_h = max(32.0 * s, ch_i - top_pad - bot_pad)
 
     def to_px_x(xv: float) -> float:
-        return ax_x + ((xv - x_min) / (x_max - x_min or 1.0)) * ax_w
+        fr = scale_fraction(xv, x_min, x_max, xs_spec)
+        return ax_x + (fr if fr is not None else 0.0) * ax_w
 
     def to_px_y(yv: float) -> float:
-        return ax_y + ax_h - ((yv - y_min) / (y_max - y_min or 1.0)) * ax_h
+        fr = scale_fraction(yv, y_min, y_max, ys_spec)
+        return ax_y + ax_h - (fr if fr is not None else 0.0) * ax_h
 
     grid_rgba = rgba(ink_hex, 0.16)
+    minor_grid_rgba = rgba(ink_hex, 0.07)
     spine_rgba = rgba(ink_hex, 0.36)
     show_grid = bool(cell.get("grid", True))
+
+    if show_grid:
+        for myt in minor_y_ticks:
+            py = to_px_y(myt)
+            tdraw.line([(ax_x, py), (ax_x + ax_w, py)], fill=minor_grid_rgba, width=max(1, int(round(s))))
+        for mxt in minor_x_ticks:
+            px = to_px_x(mxt)
+            tdraw.line([(px, ax_y), (px, ax_y + ax_h)], fill=minor_grid_rgba, width=max(1, int(round(s))))
 
     y_lbl_stride = max(1, math.ceil(len(vis_y_ticks) / max(2, int(ax_h / (18.0 * s)))))
     for y_i, yt in enumerate(vis_y_ticks):
@@ -1959,7 +2049,7 @@ def _render_plot_pillow(
         if y_i % y_lbl_stride == 0:
             tdraw.text(
                 (ax_x - 8 * s, py),
-                format_tick_number(yt),
+                format_scale_tick(yt, ys_spec),
                 fill=rgba(ink_hex, ink_op),
                 font=f_tick,
                 anchor="rm",
@@ -1977,7 +2067,7 @@ def _render_plot_pillow(
         if x_i % x_lbl_stride == 0:
             tdraw.text(
                 (px, ax_y + ax_h + 7 * s),
-                format_tick_number(xt),
+                format_scale_tick(xt, xs_spec),
                 fill=rgba(ink_hex, ink_op),
                 font=f_tick,
                 anchor="mt",
@@ -2021,10 +2111,12 @@ def _render_plot_pillow(
     plot_layer = Image.new("RGBA", (pw_i, ph_i), (0, 0, 0, 0))
 
     def to_local_x(xv: float) -> float:
-        return ((xv - x_min) / (x_max - x_min or 1.0)) * pw_i
+        fr = scale_fraction(xv, x_min, x_max, xs_spec)
+        return (fr if fr is not None else 0.0) * pw_i
 
     def to_local_y(yv: float) -> float:
-        return ph_i - ((yv - y_min) / (y_max - y_min or 1.0)) * ph_i
+        fr = scale_fraction(yv, y_min, y_max, ys_spec)
+        return ph_i - (fr if fr is not None else 0.0) * ph_i
 
     if thresholds:
         plot_layer = render_thresholds_pillow_fills(
@@ -2032,7 +2124,7 @@ def _render_plot_pillow(
         )
 
     base_data_y = max(y_min, min(y_max, 0.0))
-    base_local_y = ph_i - ((base_data_y - y_min) / (y_max - y_min or 1.0)) * ph_i
+    base_local_y = to_local_y(base_data_y)
     stack_mode = normalize_plot_stack(cell.get("stack"))
 
     # Render fill_between & fill_betweenx bands underneath curves
@@ -2116,14 +2208,16 @@ def _render_plot_pillow(
                 if (is_rev and idx == 0 and not sr.get("color"))
                 else pick_series_color(sr.get("color"), idx, cs["accent"])
             )
-            local_pts = [
-                (
-                    ((float(xs[i]) - x_min) / (x_max - x_min or 1.0)) * pw_i,
-                    ph_i - ((float(ys[i]) - y_min) / (y_max - y_min or 1.0)) * ph_i,
-                )
-                for i in range(n)
-                if math.isfinite(float(xs[i])) and math.isfinite(float(ys[i]))
-            ]
+            local_pts = []
+            for i in range(n):
+                xv_f, yv_f = float(xs[i]), float(ys[i])
+                if not (math.isfinite(xv_f) and math.isfinite(yv_f)):
+                    continue
+                fx_r = scale_fraction(xv_f, x_min, x_max, xs_spec)
+                fy_r = scale_fraction(yv_f, y_min, y_max, ys_spec)
+                if fx_r is None or fy_r is None:
+                    continue
+                local_pts.append((fx_r * pw_i, ph_i - fy_r * ph_i))
             if not local_pts:
                 continue
 
@@ -2305,18 +2399,26 @@ def _render_plot_svg(
     else:
         bot_pad = (46.0 if xlabel else 30.0) * fscale
 
+    xs_spec = cell.get("xscale_spec")
+    ys_spec = cell.get("yscale_spec")
     x_min, x_max, y_min, y_max = _compute_plot_bounds(cell)
     est_ax_h = max(32.0, rh - top_pad - bot_pad)
-    y_ticks = compute_axis_ticks(
-        y_min,
-        y_max,
-        max(3, int(est_ax_h / 52.0)),
-        step=cell.get("ystep"),
-        explicit_min=cell.get("ymin"),
-    )
-    vis_y_ticks = [yt for yt in y_ticks if y_min - 1e-9 <= yt <= y_max + 1e-9]
+    if ys_spec and ys_spec.get("type", "linear") != "linear":
+        vis_y_ticks, minor_y_ticks = compute_scale_ticks(
+            y_min, y_max, max(3, int(est_ax_h / 52.0)), spec=ys_spec, step=cell.get("ystep")
+        )
+    else:
+        y_ticks = compute_axis_ticks(
+            y_min,
+            y_max,
+            max(3, int(est_ax_h / 52.0)),
+            step=cell.get("ystep"),
+            explicit_min=cell.get("ymin"),
+        )
+        vis_y_ticks = [yt for yt in y_ticks if y_min - 1e-9 <= yt <= y_max + 1e-9]
+        minor_y_ticks = []
     max_ytick_w = max(
-        (len(format_tick_number(yt)) * 6.6 * fscale for yt in vis_y_ticks),
+        (len(format_scale_tick(yt, ys_spec)) * 6.6 * fscale for yt in vis_y_ticks),
         default=20.0,
     )
     left_pad = (
@@ -2326,16 +2428,22 @@ def _render_plot_svg(
     )
 
     est_ax_w = max(40.0, rw - left_pad - 22.0 * fscale)
-    x_ticks = compute_axis_ticks(
-        x_min,
-        x_max,
-        max(3, int(est_ax_w / 85.0)),
-        step=cell.get("xstep"),
-        explicit_min=cell.get("xmin"),
-    )
-    vis_x_ticks = [xt for xt in x_ticks if x_min - 1e-9 <= xt <= x_max + 1e-9]
+    if xs_spec and xs_spec.get("type", "linear") != "linear":
+        vis_x_ticks, minor_x_ticks = compute_scale_ticks(
+            x_min, x_max, max(3, int(est_ax_w / 85.0)), spec=xs_spec, step=cell.get("xstep")
+        )
+    else:
+        x_ticks = compute_axis_ticks(
+            x_min,
+            x_max,
+            max(3, int(est_ax_w / 85.0)),
+            step=cell.get("xstep"),
+            explicit_min=cell.get("xmin"),
+        )
+        vis_x_ticks = [xt for xt in x_ticks if x_min - 1e-9 <= xt <= x_max + 1e-9]
+        minor_x_ticks = []
     half_last_xw = (
-        0.5 * len(format_tick_number(vis_x_ticks[-1])) * 6.6 * fscale
+        0.5 * len(format_scale_tick(vis_x_ticks[-1], xs_spec)) * 6.6 * fscale
         if vis_x_ticks
         else 0.0
     )
@@ -2361,12 +2469,27 @@ def _render_plot_svg(
         )
 
     def to_svg_x(xv: float) -> float:
-        return ax_x + ((xv - x_min) / (x_max - x_min or 1.0)) * ax_w
+        fr = scale_fraction(xv, x_min, x_max, xs_spec)
+        return ax_x + (fr if fr is not None else 0.0) * ax_w
 
     def to_svg_y(yv: float) -> float:
-        return ax_y + ax_h - ((yv - y_min) / (y_max - y_min or 1.0)) * ax_h
+        fr = scale_fraction(yv, y_min, y_max, ys_spec)
+        return ax_y + ax_h - (fr if fr is not None else 0.0) * ax_h
 
     show_grid = bool(cell.get("grid", True))
+    if show_grid:
+        for myt in minor_y_ticks:
+            py = to_svg_y(myt)
+            parts.append(
+                f'  <line x1="{ax_x:.1f}" y1="{py:.1f}" x2="{ax_x + ax_w:.1f}" y2="{py:.1f}" '
+                f'stroke="{ink_hex}" stroke-opacity="0.07" stroke-width="1" />'
+            )
+        for mxt in minor_x_ticks:
+            px = to_svg_x(mxt)
+            parts.append(
+                f'  <line x1="{px:.1f}" y1="{ax_y:.1f}" x2="{px:.1f}" y2="{ax_y + ax_h:.1f}" '
+                f'stroke="{ink_hex}" stroke-opacity="0.07" stroke-width="1" />'
+            )
     tick_fs = 11.0 * fscale
     y_lbl_stride = max(1, math.ceil(len(vis_y_ticks) / max(2, int(ax_h / 18.0))))
     for y_i, yt in enumerate(vis_y_ticks):
@@ -2380,7 +2503,7 @@ def _render_plot_svg(
             parts.append(
                 f'  <text x="{ax_x - 8:.1f}" y="{py:.1f}" text-anchor="end" dominant-baseline="middle" '
                 f'fill="{ink_hex}" fill-opacity="{ink_op:.2f}" font-family="{cell_font}" '
-                f'font-size="{tick_fs:.1f}">{html.escape(format_tick_number(yt))}</text>'
+                f'font-size="{tick_fs:.1f}">{html.escape(format_scale_tick(yt, ys_spec))}</text>'
             )
 
     x_lbl_stride = max(1, math.ceil(len(vis_x_ticks) / max(2, int(ax_w / 38.0))))
@@ -2395,7 +2518,7 @@ def _render_plot_svg(
             parts.append(
                 f'  <text x="{px:.1f}" y="{ax_y + ax_h + 16:.1f}" text-anchor="middle" '
                 f'fill="{ink_hex}" fill-opacity="{ink_op:.2f}" font-family="{cell_font}" '
-                f'font-size="{tick_fs:.1f}">{html.escape(format_tick_number(xt))}</text>'
+                f'font-size="{tick_fs:.1f}">{html.escape(format_scale_tick(xt, xs_spec))}</text>'
             )
 
     parts.append(
@@ -2713,20 +2836,19 @@ def _render_plot_tui(
         s_col = pick_series_color(sr.get("color"), idx, primary_accent)
         ls = str(sr.get("linestyle", "solid"))
 
+        xs_spec_t = cell.get("xscale_spec")
+        ys_spec_t = cell.get("yscale_spec")
         sub_pts: list[tuple[int, int]] = []
         for i in range(n):
             xv, yv = float(xs[i]), float(ys[i])
             if not (math.isfinite(xv) and math.isfinite(yv)):
                 continue
-            px = int(
-                round(((xv - x_min) / (x_max - x_min or 1.0)) * (braille.px_w - 1))
-            )
-            py = int(
-                round(
-                    (braille.px_h - 1)
-                    - ((yv - y_min) / (y_max - y_min or 1.0)) * (braille.px_h - 1)
-                )
-            )
+            fx_r = scale_fraction(xv, x_min, x_max, xs_spec_t)
+            fy_r = scale_fraction(yv, y_min, y_max, ys_spec_t)
+            if fx_r is None or fy_r is None:
+                continue
+            px = int(round(fx_r * (braille.px_w - 1)))
+            py = int(round((braille.px_h - 1) - fy_r * (braille.px_h - 1)))
             px = max(0, min(braille.px_w - 1, px))
             py = max(0, min(braille.px_h - 1, py))
             sub_pts.append((px, py))

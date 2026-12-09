@@ -3408,4 +3408,47 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.layers[0]!.r[1]).toBe(7);
     }
   });
+
+  it("parses nonlinear AxisScaleSpec (log10, log2, symlog, sequence, lut) and maps coordinates accurately", async () => {
+    const { scaleFraction, computeScaleTicks, formatScaleTick } = await import(
+      "../src/charts/scales"
+    );
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_log",
+          kind: "plot",
+          xscale: "log2",
+          yscale: "log",
+          xscale_spec: { type: "log", base: 2 },
+          yscale_spec: { type: "log", base: 10 },
+          series: [{ label: "Pow", x: [1, 2, 4, 8], y: [1, 10, 100, 1000] }],
+        },
+        {
+          id: "c_seq",
+          kind: "plot",
+          xscale: "sequence",
+          xscale_spec: { type: "sequence", ticks: [1, 2, 4, 8, 16] },
+          series: [{ label: "Seq", x: [1, 4, 16], y: [1, 2, 3] }],
+        },
+      ],
+    });
+    const c0 = fig.cells[0]!;
+    expect(c0.kind).toBe("plot");
+    if (c0.kind === "plot") {
+      expect(c0.xscale_spec?.type).toBe("log");
+      expect(c0.xscale_spec?.base).toBe(2);
+      // On log2 [1, 8], 2 is at 1/3 and 4 is at 2/3!
+      expect(scaleFraction(2, 1, 8, c0.xscale_spec)).toBeCloseTo(1 / 3, 5);
+      expect(scaleFraction(4, 1, 8, c0.xscale_spec)).toBeCloseTo(2 / 3, 5);
+      const { major } = computeScaleTicks(1, 1000, 5, c0.yscale_spec);
+      expect(major).toEqual([1, 10, 100, 1000]);
+      expect(formatScaleTick(100000, c0.yscale_spec)).toBe("10⁵");
+    }
+    const c1 = fig.cells[1]!;
+    if (c1.kind === "plot") {
+      // On sequence [1, 2, 4, 8, 16], 4 is exactly halfway (index 2 of 0..4)!
+      expect(scaleFraction(4, 1, 16, c1.xscale_spec)).toBeCloseTo(0.5, 5);
+    }
+  });
 });

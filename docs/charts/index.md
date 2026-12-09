@@ -323,6 +323,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Continuous (theta, r) polar coordinates supporting curves/lobes, stacked wind-rose sector bars, radius-scaled scatter clouds, compass mode, and radial threshold rings.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-emerald" href="loglog/">
+    <img class="fx-gallery-thumb" src="../assets/charts/loglog.png" alt="Log & Custom Scales — semilogx, semilogy, loglog" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Log & Custom Scales — semilogx, semilogy, loglog</h3>
+      <p class="fx-gallery-desc">Logarithmic (base 10, base 2 doubling, natural ln, custom base), symlog, sqrt, custom sequence, and arbitrary monotone callable axis scales across Canvas, Pillow, SVG & Terminal.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

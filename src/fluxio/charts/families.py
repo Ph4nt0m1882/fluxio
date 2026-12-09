@@ -188,7 +188,11 @@ def compute_axis2d_bounds(
     ymax: float | None = None,
     thresholds: Sequence[Mapping[str, Any]] | None = None,
     bound_hints: Sequence[tuple[float | None, float | None]] | None = None,
+    xscale_spec: Mapping[str, Any] | None = None,
+    yscale_spec: Mapping[str, Any] | None = None,
 ) -> tuple[float, float, float, float]:
+    is_log_x = bool(xscale_spec and xscale_spec.get("type") == "log")
+    is_log_y = bool(yscale_spec and yscale_spec.get("type") == "log")
     eff_xmin = (
         float(xmin)
         if xmin is not None
@@ -219,10 +223,12 @@ def compute_axis2d_bounds(
         for xv, yv in zip(xs, ys):
             fx_v, fy_v = float(xv), float(yv)
             if math.isfinite(fx_v) and math.isfinite(fy_v):
-                x_min = min(x_min, fx_v)
-                x_max = max(x_max, fx_v)
-                y_min = min(y_min, fy_v)
-                y_max = max(y_max, fy_v)
+                if not is_log_x or fx_v > 0.0:
+                    x_min = min(x_min, fx_v)
+                    x_max = max(x_max, fx_v)
+                if not is_log_y or fy_v > 0.0:
+                    y_min = min(y_min, fy_v)
+                    y_max = max(y_max, fy_v)
 
     extra_hints: list[tuple[float | None, float | None]] = list(bound_hints or ())
     if thresholds:
@@ -244,26 +250,38 @@ def compute_axis2d_bounds(
             y_max = max(y_max, hy)
 
     if not (math.isfinite(x_min) and math.isfinite(x_max)):
-        x_min, x_max = 0.0, 1.0
+        x_min, x_max = (1.0, 10.0) if is_log_x else (0.0, 1.0)
     if not (math.isfinite(y_min) and math.isfinite(y_max)):
-        y_min, y_max = 0.0, 1.0
+        y_min, y_max = (1.0, 10.0) if is_log_y else (0.0, 1.0)
 
     # Resolve X bounds
     out_xmin = eff_xmin if eff_xmin is not None else x_min
     out_xmax = eff_xmax if eff_xmax is not None else x_max
+    if is_log_x:
+        out_xmin = max(1e-12, out_xmin)
+        out_xmax = max(out_xmin * 1.1, out_xmax)
     if out_xmin > out_xmax:
         out_xmin, out_xmax = out_xmax, out_xmin
     if out_xmin == out_xmax:
         if eff_xmin is not None and eff_xmax is None:
-            out_xmax = out_xmin + 1.0
+            out_xmax = out_xmin * 10.0 if is_log_x else out_xmin + 1.0
         elif eff_xmax is not None and eff_xmin is None:
-            out_xmin = out_xmax - 1.0
+            out_xmin = out_xmax / 10.0 if is_log_x else out_xmax - 1.0
         else:
-            out_xmin -= 0.5
-            out_xmax += 0.5
+            if is_log_x:
+                out_xmin, out_xmax = out_xmin / 2.0, out_xmax * 2.0
+            else:
+                out_xmin -= 0.5
+                out_xmax += 0.5
 
     # Resolve Y bounds (adding 6% headroom ONLY on open auto-scaled side(s)!)
-    if y_min == y_max:
+    if is_log_y:
+        y_lo_p = max(1e-12, y_min)
+        y_hi_p = max(y_lo_p * 1.1, y_max)
+        log_lo, log_hi = math.log10(y_lo_p), math.log10(y_hi_p)
+        pad_l = max(0.08, (log_hi - log_lo) * 0.06)
+        auto_ymin, auto_ymax = 10.0 ** (log_lo - pad_l), 10.0 ** (log_hi + pad_l)
+    elif y_min == y_max:
         d_y = 1.0 if y_min == 0 else abs(y_min) * 0.1
         auto_ymin, auto_ymax = y_min - d_y, y_max + d_y
     else:
@@ -272,6 +290,9 @@ def compute_axis2d_bounds(
 
     out_ymin = eff_ymin if eff_ymin is not None else auto_ymin
     out_ymax = eff_ymax if eff_ymax is not None else auto_ymax
+    if is_log_y:
+        out_ymin = max(1e-12, out_ymin)
+        out_ymax = max(out_ymin * 1.1, out_ymax)
     if out_ymin > out_ymax:
         out_ymin, out_ymax = out_ymax, out_ymin
     if out_ymin == out_ymax:
@@ -338,8 +359,8 @@ class Axis2D(Visual):
         *,
         xlabel: str = "",
         ylabel: str = "",
-        xscale: str = "linear",
-        yscale: str = "linear",
+        xscale: Any = "linear",
+        yscale: Any = "linear",
         xlim: Sequence[float | None] | None = None,
         ylim: Sequence[float | None] | None = None,
         xmin: float | None = None,
@@ -353,11 +374,15 @@ class Axis2D(Visual):
         thresholds: Sequence[Threshold] | None = None,
         **kwargs: Any,
     ) -> None:
+        from ._scales import normalize_axis_scale, scale_name_str
+
         super().__init__(**kwargs)
         self.xlabel = xlabel
         self.ylabel = ylabel
-        self.xscale = xscale
-        self.yscale = yscale
+        self._xscale_spec = normalize_axis_scale(xscale)
+        self._yscale_spec = normalize_axis_scale(yscale)
+        self.xscale = scale_name_str(self._xscale_spec)
+        self.yscale = scale_name_str(self._yscale_spec)
         self.xmin, self.xmax, self.xstep = normalize_axis_limits(
             xlim, xmin, xmax, xstep
         )
@@ -603,6 +628,8 @@ class Axis2D(Visual):
             "ylabel": self.ylabel,
             "xscale": self.xscale,
             "yscale": self.yscale,
+            "xscale_spec": {k: v for k, v in self._xscale_spec.items() if not str(k).startswith("_")},
+            "yscale_spec": {k: v for k, v in self._yscale_spec.items() if not str(k).startswith("_")},
             "xlim": list(self.xlim) if self.xlim else None,
             "ylim": list(self.ylim) if self.ylim else None,
             "xmin": self.xmin,

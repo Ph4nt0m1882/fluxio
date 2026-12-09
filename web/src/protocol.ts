@@ -25,11 +25,22 @@ export interface BaseCellFields {
   dynamic: boolean;
 }
 
+export interface AxisScaleSpec {
+  type: "linear" | "log" | "symlog" | "sqrt" | "sequence" | "lut";
+  base?: number;
+  linthresh?: number;
+  ticks?: number[];
+  domain?: number[];
+  mapped?: number[];
+}
+
 export interface Axis2DBaseFields extends BaseCellFields {
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -210,8 +221,10 @@ export interface PlotCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -301,8 +314,10 @@ export interface ScatterCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -374,8 +389,10 @@ export interface BarCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -436,8 +453,10 @@ export interface StemCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -498,8 +517,10 @@ export interface StepCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -625,8 +646,10 @@ export interface HistCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -770,8 +793,10 @@ export interface BoxplotCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -846,8 +871,10 @@ export interface ViolinplotCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -917,8 +944,10 @@ export interface ErrorbarCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -974,8 +1003,10 @@ export interface EventplotCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -1042,8 +1073,10 @@ export interface EcdfCellSpec {
   label: string;
   xlabel: string;
   ylabel: string;
-  xscale: "linear" | "log";
-  yscale: "linear" | "log";
+  xscale: string;
+  yscale: string;
+  xscale_spec?: AxisScaleSpec;
+  yscale_spec?: AxisScaleSpec;
   xlim: [number, number] | null;
   ylim: [number, number] | null;
   xmin: number | null;
@@ -2471,18 +2504,58 @@ function parseBaseCellFields(
   };
 }
 
+function parseAxisScaleSpec(raw: unknown, fallbackStr: unknown): AxisScaleSpec {
+  if (raw && typeof raw === "object") {
+    const r = raw as Record<string, unknown>;
+    const t = String(r.type ?? "linear").trim().toLowerCase();
+    if (t === "log") {
+      return { type: "log", base: Math.max(1.0001, Number(r.base ?? 10)) };
+    }
+    if (t === "symlog") {
+      return {
+        type: "symlog",
+        linthresh: Math.max(1e-12, Number(r.linthresh ?? 1)),
+        base: Math.max(1.0001, Number(r.base ?? 10)),
+      };
+    }
+    if (t === "sqrt") return { type: "sqrt" };
+    if (t === "sequence" && Array.isArray(r.ticks)) {
+      return { type: "sequence", ticks: r.ticks.map((v) => Number(v ?? 0)) };
+    }
+    if (t === "lut" && Array.isArray(r.domain) && Array.isArray(r.mapped)) {
+      return {
+        type: "lut",
+        domain: r.domain.map((v) => Number(v ?? 0)),
+        mapped: r.mapped.map((v) => Number(v ?? 0)),
+        ticks: Array.isArray(r.ticks) ? r.ticks.map((v) => Number(v ?? 0)) : undefined,
+      };
+    }
+  }
+  const s = String(fallbackStr ?? "linear").trim().toLowerCase();
+  if (s === "log" || s === "log10") return { type: "log", base: 10 };
+  if (s === "log2") return { type: "log", base: 2 };
+  if (s === "ln") return { type: "log", base: Math.E };
+  if (s === "symlog") return { type: "symlog", linthresh: 1, base: 10 };
+  if (s === "sqrt") return { type: "sqrt" };
+  return { type: "linear" };
+}
+
 function parseAxis2DBaseFields(
   item: Record<string, unknown>,
   idx: number,
   styleObj: CellStyleOverride | null,
   legendFallback?: unknown,
 ): Axis2DBaseFields {
+  const xscale_spec = parseAxisScaleSpec(item.xscale_spec, item.xscale);
+  const yscale_spec = parseAxisScaleSpec(item.yscale_spec, item.yscale);
   return {
     ...parseBaseCellFields(item, idx, styleObj),
     xlabel: String(item.xlabel ?? ""),
     ylabel: String(item.ylabel ?? ""),
-    xscale: item.xscale === "log" ? "log" : "linear",
-    yscale: item.yscale === "log" ? "log" : "linear",
+    xscale: String(item.xscale ?? xscale_spec.type),
+    yscale: String(item.yscale ?? yscale_spec.type),
+    xscale_spec,
+    yscale_spec,
     xlim: parseTuple2(item.xlim),
     ylim: parseTuple2(item.ylim),
     xmin: parseOptFiniteNumber(item.xmin),
