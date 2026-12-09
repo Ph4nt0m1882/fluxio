@@ -33,6 +33,12 @@ CHART_METHOD_ALIASES = {
     "xcorr": "correlogram",
     "semilogx": "loglog",
     "semilogy": "loglog",
+    "axhline": "axline",
+    "axvline": "axline",
+    "hlines": "axline",
+    "vlines": "axline",
+    "axhspan": "axline",
+    "axvspan": "axline",
 }
 NON_CHART_FIGURE_METHODS = {
     "add",

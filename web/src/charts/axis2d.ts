@@ -1129,6 +1129,442 @@ export function renderHoverTooltip(
   ctx.restore();
 }
 
+function clipInfiniteLineToBox(
+  x1: number,
+  y1: number,
+  dx: number,
+  dy: number,
+  xMin: number,
+  xMax: number,
+  yMin: number,
+  yMax: number,
+): Array<[number, number]> {
+  const eps = 1e-12;
+  const pts: Array<[number, number]> = [];
+  if (Math.abs(dx) > eps) {
+    for (const bx of [xMin, xMax]) {
+      const t = (bx - x1) / dx;
+      const y = y1 + t * dy;
+      if (y >= yMin - 1e-9 * Math.abs(yMax - yMin) && y <= yMax + 1e-9 * Math.abs(yMax - yMin)) {
+        pts.push([bx, Math.max(yMin, Math.min(yMax, y))]);
+      }
+    }
+  }
+  if (Math.abs(dy) > eps) {
+    for (const by of [yMin, yMax]) {
+      const t = (by - y1) / dy;
+      const x = x1 + t * dx;
+      if (x >= xMin - 1e-9 * Math.abs(xMax - xMin) && x <= xMax + 1e-9 * Math.abs(xMax - xMin)) {
+        pts.push([Math.max(xMin, Math.min(xMax, x)), by]);
+      }
+    }
+  }
+  const uniq: Array<[number, number]> = [];
+  const tol = 1e-7 * Math.max(1, Math.abs(xMax - xMin), Math.abs(yMax - yMin));
+  for (const p of pts) {
+    if (!uniq.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol)) {
+      uniq.push(p);
+    }
+  }
+  if (uniq.length < 2) return [];
+  uniq.sort((a, b) => (a[0] - x1) * dx + (a[1] - y1) * dy - ((b[0] - x1) * dx + (b[1] - y1) * dy));
+  return [uniq[0]!, uniq[uniq.length - 1]!];
+}
+
+export function resolveThresholdGeometry(
+  th: ThresholdSpec,
+  bounds: AxisBounds,
+): {
+  fillPolygons: Array<Array<[number, number]>>;
+  contourLines: Array<Array<[number, number]>>;
+  labelAnchor: [number, number] | null;
+} {
+  const a = th.analytic;
+  if (!a) {
+    return {
+      fillPolygons: th.fill_polygons,
+      contourLines: th.contour_lines,
+      labelAnchor: th.label_anchor,
+    };
+  }
+  const { xMin, xMax, yMin, yMax } = bounds;
+  const fillPolygons: Array<Array<[number, number]>> = [];
+  const contourLines: Array<Array<[number, number]>> = [];
+  let labelAnchor: [number, number] | null = null;
+  const wantLabel = th.show_label !== false && th.label.trim().length > 0;
+
+  if (a.kind === "line") {
+    const clipped = clipInfiniteLineToBox(a.x1, a.y1, a.dx, a.dy, xMin, xMax, yMin, yMax);
+    if (clipped.length === 2) {
+      contourLines.push(clipped);
+      if (wantLabel) {
+        labelAnchor = [
+          clipped[0]![0] + 0.82 * (clipped[1]![0] - clipped[0]![0]),
+          clipped[0]![1] + 0.82 * (clipped[1]![1] - clipped[0]![1]),
+        ];
+      }
+    }
+  } else if (a.kind === "segments") {
+    const decX = (v: number | "-inf" | "+inf"): number =>
+      v === "-inf" ? xMin : v === "+inf" ? xMax : v;
+    const decY = (v: number | "-inf" | "+inf"): number =>
+      v === "-inf" ? yMin : v === "+inf" ? yMax : v;
+    for (const [sx0, sy0, sx1, sy1] of a.segments) {
+      contourLines.push([
+        [decX(sx0), decY(sy0)],
+        [decX(sx1), decY(sy1)],
+      ]);
+    }
+    if (wantLabel && contourLines.length > 0) {
+      const last = contourLines[contourLines.length - 1]!;
+      labelAnchor = [
+        0.5 * (last[0]![0] + last[1]![0]),
+        0.5 * (last[0]![1] + last[1]![1]),
+      ];
+    }
+  } else if (a.kind === "axis") {
+    let bx0 = xMin;
+    let bx1 = xMax;
+    let by0 = yMin;
+    let by1 = yMax;
+    if (a.y_mode === "line" && a.y0 !== null) {
+      contourLines.push([[xMin, a.y0], [xMax, a.y0]]);
+      if (wantLabel) labelAnchor = [xMax - (xMax - xMin) * 0.03, a.y0];
+    } else if (a.y_mode === "gt" && a.y0 !== null) {
+      by0 = Math.max(by0, a.y0);
+      contourLines.push([[xMin, a.y0], [xMax, a.y0]]);
+      if (wantLabel) labelAnchor = [xMax - (xMax - xMin) * 0.03, a.y0];
+    } else if (a.y_mode === "lt" && a.y1 !== null) {
+      by1 = Math.min(by1, a.y1);
+      contourLines.push([[xMin, a.y1], [xMax, a.y1]]);
+      if (wantLabel) labelAnchor = [xMax - (xMax - xMin) * 0.03, a.y1];
+    } else if (a.y_mode === "band" && a.y0 !== null && a.y1 !== null) {
+      by0 = Math.max(by0, a.y0);
+      by1 = Math.min(by1, a.y1);
+      contourLines.push([[xMin, a.y0], [xMax, a.y0]]);
+      contourLines.push([[xMin, a.y1], [xMax, a.y1]]);
+      if (wantLabel) labelAnchor = [xMax - (xMax - xMin) * 0.03, a.y1];
+    }
+
+    if (a.x_mode === "line" && a.x0 !== null) {
+      contourLines.push([[a.x0, yMin], [a.x0, yMax]]);
+      if (wantLabel) labelAnchor = [a.x0, yMax - (yMax - yMin) * 0.06];
+    } else if (a.x_mode === "gt" && a.x0 !== null) {
+      bx0 = Math.max(bx0, a.x0);
+      contourLines.push([[a.x0, yMin], [a.x0, yMax]]);
+      if (wantLabel) labelAnchor = [a.x0, yMax - (yMax - yMin) * 0.06];
+    } else if (a.x_mode === "lt" && a.x1 !== null) {
+      bx1 = Math.min(bx1, a.x1);
+      contourLines.push([[a.x1, yMin], [a.x1, yMax]]);
+      if (wantLabel) labelAnchor = [a.x1, yMax - (yMax - yMin) * 0.06];
+    } else if (a.x_mode === "band" && a.x0 !== null && a.x1 !== null) {
+      bx0 = Math.max(bx0, a.x0);
+      bx1 = Math.min(bx1, a.x1);
+      contourLines.push([[a.x0, yMin], [a.x0, yMax]]);
+      contourLines.push([[a.x1, yMin], [a.x1, yMax]]);
+      if (wantLabel) labelAnchor = [a.x1, yMax - (yMax - yMin) * 0.06];
+    }
+
+    if (a.fill && bx1 > bx0 && by1 > by0) {
+      fillPolygons.push([
+        [bx0, by0],
+        [bx1, by0],
+        [bx1, by1],
+        [bx0, by1],
+      ]);
+    }
+  }
+
+  return { fillPolygons, contourLines, labelAnchor };
+}
+
+export interface Axis2DPanZoomState {
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  baseXMin: number;
+  baseXMax: number;
+  baseYMin: number;
+  baseYMax: number;
+  isLogX: boolean;
+  isLogY: boolean;
+  plotArea: PlotArea | null;
+  enabled: boolean;
+  active: boolean;
+}
+
+const axis2DPanZoomRegistry = new Map<string, Axis2DPanZoomState>();
+
+export function hasInfiniteAnalyticThresholds(
+  thresholds: ThresholdSpec[] | undefined,
+): boolean {
+  if (!thresholds || thresholds.length === 0) return false;
+  return thresholds.some((th) => Boolean(th.analytic));
+}
+
+export function resetAllAxis2DPanZooms(): void {
+  for (const st of axis2DPanZoomRegistry.values()) {
+    st.xMin = st.baseXMin;
+    st.xMax = st.baseXMax;
+    st.yMin = st.baseYMin;
+    st.yMax = st.baseYMax;
+    st.active = false;
+  }
+}
+
+export function resetAxis2DPanZoom(cellId: string): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st) return false;
+  st.xMin = st.baseXMin;
+  st.xMax = st.baseXMax;
+  st.yMin = st.baseYMin;
+  st.yMax = st.baseYMax;
+  st.active = false;
+  return true;
+}
+
+export function applyAxis2DPanZoom(
+  cellId: string,
+  baseBounds: AxisBounds,
+  enabled: boolean,
+): AxisBounds {
+  const isLogX = baseBounds.xscaleSpec?.type === "log";
+  const isLogY = baseBounds.yscaleSpec?.type === "log";
+  let st = axis2DPanZoomRegistry.get(cellId);
+  if (!enabled) {
+    if (st) st.enabled = false;
+    return baseBounds;
+  }
+  if (!st) {
+    st = {
+      xMin: baseBounds.xMin,
+      xMax: baseBounds.xMax,
+      yMin: baseBounds.yMin,
+      yMax: baseBounds.yMax,
+      baseXMin: baseBounds.xMin,
+      baseXMax: baseBounds.xMax,
+      baseYMin: baseBounds.yMin,
+      baseYMax: baseBounds.yMax,
+      isLogX,
+      isLogY,
+      plotArea: null,
+      enabled: true,
+      active: false,
+    };
+    axis2DPanZoomRegistry.set(cellId, st);
+  } else {
+    st.enabled = true;
+    st.isLogX = isLogX;
+    st.isLogY = isLogY;
+    st.baseXMin = baseBounds.xMin;
+    st.baseXMax = baseBounds.xMax;
+    st.baseYMin = baseBounds.yMin;
+    st.baseYMax = baseBounds.yMax;
+    if (!st.active) {
+      st.xMin = baseBounds.xMin;
+      st.xMax = baseBounds.xMax;
+      st.yMin = baseBounds.yMin;
+      st.yMax = baseBounds.yMax;
+    }
+  }
+  if (!st.active) return baseBounds;
+  return {
+    ...baseBounds,
+    xMin: st.xMin,
+    xMax: st.xMax,
+    yMin: st.yMin,
+    yMax: st.yMax,
+  };
+}
+
+export function registerAxis2DPanZoomArea(
+  cellId: string,
+  plotArea: PlotArea,
+  enabled: boolean,
+): void {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st) return;
+  st.plotArea = plotArea;
+  st.enabled = enabled;
+}
+
+export function isAxis2DPanZoomEnabled(cellId: string): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  return Boolean(st && st.enabled && st.plotArea);
+}
+
+export function isAxis2DPannedOrZoomed(cellId: string): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  return Boolean(st && st.enabled && st.active);
+}
+
+export function isAxis2DPointInPlotArea(
+  cellId: string,
+  worldX: number,
+  worldY: number,
+): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st || !st.enabled || !st.plotArea) return false;
+  const a = st.plotArea;
+  return (
+    worldX >= a.x &&
+    worldX <= a.x + a.width &&
+    worldY >= a.y &&
+    worldY <= a.y + a.height
+  );
+}
+
+export function panAxis2DData(
+  cellId: string,
+  dxWorld: number,
+  dyWorld: number,
+): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st || !st.enabled || !st.plotArea) return false;
+  const a = st.plotArea;
+  const fracX = dxWorld / Math.max(1e-6, a.width);
+  const fracY = dyWorld / Math.max(1e-6, a.height);
+
+  if (st.isLogX && st.xMin > 0 && st.xMax > st.xMin) {
+    const l0 = Math.log10(st.xMin);
+    const l1 = Math.log10(st.xMax);
+    const dl = -fracX * (l1 - l0);
+    st.xMin = Math.max(1e-12, 10 ** (l0 + dl));
+    st.xMax = Math.max(st.xMin * 1.01, 10 ** (l1 + dl));
+  } else {
+    const dxData = -fracX * (st.xMax - st.xMin);
+    st.xMin += dxData;
+    st.xMax += dxData;
+  }
+
+  if (st.isLogY && st.yMin > 0 && st.yMax > st.yMin) {
+    const l0 = Math.log10(st.yMin);
+    const l1 = Math.log10(st.yMax);
+    const dl = fracY * (l1 - l0);
+    st.yMin = Math.max(1e-12, 10 ** (l0 + dl));
+    st.yMax = Math.max(st.yMin * 1.01, 10 ** (l1 + dl));
+  } else {
+    const dyData = fracY * (st.yMax - st.yMin);
+    st.yMin += dyData;
+    st.yMax += dyData;
+  }
+
+  st.active = true;
+  return true;
+}
+
+export function zoomAxis2DDataAt(
+  cellId: string,
+  worldX: number,
+  worldY: number,
+  factor: number,
+): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st || !st.enabled || !st.plotArea) return false;
+  const a = st.plotArea;
+  const u = Math.max(0, Math.min(1, (worldX - a.x) / Math.max(1e-6, a.width)));
+  const v = Math.max(0, Math.min(1, (a.y + a.height - worldY) / Math.max(1e-6, a.height)));
+
+  if (st.isLogX && st.xMin > 0 && st.xMax > st.xMin) {
+    const l0 = Math.log10(st.xMin);
+    const l1 = Math.log10(st.xMax);
+    const curSpan = Math.max(1e-6, l1 - l0);
+    const nextSpan = Math.max(0.05, Math.min(18, curSpan / factor));
+    const anchor = l0 + u * curSpan;
+    const nl0 = anchor - u * nextSpan;
+    st.xMin = Math.max(1e-12, 10 ** nl0);
+    st.xMax = Math.max(st.xMin * 1.01, 10 ** (nl0 + nextSpan));
+  } else {
+    const baseW = Math.max(1e-9, st.baseXMax - st.baseXMin);
+    const curW = Math.max(1e-12, st.xMax - st.xMin);
+    const nextW = Math.max(baseW / 1e5, Math.min(baseW * 1e5, curW / factor));
+    const anchorX = st.xMin + u * curW;
+    st.xMin = anchorX - u * nextW;
+    st.xMax = st.xMin + nextW;
+  }
+
+  if (st.isLogY && st.yMin > 0 && st.yMax > st.yMin) {
+    const l0 = Math.log10(st.yMin);
+    const l1 = Math.log10(st.yMax);
+    const curSpan = Math.max(1e-6, l1 - l0);
+    const nextSpan = Math.max(0.05, Math.min(18, curSpan / factor));
+    const anchor = l0 + v * curSpan;
+    const nl0 = anchor - v * nextSpan;
+    st.yMin = Math.max(1e-12, 10 ** nl0);
+    st.yMax = Math.max(st.yMin * 1.01, 10 ** (nl0 + nextSpan));
+  } else {
+    const baseH = Math.max(1e-9, st.baseYMax - st.baseYMin);
+    const curH = Math.max(1e-12, st.yMax - st.yMin);
+    const nextH = Math.max(baseH / 1e5, Math.min(baseH * 1e5, curH / factor));
+    const anchorY = st.yMin + v * curH;
+    st.yMin = anchorY - v * nextH;
+    st.yMax = st.yMin + nextH;
+  }
+
+  st.active = true;
+  return true;
+}
+
+export function scrollAxis2DDataByWheel(
+  cellId: string,
+  deltaX: number,
+  deltaY: number,
+  worldX: number,
+  worldY: number,
+  shiftKey: boolean,
+): boolean {
+  if (!isAxis2DPointInPlotArea(cellId, worldX, worldY)) return false;
+  if (shiftKey || Math.abs(deltaX) > Math.abs(deltaY) * 0.65) {
+    const dx = shiftKey && Math.abs(deltaX) < 0.5 ? -deltaY : -deltaX;
+    const dy = shiftKey ? 0 : -deltaY;
+    return panAxis2DData(cellId, dx * 0.65, dy * 0.65);
+  }
+  const factor = deltaY < 0 ? 1.16 : 1 / 1.16;
+  return zoomAxis2DDataAt(cellId, worldX, worldY, factor);
+}
+
+export function renderAxis2DPanBadge(
+  ctx: CanvasRenderingContext2D,
+  area: PlotArea,
+  cellId: string,
+  cs: ResolvedCellStyle,
+): void {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st || !st.enabled || !st.active) return;
+  const baseW = Math.max(1e-12, st.baseXMax - st.baseXMin);
+  const curW = Math.max(1e-12, st.xMax - st.xMin);
+  const zf = baseW / curW;
+  const zTxt =
+    Math.abs(zf - 1) > 0.04
+      ? zf >= 10
+        ? `${Math.round(zf)}×`
+        : `${zf.toFixed(1)}×`
+      : "Pan";
+  const label = `${zTxt} · dblclick reset`;
+  const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
+
+  ctx.save();
+  ctx.font = `600 10px ${font}`;
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 14;
+  const bh = 18;
+  const bx = area.x + area.width - bw - 6;
+  const by = area.y + 6;
+  ctx.beginPath();
+  addRoundedRectSubpath(ctx, bx, by, bw, bh, 5);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#e2e8f0";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, bx + bw / 2, by + bh / 2);
+  ctx.restore();
+}
+
 export function renderAxis2DThresholdFills(
   ctx: CanvasRenderingContext2D,
   area: PlotArea,
@@ -1147,9 +1583,10 @@ export function renderAxis2DThresholdFills(
   ctx.clip();
 
   for (const th of thresholds) {
-    if (th.fill_polygons.length === 0 || th.fill_alpha <= 1e-4) continue;
+    const geom = resolveThresholdGeometry(th, bounds);
+    if (geom.fillPolygons.length === 0 || th.fill_alpha <= 1e-4) continue;
     ctx.beginPath();
-    for (const poly of th.fill_polygons) {
+    for (const poly of geom.fillPolygons) {
       if (poly.length < 3) continue;
       ctx.moveTo(
         dataToCanvasX(poly[0]![0], area, bounds),
@@ -1200,7 +1637,8 @@ export function renderAxis2DThresholdOverlays(
 
   // Pass 1: contours, vertex markers, and icons (registering icon bounding boxes in `placedBadges`)
   for (const th of thresholds) {
-    if (th.linestyle !== "none" && th.alpha > 1e-4 && th.contour_lines.length > 0) {
+    const geom = resolveThresholdGeometry(th, bounds);
+    if (th.linestyle !== "none" && th.alpha > 1e-4 && geom.contourLines.length > 0) {
       ctx.beginPath();
       if (th.linestyle === "dashed") {
         ctx.setLineDash([6 * strokeScale, 4 * strokeScale]);
@@ -1209,7 +1647,7 @@ export function renderAxis2DThresholdOverlays(
       } else {
         ctx.setLineDash([]);
       }
-      for (const line of th.contour_lines) {
+      for (const line of geom.contourLines) {
         if (line.length < 2) continue;
         ctx.moveTo(
           dataToCanvasX(line[0]![0], area, bounds),
@@ -1267,10 +1705,11 @@ export function renderAxis2DThresholdOverlays(
 
   // Pass 2: inline threshold/polygon label pills (guaranteed zero overlap with icons & sibling pills)
   for (const th of thresholds) {
+    const geom = resolveThresholdGeometry(th, bounds);
     const lbl = th.label.trim();
-    if (lbl && th.label_anchor) {
-      const px = dataToCanvasX(th.label_anchor[0], area, bounds);
-      const py = dataToCanvasY(th.label_anchor[1], area, bounds);
+    if (lbl && geom.labelAnchor) {
+      const px = dataToCanvasX(geom.labelAnchor[0], area, bounds);
+      const py = dataToCanvasY(geom.labelAnchor[1], area, bounds);
       const badgeFontPx = Math.max(9, Math.round(10.5 * s));
       ctx.font = `700 ${badgeFontPx}px ${font}`;
       const tw = ctx.measureText(lbl).width;

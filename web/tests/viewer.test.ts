@@ -3451,4 +3451,97 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(scaleFraction(4, 1, 16, c1.xscale_spec)).toBeCloseTo(0.5, 5);
     }
   });
+
+  it("re-clips infinite analytic thresholds dynamically during Axis2D data-space pan and scroll/zoom", async () => {
+    const {
+      applyAxis2DPanZoom,
+      panAxis2DData,
+      registerAxis2DPanZoomArea,
+      resetAxis2DPanZoom,
+      resolveThresholdGeometry,
+      scrollAxis2DDataByWheel,
+    } = await import("../src/charts/axis2d");
+
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_inf_pan",
+          kind: "plot",
+          series: [{ label: "S", x: [0, 10], y: [0, 10] }],
+          thresholds: [
+            {
+              label: "y = 0.5x",
+              color: "#38bdf8",
+              analytic: { kind: "line", x1: 0, y1: 0, dx: 1, dy: 0.5 },
+              contour_lines: [[[0, 0], [10, 5]]],
+            },
+            {
+              label: "Ray +inf",
+              color: "#10b981",
+              analytic: { kind: "segments", segments: [[2, 3, "+inf", 3]] },
+              contour_lines: [[[2, 3], [10, 3]]],
+            },
+            {
+              label: "Upper +inf",
+              color: "#ef4444",
+              fill_alpha: 0.15,
+              analytic: {
+                kind: "axis",
+                y_mode: "gt",
+                y0: 4,
+                y1: null,
+                x_mode: null,
+                x0: null,
+                x1: null,
+                fill: true,
+              },
+              fill_polygons: [[[0, 4], [10, 4], [10, 10], [0, 10]]],
+            },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("plot");
+    if (cell.kind === "plot") {
+      const baseBounds = { xMin: 0, xMax: 10, yMin: 0, yMax: 10 };
+      const area = { x: 50, y: 20, width: 200, height: 200 };
+      applyAxis2DPanZoom(cell.id, baseBounds, true);
+      registerAxis2DPanZoomArea(cell.id, area, true);
+
+      // Drag left by 200px (= 1 full plot width) -> shifts x window to [10, 20]
+      expect(panAxis2DData(cell.id, -200, 0)).toBe(true);
+      const panned = applyAxis2DPanZoom(cell.id, baseBounds, true);
+      expect(panned.xMin).toBeCloseTo(10, 5);
+      expect(panned.xMax).toBeCloseTo(20, 5);
+
+      // Infinite line y = 0.5x now clips cleanly from (10, 5) to (20, 10)
+      const gLine = resolveThresholdGeometry(cell.thresholds[0]!, panned);
+      expect(gLine.contourLines).toHaveLength(1);
+      expect(gLine.contourLines[0]![0]![0]).toBeCloseTo(10, 5);
+      expect(gLine.contourLines[0]![0]![1]).toBeCloseTo(5, 5);
+      expect(gLine.contourLines[0]![1]![0]).toBeCloseTo(20, 5);
+      expect(gLine.contourLines[0]![1]![1]).toBeCloseTo(10, 5);
+
+      // +inf ray extends automatically to xMax = 20
+      const gRay = resolveThresholdGeometry(cell.thresholds[1]!, panned);
+      expect(gRay.contourLines[0]![1]![0]).toBeCloseTo(20, 5);
+
+      // +inf half-plane spans [10, 20] x [4, 10]
+      const gSpan = resolveThresholdGeometry(cell.thresholds[2]!, panned);
+      expect(gSpan.fillPolygons[0]![0]![0]).toBeCloseTo(10, 5);
+      expect(gSpan.fillPolygons[0]![1]![0]).toBeCloseTo(20, 5);
+
+      // Wheel zoom out inside plot area widens the data window
+      expect(scrollAxis2DDataByWheel(cell.id, 0, 120, 150, 120, false)).toBe(true);
+      const zoomed = applyAxis2DPanZoom(cell.id, baseBounds, true);
+      expect(zoomed.xMax - zoomed.xMin).toBeGreaterThan(10.5);
+
+      // Reset restores original bounds
+      expect(resetAxis2DPanZoom(cell.id)).toBe(true);
+      const restored = applyAxis2DPanZoom(cell.id, baseBounds, true);
+      expect(restored.xMin).toBeCloseTo(0, 5);
+      expect(restored.xMax).toBeCloseTo(10, 5);
+    }
+  });
 });

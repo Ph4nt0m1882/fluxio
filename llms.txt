@@ -23,6 +23,7 @@
 
 ## Available Charts & Widgets
 
+- [Reference Lines, Segments & Spans (`fig.axhline()`, `fig.axvline()`, `fig.axline()`, `fig.hlines()`, `fig.vlines()`, `fig.axhspan()`, `fig.axvspan()`)](charts/axline.md)
 - [`Bar` & `barh` — Unified Vertical & Horizontal Bar Chart (`fx.Bar` / `fig.bar` / `fig.barh`)](charts/bar.md)
 - [Bar3D — 3D Shaded Prism Bar Charts](charts/bar3d.md)
 - [`Boxplot` — Box-and-Whisker & Raincloud-Lite (`fx.Boxplot` / `fx.boxplot` / `fig.boxplot()`)](charts/boxplot.md)
@@ -190,7 +191,7 @@ class MatrixSparseAccessor:
 
 class Threshold:
     """Reusable `Axis2D` threshold / zone primitive (`y=...`, `x=...`, `center`/`radius`, `polygon`, or `where=...`)."""
-    def __init__(self, where_pos: str | Callable[[float, float], bool | float] | None = None, *, y: float | str | Sequence[float | None] | None = None, x: float | str | Sequence[float | None] | None = None, center: tuple[float, float] | Sequence[float] | None = None, radius: float | Sequence[float] | None = None, polygon: Sequence[Sequence[float]] | None = None, smooth: bool = False, where: str | Callable[[float, float], bool | float] | None = None, outside: bool = False, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#ef4444', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.9, fill: bool | None = None, fill_alpha: float = 0.14, icon: Icon | str | None = None, icon_pos: Any = 'center', icon_size: float = 11.0, marker: str | None = None) -> None:
+    def __init__(self, where_pos: str | Callable[[float, float], bool | float] | None = None, *, y: float | str | Sequence[float | None] | None = None, x: float | str | Sequence[float | None] | None = None, center: tuple[float, float] | Sequence[float] | None = None, radius: float | Sequence[float] | None = None, polygon: Sequence[Sequence[float]] | None = None, line: tuple[tuple[float, float], tuple[float, float] | None, float | None] | None = None, segments: Sequence[tuple[float, float, float, float]] | None = None, smooth: bool = False, where: str | Callable[[float, float], bool | float] | None = None, outside: bool = False, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#ef4444', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.9, fill: bool | None = None, fill_alpha: float = 0.14, icon: Icon | str | None = None, icon_pos: Any = 'center', icon_size: float = 11.0, marker: str | None = None) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
     def bound_hints(self) -> list[tuple[float | None, float | None]]:
@@ -269,6 +270,27 @@ class Axis2D(Visual):
         ...
     def clear_thresholds(self) -> Self:
         """Remove all thresholds attached to this `Axis2D` chart."""
+        ...
+    def axhline(self, y: float = 0.0, xmin: Any = None, xmax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9) -> Self:
+        """Add an infinite horizontal reference line at `y` (or ray/segment if `xmin`/`xmax` are finite)."""
+        ...
+    def axvline(self, x: float = 0.0, ymin: Any = None, ymax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9) -> Self:
+        """Add an infinite vertical reference line at `x` (or ray/segment if `ymin`/`ymax` are finite)."""
+        ...
+    def axline(self, xy1: tuple[float, float] | Sequence[float], xy2: tuple[float, float] | Sequence[float] | None = None, *, slope: float | None = None, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.92) -> Self:
+        """Add an infinite straight line through `xy1` and `xy2`, or through `xy1` with `slope`."""
+        ...
+    def hlines(self, y: float | Sequence[float], xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#f59e0b', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92) -> Self:
+        """Add one or more horizontal segments / rays `(y, xmin, xmax)` (supports `fx.infty` / `'infinite'`)."""
+        ...
+    def vlines(self, x: float | Sequence[float], ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92) -> Self:
+        """Add one or more vertical segments / rays `(x, ymin, ymax)` (supports `fx.infty` / `'infinite'`)."""
+        ...
+    def axhspan(self, ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#38bdf8', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2) -> Self:
+        """Add a horizontal shaded band across `[ymin, ymax]` (supports `fx.infty` / `'-infty'` half-planes)."""
+        ...
+    def axvspan(self, xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#a855f7', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2) -> Self:
+        """Add a vertical shaded band across `[xmin, xmax]` (supports `fx.infty` / `'-infty'` half-planes)."""
         ...
     def compile_thresholds_for_series(self, series_specs: Sequence[Mapping[str, Any]], *, pad_x_auto: float = 0.0) -> list[dict[str, Any]]:
         """Compile attached `Threshold` objects over this chart's resolved `(x_min, x_max, y_min, y_max)`."""
@@ -1297,6 +1319,27 @@ class SubplotSlot:
     def loglog(self, x_or_y: Any, y: Any = None, *, basex: float = 10.0, basey: float = 10.0, base: float | None = None, label: str = '', color: str | Sequence[str] | None = None, linewidth: float = 2.4, alpha: float = 0.95, linestyle: str = 'solid', marker: str | bool | None = None, fill: bool | None = None, fill_alpha: float | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot:
         """Add a 2D `Plot` with logarithmic X and Y axes (`basex`, `basey`, or shared `base`)."""
         ...
+    def axhline(self, y: float = 0.0, xmin: Any = None, xmax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add an infinite horizontal reference line at `y` onto the target `Axis2D` cell (or a new `Plot`)."""
+        ...
+    def axvline(self, x: float = 0.0, ymin: Any = None, ymax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add an infinite vertical reference line at `x` onto the target `Axis2D` cell (or a new `Plot`)."""
+        ...
+    def axline(self, xy1: tuple[float, float] | Sequence[float], xy2: tuple[float, float] | Sequence[float] | None = None, *, slope: float | None = None, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.92, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add an infinite line through `xy1` & `xy2` (or `xy1` + `slope`) onto the target `Axis2D` cell."""
+        ...
+    def hlines(self, y: float | Sequence[float], xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#f59e0b', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add one or more horizontal segments / rays `(y, xmin, xmax)` onto the target `Axis2D` cell."""
+        ...
+    def vlines(self, x: float | Sequence[float], ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add one or more vertical segments / rays `(x, ymin, ymax)` onto the target `Axis2D` cell."""
+        ...
+    def axhspan(self, ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#38bdf8', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add a horizontal shaded band `[ymin, ymax]` (accepts `fx.infty` / `'infinite'`) onto the target `Axis2D` cell."""
+        ...
+    def axvspan(self, xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#a855f7', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add a vertical shaded band `[xmin, xmax]` (accepts `fx.infty` / `'infinite'`) onto the target `Axis2D` cell."""
+        ...
     def stackplot(self, x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row_span: int = 1, col_span: int = 1) -> Plot:
         """Add or superpose a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
         ...
@@ -1488,6 +1531,27 @@ class Figure:
     def loglog(self, x_or_y: Any, y: Any = None, *, basex: float = 10.0, basey: float = 10.0, base: float | None = None, label: str = '', color: str | Sequence[str] | None = None, linewidth: float = 2.4, alpha: float = 0.95, linestyle: str = 'solid', marker: str | bool | None = None, fill: bool | None = None, fill_alpha: float | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
         """Add a 2D `Plot` with logarithmic X and Y axes (`basex`, `basey`, or shared `base`)."""
         ...
+    def axhline(self, y: float = 0.0, xmin: Any = None, xmax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add an infinite horizontal reference line at `y` onto the target `Axis2D` cell (or a new `Plot`)."""
+        ...
+    def axvline(self, x: float = 0.0, ymin: Any = None, ymax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add an infinite vertical reference line at `x` onto the target `Axis2D` cell (or a new `Plot`)."""
+        ...
+    def axline(self, xy1: tuple[float, float] | Sequence[float], xy2: tuple[float, float] | Sequence[float] | None = None, *, slope: float | None = None, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.92, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add an infinite line through `xy1` & `xy2` (or `xy1` + `slope`) onto the target `Axis2D` cell."""
+        ...
+    def hlines(self, y: float | Sequence[float], xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#f59e0b', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add one or more horizontal segments / rays `(y, xmin, xmax)` onto the target `Axis2D` cell."""
+        ...
+    def vlines(self, x: float | Sequence[float], ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add one or more vertical segments / rays `(x, ymin, ymax)` onto the target `Axis2D` cell."""
+        ...
+    def axhspan(self, ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#38bdf8', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add a horizontal shaded band `[ymin, ymax]` (accepts `fx.infty` / `'infinite'`) onto the target `Axis2D` cell."""
+        ...
+    def axvspan(self, xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#a855f7', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2, card_title: str = '', xlim: Sequence[Any] | None = None, ylim: Sequence[Any] | None = None, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Axis2D:
+        """Add a vertical shaded band `[xmin, xmax]` (accepts `fx.infty` / `'infinite'`) onto the target `Axis2D` cell."""
+        ...
     def stackplot(self, x_or_data: Any = None, *ys: Any, x: Sequence[float] | None = None, labels: Sequence[str] | None = None, colors: Sequence[str] | None = None, color: str | Sequence[str] | None = None, baseline: str = 'zero', stack: bool | str | None = None, linewidth: float = 2.0, linestyle: str = 'solid', fill_alpha: float = 0.52, max_points: int = 120, unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str = True, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Plot:
         """Add or superpose a Grafana-style stacked area `Plot` (`stack='normal' | 'percent' | 'sym'`)."""
         ...
@@ -1655,6 +1719,21 @@ def acorr(x: Any, *, maxlags: int | None = None, normed: bool = True, detrend: s
 def angle_spectrum(signal: Any, *, fs: float | None = None, window: str = 'hann', detrend: str = 'none', pad_to: int | None = None, units: str = 'rad', fmin: float | None = None, fmax: float | None = None, linewidth: float = 2.0, linestyle: str = 'solid', color: str | Sequence[str] | None = None, label: str | Sequence[str] | None = None, show_legend: bool | None = None, legend_pos: str = 'top', xlabel: str = 'Frequency (Hz)', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (720, 420), theme: str = 'dark', fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Spectrum:
     """Create a standalone wrapped Angle Spectrum chart (`angle(X(f))` in `[-pi, pi]` or `[-180, 180]`)."""
     ...
+def axhspan(ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#38bdf8', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with a shaded horizontal band `[ymin, ymax]`."""
+    ...
+def axhline(y: float = 0.0, xmin: Any = None, xmax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with an infinite horizontal reference line at `y`."""
+    ...
+def axline(xy1: tuple[float, float] | Sequence[float], xy2: tuple[float, float] | Sequence[float] | None = None, *, slope: float | None = None, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.92, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with an infinite line through `xy1` & `xy2`, or `xy1` + `slope`."""
+    ...
+def axvspan(xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#a855f7', alpha: float = 0.16, linestyle: str = 'dashed', linewidth: float = 1.2, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with a shaded vertical band `[xmin, xmax]`."""
+    ...
+def axvline(x: float = 0.0, ymin: Any = None, ymax: Any = None, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#94a3b8', linestyle: str = 'dashed', linewidth: float = 1.6, alpha: float = 0.9, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with an infinite vertical reference line at `x`."""
+    ...
 def bar3d(z_or_x: Any, y: Any = None, z: Any = None, *, dx: float | Sequence[float] = 0.72, dy: float | Sequence[float] = 0.72, bottom: float | Sequence[float] = 0.0, xlabels: Sequence[str] | None = None, ylabels: Sequence[str] | None = None, cmap: str = 'viridis', color: str | Sequence[str] | None = None, edgecolor: str | None = None, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = 'X', ylabel: str = 'Y', zlabel: str = 'Z', xlim: Sequence[float] | None = None, ylim: Sequence[float] | None = None, zlim: Sequence[float] | None = None, elev: float = 28.0, azim: float = -54.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (740, 480), theme: str = 'dark') -> Bar3D:
     """Create a standalone `Bar3D` 3D prism bar chart."""
     ...
@@ -1708,6 +1787,9 @@ def hist(data: Any = None, *, bins: Any = 'auto', range: tuple[float, float] | S
     ...
 def hist2d(x: Any = None, y: Any = None, *, bins: Any = 20, range: Sequence[Sequence[float]] | None = None, weights: Sequence[float] | None = None, density: bool = False, stat: str = 'count', cmin: float | None = None, cmax: float | None = None, show_empty: bool = False, gap: float = 0.0, cmap: str = 'viridis', colorbar: bool = True, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, allow_3d: bool = True, view: str = '2d', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, unit: str = '', precision: int | None = None, alpha: float = 0.96, card_title: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 480), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Hist2D:
     """Functional alias creating a standalone `Hist2D` chart."""
+    ...
+def hlines(y: float | Sequence[float], xmin: Any, xmax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#f59e0b', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with horizontal segments / rays `(y, xmin, xmax)`."""
     ...
 def image(source: Any = None, *, cmap: str = 'viridis', colorbar: bool | None = None, colorbar_label: str = '', vmin: float | None = None, vmax: float | None = None, interpolation: str = 'nearest', aspect: str = 'equal', axes: bool | None = None, loupe: Any = None, compare: Any = None, compare_pos: float = 0.5, compare_labels: Sequence[str] | None = None, caption: str = '', credit: str = '', allow_3d: bool = False, view: str = '2d', geometry: str = 'planar', elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, card_title: str = '', label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = '', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, color: str | None = None, description: str = '', **figure_kwargs: Any) -> Image:
     """Create a standalone `Image` visualization (Light file/PIL or Hard 2D/3D array + Loupe magnifier)."""
@@ -1813,6 +1895,9 @@ def trisurf(x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[i
     ...
 def violinplot(data: Any = None, *, labels: Sequence[str] | None = None, split: bool = False, split_labels: tuple[str, str] | Sequence[str] | None = None, side: str = 'both', inner: str | None = 'box', points: bool = False, jitter: bool | None = None, showmeans: bool = False, bw: str | float = 'silverman', cut: float = 0.0, scale: str = 'width', gradient: bool = True, orientation: str = 'v', sort: str | bool | None = None, width: float = 0.76, linewidth: float = 1.8, alpha: float = 0.78, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, label: str = '', unit: str = '', precision: int | None = None, card_title: str = '', xlabel: str = '', ylabel: str = '', xscale: str = 'linear', yscale: str = 'linear', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = True, legend: bool | str | None = None, description: str = '', title: str = '', subtitle: str = '', theme: str = 'dark', style: Mapping[str, Any] | None = None, size: tuple[int, int] = (840, 460), fps: int = 60, toolbar: bool | dict[str, bool] = True) -> Violinplot:
     """Functional alias creating a standalone `Violinplot` chart."""
+    ...
+def vlines(x: float | Sequence[float], ymin: Any, ymax: Any, *, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#10b981', linestyle: str = 'solid', linewidth: float = 2.0, alpha: float = 0.92, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with vertical segments / rays `(x, ymin, ymax)`."""
     ...
 def voxels(filled: Any, *, facecolors: Any = None, edgecolor: str | None = None, cmap: str = 'viridis', color: str | None = None, alpha: float = 0.95, gap: float = 0.0, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = 'X', ylabel: str = 'Y', zlabel: str = 'Z', xlim: Sequence[float] | None = None, ylim: Sequence[float] | None = None, zlim: Sequence[float] | None = None, elev: float = 28.0, azim: float = -52.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (740, 480), theme: str = 'dark') -> Voxels:
     """Create a standalone `Voxels` 3D volumetric chart."""

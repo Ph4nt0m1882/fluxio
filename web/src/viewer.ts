@@ -1,4 +1,13 @@
 import {
+  isAxis2DPannedOrZoomed,
+  isAxis2DPanZoomEnabled,
+  isAxis2DPointInPlotArea,
+  panAxis2DData,
+  resetAllAxis2DPanZooms,
+  resetAxis2DPanZoom,
+  scrollAxis2DDataByWheel,
+} from "./charts/axis2d";
+import {
   hitTestField2DToggle,
   isAnyField2DCameraAnimating,
   isField2DCellIn3D,
@@ -498,6 +507,7 @@ export class FluxioViewer {
     let mathPanningCellId: string | null = null;
     let specScrollDrag: { cellId: string; fromScrollbar: boolean } | null = null;
     let comparingCellId: string | null = null;
+    let axis2DPanningCellId: string | null = null;
     let draggingGraphNode: { cellId: string; nodeId: string } | null = null;
     let downClientX = 0;
     let downClientY = 0;
@@ -622,6 +632,22 @@ export class FluxioViewer {
         return;
       }
 
+      if (
+        hitCell &&
+        (hitCell.kind === "plot" || hitCell.kind === "scatter") &&
+        e.button === 0 &&
+        isAxis2DPanZoomEnabled(hitCell.id) &&
+        isAxis2DPointInPlotArea(hitCell.id, worldPt.x, worldPt.y)
+      ) {
+        e.preventDefault();
+        axis2DPanningCellId = hitCell.id;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        this.canvas.classList.add("fx-dragging");
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
       if (e.button !== 0) return;
       dragging = true;
       downClientX = e.clientX;
@@ -692,6 +718,15 @@ export class FluxioViewer {
         panTriplotMath(mathPanningCellId, dx, dy);
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
         this.scheduleDraw(true);
+      } else if (axis2DPanningCellId) {
+        if (stopPtr) e.stopPropagation();
+        const dx = (e.clientX - lastX) / ((scaleX || 1) * this.viewport.scale);
+        const dy = (e.clientY - lastY) / ((scaleY || 1) * this.viewport.scale);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        panAxis2DData(axis2DPanningCellId, dx, dy);
+        this.pointerWorld = screenToWorld(this.viewport, sx, sy);
+        this.scheduleDraw(true);
       } else if (dragging) {
         if (stopPtr) e.stopPropagation();
         const dx = (e.clientX - lastX) / (scaleX || 1);
@@ -738,6 +773,7 @@ export class FluxioViewer {
         !dragging &&
         !orbitingCellId &&
         !mathPanningCellId &&
+        !axis2DPanningCellId &&
         !specScrollDrag &&
         !comparingCellId &&
         !draggingGraphNode
@@ -751,6 +787,7 @@ export class FluxioViewer {
       dragging = false;
       orbitingCellId = null;
       mathPanningCellId = null;
+      axis2DPanningCellId = null;
       specScrollDrag = null;
       comparingCellId = null;
       if (draggingGraphNode) {
@@ -792,6 +829,15 @@ export class FluxioViewer {
         this.scheduleDraw(true);
         return;
       }
+      if (
+        hitCell &&
+        (hitCell.kind === "plot" || hitCell.kind === "scatter") &&
+        isAxis2DPannedOrZoomed(hitCell.id)
+      ) {
+        resetAxis2DPanZoom(hitCell.id);
+        this.scheduleDraw(true);
+        return;
+      }
       this.resetViewport();
     });
 
@@ -819,6 +865,28 @@ export class FluxioViewer {
         ) {
           const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
           if (scrollSpecgramByWheel(hitCell.id, delta)) {
+            e.preventDefault();
+            if (stopWheel) e.stopPropagation();
+            this.scheduleDraw(true);
+            return;
+          }
+        }
+        if (
+          hitCell &&
+          (hitCell.kind === "plot" || hitCell.kind === "scatter") &&
+          isAxis2DPanZoomEnabled(hitCell.id) &&
+          isAxis2DPointInPlotArea(hitCell.id, worldPt.x, worldPt.y)
+        ) {
+          if (
+            scrollAxis2DDataByWheel(
+              hitCell.id,
+              e.deltaX,
+              e.deltaY,
+              worldPt.x,
+              worldPt.y,
+              e.shiftKey,
+            )
+          ) {
             e.preventDefault();
             if (stopWheel) e.stopPropagation();
             this.scheduleDraw(true);
@@ -869,6 +937,7 @@ export class FluxioViewer {
 
   private resetViewport(): void {
     this.viewport = createInitialViewport();
+    resetAllAxis2DPanZooms();
     this.updateZoomLabel();
     this.scheduleDraw(true);
   }

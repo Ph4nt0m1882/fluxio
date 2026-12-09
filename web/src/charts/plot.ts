@@ -14,14 +14,18 @@ import {
   type ResolvedCellStyle,
 } from "../themes";
 import {
+  applyAxis2DPanZoom,
   clearStickyHoverTarget,
   computeAxis2DBounds,
   computeAxis2DLayout,
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  hasInfiniteAnalyticThresholds,
   pickSeriesColor,
+  registerAxis2DPanZoomArea,
   renderAxis2DHeaderAndLegend,
+  renderAxis2DPanBadge,
   renderAxis2DScaffold,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
@@ -915,7 +919,12 @@ export function renderPlotChart(
   const eased = smoothstep(rawHoverProgress);
   const strokeScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
 
-  let bounds: AxisBounds = computePlotBounds(cell);
+  const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds);
+  let bounds: AxisBounds = applyAxis2DPanZoom(
+    cell.id,
+    computePlotBounds(cell),
+    panEnabled,
+  );
   const plotLegendItems = [
     ...cell.series.map((s) => ({
       label: s.label,
@@ -1017,6 +1026,10 @@ export function renderPlotChart(
         }
       }
       ctx.drawImage(cacheEntry.canvas, rect.x - pad, rect.y - pad, pw / dpr, ph / dpr);
+      if (cacheEntry.plotMeta) {
+        registerAxis2DPanZoomArea(cell.id, cacheEntry.plotMeta.layout.area, panEnabled);
+        renderAxis2DPanBadge(ctx, cacheEntry.plotMeta.layout.area, cell.id, cs);
+      }
       if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
         renderPlotHoverDispatch(ctx, cell, cacheEntry.plotMeta.layout, pointerWorld, cs, eased);
       } else {
@@ -1074,6 +1087,7 @@ export function renderPlotChart(
     ctx.drawImage(cacheEntry.canvas, rect.x - pad, rect.y - pad, pw / dpr, ph / dpr);
     if (cacheEntry.plotMeta) {
       const worldLayout = cacheEntry.plotMeta.layout;
+      registerAxis2DPanZoomArea(cell.id, worldLayout.area, panEnabled);
       drawPlotCurvesIntoArea(ctx, cell, cs, worldLayout, strokeScale);
       renderAxis2DThresholdOverlays(
         ctx,
@@ -1083,6 +1097,7 @@ export function renderPlotChart(
         cs,
         strokeScale,
       );
+      renderAxis2DPanBadge(ctx, worldLayout.area, cell.id, cs);
       if (eased > 0.01 && pointerWorld) {
         renderPlotHoverDispatch(ctx, cell, worldLayout, pointerWorld, cs, eased);
       } else {
@@ -1110,6 +1125,8 @@ export function renderPlotChart(
   renderAxis2DThresholdFills(ctx, layout.area, bounds, cell.thresholds);
   drawPlotCurvesIntoArea(ctx, cell, cs, layout, strokeScale);
   renderAxis2DThresholdOverlays(ctx, layout.area, bounds, cell.thresholds, cs, strokeScale);
+  registerAxis2DPanZoomArea(cell.id, layout.area, panEnabled);
+  renderAxis2DPanBadge(ctx, layout.area, cell.id, cs);
 
   if (eased > 0.01 && pointerWorld) {
     renderPlotHoverDispatch(ctx, cell, layout, pointerWorld, cs, eased);

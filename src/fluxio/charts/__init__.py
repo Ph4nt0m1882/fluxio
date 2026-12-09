@@ -29,7 +29,24 @@ from .matrix import Matrix, matrix
 from .node_graph import NodeGraph, node_graph
 from .number import Number, NumberSource
 from .pie import Pie, pie
-from .plot import Plot, fill, fill_between, fill_betweenx, loglog, plot, semilogx, semilogy, stackplot
+from .plot import (
+    Plot,
+    axhspan,
+    axhline,
+    axline,
+    axvspan,
+    axvline,
+    fill,
+    fill_between,
+    fill_betweenx,
+    hlines,
+    loglog,
+    plot,
+    semilogx,
+    semilogy,
+    stackplot,
+    vlines,
+)
 from .plot3d import Plot3D, plot3d
 from .polar import Polar, polar
 from .psd import Psd, psd
@@ -101,6 +118,11 @@ __all__ = [
     "Voxels",
     "acorr",
     "angle_spectrum",
+    "axhspan",
+    "axhline",
+    "axline",
+    "axvspan",
+    "axvline",
     "bar3d",
     "barh",
     "boxplot",
@@ -120,6 +142,7 @@ __all__ = [
     "hexbin",
     "hist",
     "hist2d",
+    "hlines",
     "image",
     "loglog",
     "magnitude_spectrum",
@@ -150,6 +173,7 @@ __all__ = [
     "triplot",
     "trisurf",
     "violinplot",
+    "vlines",
     "voxels",
     "wireframe",
     "xcorr",

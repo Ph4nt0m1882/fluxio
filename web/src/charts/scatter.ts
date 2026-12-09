@@ -4,14 +4,18 @@ import type { IconSpec, ScatterCellSpec, ScatterMarkerShape } from "../protocol"
 import type { CellLayerCacheEntry } from "../renderer";
 import { MONOSPACE_STACK, rgbaString, smoothstep, type ResolvedCellStyle } from "../themes";
 import {
+  applyAxis2DPanZoom,
   clearStickyHoverTarget,
   computeAxis2DBounds,
   computeAxis2DLayout,
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  hasInfiniteAnalyticThresholds,
   pickSeriesColor,
+  registerAxis2DPanZoomArea,
   renderAxis2DHeaderAndLegend,
+  renderAxis2DPanBadge,
   renderAxis2DScaffold,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
@@ -573,7 +577,12 @@ export function renderScatterChart(
   const eased = smoothstep(rawHoverProgress);
   const rScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
   const isRev = cs.variant === "reverse";
-  const bounds = computeScatterBounds(cell);
+  const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds);
+  const bounds = applyAxis2DPanZoom(
+    cell.id,
+    computeScatterBounds(cell),
+    panEnabled,
+  );
   const icLookup: Record<string, IconSpec> = {
     ...(cell.icons ?? {}),
     ...(iconsMap ?? {}),
@@ -701,6 +710,10 @@ export function renderScatterChart(
         pw / dpr,
         ph / dpr,
       );
+      if (cacheEntry.plotMeta) {
+        registerAxis2DPanZoomArea(cell.id, cacheEntry.plotMeta.layout.area, panEnabled);
+        renderAxis2DPanBadge(ctx, cacheEntry.plotMeta.layout.area, cell.id, cs);
+      }
       if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
         const wArea = cacheEntry.plotMeta.layout.area;
         const worldClusters = clusterScatterPoints(
@@ -799,6 +812,7 @@ export function renderScatterChart(
     );
     if (cacheEntry.plotMeta) {
       const wLayout = cacheEntry.plotMeta.layout;
+      registerAxis2DPanZoomArea(cell.id, wLayout.area, panEnabled);
       const clusters = clusterScatterPoints(
         cell,
         cs,
@@ -817,6 +831,7 @@ export function renderScatterChart(
         cs,
         rScale,
       );
+      renderAxis2DPanBadge(ctx, wLayout.area, cell.id, cs);
       if (eased > 0.01 && pointerWorld) {
         const hit = resolveStickyScatterCluster(
           cell.id,
@@ -862,6 +877,8 @@ export function renderScatterChart(
   const clusters = clusterScatterPoints(cell, cs, layout.area, bounds, rScale, 1.6, icLookup);
   drawScatterPointsIntoArea(ctx, clusters, layout.area, isRev, dpr);
   renderAxis2DThresholdOverlays(ctx, layout.area, bounds, cell.thresholds, cs, rScale);
+  registerAxis2DPanZoomArea(cell.id, layout.area, panEnabled);
+  renderAxis2DPanBadge(ctx, layout.area, cell.id, cs);
 
   if (eased > 0.01 && pointerWorld) {
     const hit = resolveStickyScatterCluster(cell.id, clusters, layout.area, pointerWorld);

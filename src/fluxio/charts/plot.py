@@ -1327,6 +1327,41 @@ def loglog(
     return Plot(x_or_y, y, **kwargs)
 
 
+def axhline(y: float = 0.0, xmin: Any = None, xmax: Any = None, *, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#94a3b8", linestyle: str = "dashed", linewidth: float = 1.6, alpha: float = 0.90, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with an infinite horizontal reference line at `y`."""
+    return Plot(**plot_kwargs).axhline(y, xmin, xmax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+
+def axvline(x: float = 0.0, ymin: Any = None, ymax: Any = None, *, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#94a3b8", linestyle: str = "dashed", linewidth: float = 1.6, alpha: float = 0.90, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with an infinite vertical reference line at `x`."""
+    return Plot(**plot_kwargs).axvline(x, ymin, ymax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+
+def axline(xy1: tuple[float, float] | Sequence[float], xy2: tuple[float, float] | Sequence[float] | None = None, *, slope: float | None = None, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#10b981", linestyle: str = "dashed", linewidth: float = 1.8, alpha: float = 0.92, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with an infinite line through `xy1` & `xy2`, or `xy1` + `slope`."""
+    return Plot(**plot_kwargs).axline(xy1, xy2, slope=slope, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+
+def hlines(y: float | Sequence[float], xmin: Any, xmax: Any, *, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#f59e0b", linestyle: str = "solid", linewidth: float = 2.0, alpha: float = 0.92, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with horizontal segments / rays `(y, xmin, xmax)`."""
+    return Plot(**plot_kwargs).hlines(y, xmin, xmax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+
+def vlines(x: float | Sequence[float], ymin: Any, ymax: Any, *, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#10b981", linestyle: str = "solid", linewidth: float = 2.0, alpha: float = 0.92, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with vertical segments / rays `(x, ymin, ymax)`."""
+    return Plot(**plot_kwargs).vlines(x, ymin, ymax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+
+def axhspan(ymin: Any, ymax: Any, *, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#38bdf8", alpha: float = 0.16, linestyle: str = "dashed", linewidth: float = 1.2, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with a shaded horizontal band `[ymin, ymax]`."""
+    return Plot(**plot_kwargs).axhspan(ymin, ymax, label=label, show_label=show_label, in_legend=in_legend, color=color, alpha=alpha, linestyle=linestyle, linewidth=linewidth)
+
+
+def axvspan(xmin: Any, xmax: Any, *, label: str = "", show_label: bool = True, in_legend: bool = False, color: str = "#a855f7", alpha: float = 0.16, linestyle: str = "dashed", linewidth: float = 1.2, **plot_kwargs: Any) -> Plot:
+    """Create a standalone `Plot` with a shaded vertical band `[xmin, xmax]`."""
+    return Plot(**plot_kwargs).axvspan(xmin, xmax, label=label, show_label=show_label, in_legend=in_legend, color=color, alpha=alpha, linestyle=linestyle, linewidth=linewidth)
+
+
 def stackplot(
     x_or_data: Any = None,
     *ys: Any,

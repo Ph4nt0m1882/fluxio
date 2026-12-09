@@ -1956,6 +1956,50 @@ def _build_loglog_thumb() -> Any:
     return fig
 
 
+def _build_axline_thumb() -> Any:
+    import math
+    import fluxio as fx
+
+    xs = [float(i) for i in range(11)]
+    ys = [0.45 * x + 0.75 * math.sin(x * 0.9) for x in xs]
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Reference Lines, Segments & Spans (with fx.infty)",
+        size=(760, 428),
+        theme="dark",
+    )
+
+    p0 = fig[0, 0].style(accent="#38bdf8", accent_side="left").plot(
+        xs,
+        ys,
+        color="#38bdf8",
+        label="Signal",
+        card_title="axhline, axvline, axline & Spans",
+        xlabel="x",
+        ylabel="y",
+    )
+    p0.axhspan(3.6, fx.infty, label="Alert > 3.6", color="#f43f5e", alpha=0.14)
+    p0.axvspan(4.0, 6.0, label="Window", color="#a855f7", alpha=0.12)
+    p0.axhline(2.0, label="Target", color="#f59e0b")
+    p0.axvline(5.0, label="Cutoff", color="#a855f7")
+    p0.axline((0.0, 0.0), slope=0.45, label="Trend", color="#10b981")
+
+    fig[0, 1].style(accent="#10b981", accent_side="right").scatter(
+        xs,
+        ys,
+        color="#38bdf8",
+        card_title="hlines, vlines & Half-Infinite Rays",
+        xlabel="x",
+        ylabel="y",
+    )
+    fig[0, 1].hlines([1.0, 3.0], xmin=[1.0, 4.5], xmax=[4.0, "infinite"], color="#f59e0b", label="H-Rays")
+    fig[0, 1].vlines([2.0, 8.0], ymin="-infty", ymax=[1.8, 3.9], color="#10b981", label="V-Rays")
+    fig[0, 1].axline((1.0, 0.4), (9.0, 4.0), color="#f43f5e", linestyle="dotted", label="2-Point Line")
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2414,6 +2458,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Logarithmic (base 10, base 2 doubling, natural ln, custom base), symlog, sqrt, custom sequence, and arbitrary monotone callable axis scales across Canvas, Pillow, SVG & Terminal.",
         builder=_build_loglog_thumb,
+    ),
+    GalleryEntry(
+        slug="axline",
+        title="Reference Lines & Spans — axhline, axvline, axline, hlines, vlines, spans",
+        family="Axis2D",
+        category="7. Polar & Projections",
+        accent_class="fx-amber",
+        summary="Infinite horizontal/vertical/slanted guide lines (axhline, axvline, axline), bounded segments & half-infinite rays (hlines, vlines), and shaded bands (axhspan, axvspan) with fx.infty support.",
+        builder=_build_axline_thumb,
     ),
     GalleryEntry(
         slug="number",

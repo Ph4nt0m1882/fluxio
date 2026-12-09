@@ -1,6 +1,7 @@
 """Fluxio — Modern, lightweight, real-time visualization engine for Python & AI chatbots."""
 
 from __future__ import annotations
+import math
 from pathlib import Path
 from .audio import AudioStream
 from .charts import (
@@ -53,6 +54,11 @@ from .charts import (
     Voxels,
     acorr,
     angle_spectrum,
+    axhspan,
+    axhline,
+    axline,
+    axvspan,
+    axvline,
     bar3d,
     barh,
     boxplot,
@@ -71,6 +77,7 @@ from .charts import (
     hexbin,
     hist,
     hist2d,
+    hlines,
     image,
     loglog,
     magnitude_spectrum,
@@ -101,6 +108,7 @@ from .charts import (
     triplot,
     trisurf,
     violinplot,
+    vlines,
     voxels,
     wireframe,
     xcorr,
@@ -124,6 +132,8 @@ from .theme import (
 from .window import show
 
 __version__ = "0.1.0"
+inf = math.inf
+infty = math.inf
 
 __all__ = [
     "BUILTIN_THEMES",
@@ -191,6 +201,11 @@ __all__ = [
     "Voxels",
     "acorr",
     "angle_spectrum",
+    "axhspan",
+    "axhline",
+    "axline",
+    "axvspan",
+    "axvline",
     "bar3d",
     "barh",
     "boxplot",
@@ -209,7 +224,10 @@ __all__ = [
     "hexbin",
     "hist",
     "hist2d",
+    "hlines",
     "image",
+    "inf",
+    "infty",
     "llm_context",
     "loglog",
     "magnitude_spectrum",
@@ -247,6 +265,7 @@ __all__ = [
     "triplot",
     "trisurf",
     "violinplot",
+    "vlines",
     "voxels",
     "wireframe",
     "xcorr",

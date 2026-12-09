@@ -331,6 +331,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Logarithmic (base 10, base 2 doubling, natural ln, custom base), symlog, sqrt, custom sequence, and arbitrary monotone callable axis scales across Canvas, Pillow, SVG & Terminal.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-amber" href="axline/">
+    <img class="fx-gallery-thumb" src="../assets/charts/axline.png" alt="Reference Lines & Spans — axhline, axvline, axline, hlines, vlines, spans" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Reference Lines & Spans — axhline, axvline, axline, hlines, vlines, spans</h3>
+      <p class="fx-gallery-desc">Infinite horizontal/vertical/slanted guide lines (axhline, axvline, axline), bounded segments & half-infinite rays (hlines, vlines), and shaded bands (axhspan, axvspan) with fx.infty support.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

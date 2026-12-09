@@ -282,6 +282,13 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "semilogx",
     "semilogy",
     "loglog",
+    "axhline",
+    "axvline",
+    "axline",
+    "hlines",
+    "vlines",
+    "axhspan",
+    "axvspan",
     "stackplot",
     "fill_between",
     "fill_betweenx",
@@ -1094,6 +1101,200 @@ class Figure:
             row_span=row_span,
             col_span=col_span,
         )
+
+    def _resolve_axis2d_target(
+        self,
+        row: int | None,
+        col: int | None,
+        *,
+        row_span: int = 1,
+        col_span: int = 1,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+    ) -> Axis2D:
+        if row is not None and col is not None:
+            for existing in self.cells:
+                if existing.row == row and existing.col == col and isinstance(existing, Axis2D):
+                    return existing
+        elif row is None and col is None and self.cells and isinstance(self.cells[-1], Axis2D):
+            return self.cells[-1]
+        p = Plot(card_title=card_title, xlim=xlim, ylim=ylim, row_span=row_span, col_span=col_span)
+        self.add(p, row=row, col=col, row_span=row_span, col_span=col_span)
+        return p
+
+    def axhline(
+        self,
+        y: float = 0.0,
+        xmin: Any = None,
+        xmax: Any = None,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#94a3b8",
+        linestyle: str = "dashed",
+        linewidth: float = 1.6,
+        alpha: float = 0.90,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add an infinite horizontal reference line at `y` onto the target `Axis2D` cell (or a new `Plot`)."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.axhline(y, xmin, xmax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+    def axvline(
+        self,
+        x: float = 0.0,
+        ymin: Any = None,
+        ymax: Any = None,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#94a3b8",
+        linestyle: str = "dashed",
+        linewidth: float = 1.6,
+        alpha: float = 0.90,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add an infinite vertical reference line at `x` onto the target `Axis2D` cell (or a new `Plot`)."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.axvline(x, ymin, ymax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+    def axline(
+        self,
+        xy1: tuple[float, float] | Sequence[float],
+        xy2: tuple[float, float] | Sequence[float] | None = None,
+        *,
+        slope: float | None = None,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#10b981",
+        linestyle: str = "dashed",
+        linewidth: float = 1.8,
+        alpha: float = 0.92,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add an infinite line through `xy1` & `xy2` (or `xy1` + `slope`) onto the target `Axis2D` cell."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.axline(xy1, xy2, slope=slope, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+    def hlines(
+        self,
+        y: float | Sequence[float],
+        xmin: Any,
+        xmax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#f59e0b",
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        alpha: float = 0.92,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add one or more horizontal segments / rays `(y, xmin, xmax)` onto the target `Axis2D` cell."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.hlines(y, xmin, xmax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+    def vlines(
+        self,
+        x: float | Sequence[float],
+        ymin: Any,
+        ymax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#10b981",
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        alpha: float = 0.92,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add one or more vertical segments / rays `(x, ymin, ymax)` onto the target `Axis2D` cell."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.vlines(x, ymin, ymax, label=label, show_label=show_label, in_legend=in_legend, color=color, linestyle=linestyle, linewidth=linewidth, alpha=alpha)
+
+    def axhspan(
+        self,
+        ymin: Any,
+        ymax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#38bdf8",
+        alpha: float = 0.16,
+        linestyle: str = "dashed",
+        linewidth: float = 1.2,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add a horizontal shaded band `[ymin, ymax]` (accepts `fx.infty` / `'infinite'`) onto the target `Axis2D` cell."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.axhspan(ymin, ymax, label=label, show_label=show_label, in_legend=in_legend, color=color, alpha=alpha, linestyle=linestyle, linewidth=linewidth)
+
+    def axvspan(
+        self,
+        xmin: Any,
+        xmax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#a855f7",
+        alpha: float = 0.16,
+        linestyle: str = "dashed",
+        linewidth: float = 1.2,
+        card_title: str = "",
+        xlim: Sequence[Any] | None = None,
+        ylim: Sequence[Any] | None = None,
+        row: int | None = None,
+        col: int | None = None,
+        row_span: int = 1,
+        col_span: int = 1,
+    ) -> Axis2D:
+        """Add a vertical shaded band `[xmin, xmax]` (accepts `fx.infty` / `'infinite'`) onto the target `Axis2D` cell."""
+        tgt = self._resolve_axis2d_target(row, col, row_span=row_span, col_span=col_span, card_title=card_title, xlim=xlim, ylim=ylim)
+        return tgt.axvspan(xmin, xmax, label=label, show_label=show_label, in_legend=in_legend, color=color, alpha=alpha, linestyle=linestyle, linewidth=linewidth)
 
     def stackplot(
         self,

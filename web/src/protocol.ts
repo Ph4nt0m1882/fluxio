@@ -151,6 +151,32 @@ export function normalizeLegendPosition(raw: unknown): LegendPosition {
   return "top";
 }
 
+export type ThresholdAnalyticCoord = number | "-inf" | "+inf";
+
+export type ThresholdAnalyticSpec =
+  | { kind: "line"; x1: number; y1: number; dx: number; dy: number }
+  | {
+      kind: "segments";
+      segments: Array<
+        [
+          ThresholdAnalyticCoord,
+          ThresholdAnalyticCoord,
+          ThresholdAnalyticCoord,
+          ThresholdAnalyticCoord,
+        ]
+      >;
+    }
+  | {
+      kind: "axis";
+      y_mode: "line" | "gt" | "lt" | "band" | null;
+      y0: number | null;
+      y1: number | null;
+      x_mode: "line" | "gt" | "lt" | "band" | null;
+      x0: number | null;
+      x1: number | null;
+      fill: boolean;
+    };
+
 export interface ThresholdSpec {
   label: string;
   in_legend: boolean;
@@ -169,6 +195,8 @@ export interface ThresholdSpec {
   vertex_marker: string | null;
   vertex_points: Array<[number, number]>;
   bound_hints: Array<[number | null, number | null]>;
+  analytic?: ThresholdAnalyticSpec | null;
+  show_label?: boolean;
 }
 
 export type PlotStackMode = "normal" | "percent" | "sym" | null;
@@ -2462,6 +2490,61 @@ function parseThresholdsArray(raw: unknown): ThresholdSpec[] {
         const parsedIc = parseIconsRecord({ [iconId]: o.icon_spec });
         iconSpec = parsedIc[iconId] ?? null;
       }
+      let analytic: ThresholdAnalyticSpec | null = null;
+      if (o.analytic && typeof o.analytic === "object") {
+        const a = o.analytic as Record<string, unknown>;
+        const ak = String(a.kind ?? "");
+        if (ak === "line") {
+          const x1 = Number(a.x1);
+          const y1 = Number(a.y1);
+          const dx = Number(a.dx);
+          const dy = Number(a.dy);
+          if ([x1, y1, dx, dy].every(Number.isFinite)) {
+            analytic = { kind: "line", x1, y1, dx, dy };
+          }
+        } else if (ak === "segments" && Array.isArray(a.segments)) {
+          const parseCoord = (v: unknown): ThresholdAnalyticCoord | null => {
+            if (v === "-inf" || v === "+inf") return v;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const segs: Array<
+            [
+              ThresholdAnalyticCoord,
+              ThresholdAnalyticCoord,
+              ThresholdAnalyticCoord,
+              ThresholdAnalyticCoord,
+            ]
+          > = [];
+          for (const rawS of a.segments) {
+            if (Array.isArray(rawS) && rawS.length >= 4) {
+              const c0 = parseCoord(rawS[0]);
+              const c1 = parseCoord(rawS[1]);
+              const c2 = parseCoord(rawS[2]);
+              const c3 = parseCoord(rawS[3]);
+              if (c0 !== null && c1 !== null && c2 !== null && c3 !== null) {
+                segs.push([c0, c1, c2, c3]);
+              }
+            }
+          }
+          if (segs.length > 0) {
+            analytic = { kind: "segments", segments: segs };
+          }
+        } else if (ak === "axis") {
+          const parseMode = (v: unknown): "line" | "gt" | "lt" | "band" | null =>
+            v === "line" || v === "gt" || v === "lt" || v === "band" ? v : null;
+          analytic = {
+            kind: "axis",
+            y_mode: parseMode(a.y_mode),
+            y0: parseOptFiniteNumber(a.y0),
+            y1: parseOptFiniteNumber(a.y1),
+            x_mode: parseMode(a.x_mode),
+            x0: parseOptFiniteNumber(a.x0),
+            x1: parseOptFiniteNumber(a.x1),
+            fill: Boolean(a.fill),
+          };
+        }
+      }
       return {
         label: String(o.label ?? ""),
         in_legend: Boolean(o.in_legend ?? false),
@@ -2481,6 +2564,8 @@ function parseThresholdsArray(raw: unknown): ThresholdSpec[] {
         vertex_marker: typeof o.vertex_marker === "string" && o.vertex_marker.length > 0 ? o.vertex_marker : null,
         vertex_points: parsePtPairs(o.vertex_points),
         bound_hints: hints,
+        analytic,
+        show_label: o.show_label === undefined ? true : Boolean(o.show_label),
       };
     });
 }

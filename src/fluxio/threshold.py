@@ -18,6 +18,62 @@ from .theme import MONOSPACE_STACK, hex_to_rgb
 
 VALID_THRESHOLD_LINESTYLES = ("solid", "dashed", "dotted", "none")
 
+_POS_INF_STRS = frozenset({"inf", "+inf", "infinite", "+infinite", "infinity", "+infinity", "infty", "+infty", "∞", "+∞"})
+_NEG_INF_STRS = frozenset({"-inf", "-infinite", "-infinity", "-infty", "-∞"})
+
+
+def normalize_inf_bound(val: Any) -> float | None:
+    """Parse a numeric bound accepting `None`, `math.inf`/`-math.inf`, `fx.infty`, and strings like `'infinite'`/`'-infty'`."""
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        raise ValueError(f"Expected numeric bound or infinity string, got bool {val!r}.")
+    if isinstance(val, str):
+        key = val.strip().lower()
+        if key in _POS_INF_STRS:
+            return math.inf
+        if key in _NEG_INF_STRS:
+            return -math.inf
+        return float(key)
+    return float(val)
+
+
+def _clip_infinite_line_to_box(
+    x0: float,
+    y0: float,
+    dx: float,
+    dy: float,
+    x_min: float,
+    x_max: float,
+    y_min: float,
+    y_max: float,
+) -> list[list[float]]:
+    """Clip infinite line `(x0 + t*dx, y0 + t*dy)` to `[x_min, x_max] x [y_min, y_max]`."""
+    eps = 1e-12
+    pts: list[tuple[float, float]] = []
+    if abs(dx) > eps:
+        for xb in (x_min, x_max):
+            t = (xb - x0) / dx
+            yv = y0 + t * dy
+            if y_min - 1e-7 * max(1.0, abs(y_max - y_min)) <= yv <= y_max + 1e-7 * max(1.0, abs(y_max - y_min)):
+                pts.append((xb, max(y_min, min(y_max, yv))))
+    if abs(dy) > eps:
+        for yb in (y_min, y_max):
+            t = (yb - y0) / dy
+            xv = x0 + t * dx
+            if x_min - 1e-7 * max(1.0, abs(x_max - x_min)) <= xv <= x_max + 1e-7 * max(1.0, abs(x_max - x_min)):
+                pts.append((max(x_min, min(x_max, xv)), yb))
+    # Deduplicate corner hits
+    uniq: list[tuple[float, float]] = []
+    tol = 1e-6 * max(1.0, abs(x_max - x_min), abs(y_max - y_min))
+    for p in pts:
+        if not any(math.hypot(p[0] - q[0], p[1] - q[1]) <= tol for q in uniq):
+            uniq.append(p)
+    if len(uniq) < 2:
+        return []
+    uniq.sort(key=lambda p: (p[0], p[1]))
+    return [[round(uniq[0][0], 6), round(uniq[0][1], 6)], [round(uniq[-1][0], 6), round(uniq[-1][1], 6)]]
+
 _SAFE_MATH_FUNCS: dict[str, Callable[..., float]] = {
     "abs": abs,
     "min": min,
@@ -483,6 +539,8 @@ class Threshold:
         center: tuple[float, float] | Sequence[float] | None = None,
         radius: float | Sequence[float] | None = None,
         polygon: Sequence[Sequence[float]] | None = None,
+        line: tuple[tuple[float, float], tuple[float, float] | None, float | None] | None = None,
+        segments: Sequence[tuple[float, float, float, float]] | None = None,
         smooth: bool = False,
         where: str | Callable[[float, float], bool | float] | None = None,
         outside: bool = False,
@@ -522,6 +580,12 @@ class Threshold:
 
         self.polygon = (
             [(float(p[0]), float(p[1])) for p in polygon] if polygon is not None else None
+        )
+        self.line = line
+        self.segments = (
+            [(float(s[0]), float(s[1]), float(s[2]), float(s[3])) for s in segments]
+            if segments is not None
+            else None
         )
         self.smooth = bool(smooth)
         self.where = eff_where
@@ -570,10 +634,12 @@ class Threshold:
             and self._x_parsed is None
             and self.center is None
             and self.polygon is None
+            and self.line is None
+            and self.segments is None
             and self._where_fn is None
         ):
             raise ValueError(
-                "Threshold requires at least one geometry definition: `y`, `x`, `center`+`radius`, `polygon`, or `where`."
+                "Threshold requires at least one geometry definition: `y`, `x`, `center`+`radius`, `polygon`, `line`, `segments`, or `where`."
             )
         if self.center is not None and self.radius is None:
             raise ValueError("Threshold with `center=(x0, y0)` also requires `radius=r` (or `radius=(rx, ry)`).")
@@ -601,6 +667,16 @@ class Threshold:
             hints.extend([(cx - rx, cy - ry), (cx + rx, cy + ry)])
         if self.polygon is not None:
             hints.extend((px, py) for px, py in self.polygon)
+        if self.line is not None:
+            xy1, xy2, _slope = self.line
+            if math.isfinite(xy1[0]) and math.isfinite(xy1[1]):
+                hints.append((xy1[0], xy1[1]))
+            if xy2 is not None and math.isfinite(xy2[0]) and math.isfinite(xy2[1]):
+                hints.append((xy2[0], xy2[1]))
+        if self.segments is not None:
+            for sx0, sy0, sx1, sy1 in self.segments:
+                hints.append((sx0 if math.isfinite(sx0) else None, sy0 if math.isfinite(sy0) else None))
+                hints.append((sx1 if math.isfinite(sx1) else None, sy1 if math.isfinite(sy1) else None))
         return hints
 
     def compile_spec(
@@ -614,6 +690,7 @@ class Threshold:
         fill_polys: list[list[list[float]]] = []
         contours: list[list[list[float]]] = []
         anchor_pt: list[float] | None = None
+        analytic: dict[str, Any] | None = None
 
         # 1. Declarative rule (`where=...`) via sub-pixel Marching Squares
         if self._where_fn is not None:
@@ -657,6 +734,57 @@ class Threshold:
             if self.fill is not False:
                 fill_polys.append(ring)
             anchor_pt = [round(cx, 6), round(cy + ry, 6)]
+
+        # 3b. Infinite straight line through two points or point + slope (`axline`)
+        elif self.line is not None:
+            xy1, xy2, slope = self.line
+            if xy2 is not None:
+                dx = xy2[0] - xy1[0]
+                dy = xy2[1] - xy1[1]
+            elif slope is not None:
+                if math.isinf(slope):
+                    dx, dy = 0.0, 1.0
+                else:
+                    dx, dy = 1.0, float(slope)
+            else:
+                dx, dy = 1.0, 0.0
+            clipped = _clip_infinite_line_to_box(xy1[0], xy1[1], dx, dy, x_min, x_max, y_min, y_max)
+            analytic = {
+                "kind": "line",
+                "x1": round(xy1[0], 6),
+                "y1": round(xy1[1], 6),
+                "dx": round(dx, 6),
+                "dy": round(dy, 6),
+            }
+            if len(clipped) == 2:
+                contours.append(clipped)
+                anchor_pt = [
+                    round(clipped[0][0] + 0.82 * (clipped[1][0] - clipped[0][0]), 6),
+                    round(clipped[0][1] + 0.82 * (clipped[1][1] - clipped[0][1]), 6),
+                ]
+
+        # 3c. Bounded segments or half-infinite rays (`hlines` / `vlines`)
+        elif self.segments is not None:
+            def _enc_coord(v: float) -> float | str:
+                if math.isinf(v):
+                    return "-inf" if v < 0 else "+inf"
+                return round(v, 6)
+
+            enc_segs: list[list[float | str]] = []
+            for sx0, sy0, sx1, sy1 in self.segments:
+                enc_segs.append([_enc_coord(sx0), _enc_coord(sy0), _enc_coord(sx1), _enc_coord(sy1)])
+                cx0 = x_min if (math.isinf(sx0) and sx0 < 0) else (x_max if (math.isinf(sx0) and sx0 > 0) else sx0)
+                cx1 = x_min if (math.isinf(sx1) and sx1 < 0) else (x_max if (math.isinf(sx1) and sx1 > 0) else sx1)
+                cy0 = y_min if (math.isinf(sy0) and sy0 < 0) else (y_max if (math.isinf(sy0) and sy0 > 0) else sy0)
+                cy1 = y_min if (math.isinf(sy1) and sy1 < 0) else (y_max if (math.isinf(sy1) and sy1 > 0) else sy1)
+                contours.append([[round(cx0, 6), round(cy0, 6)], [round(cx1, 6), round(cy1, 6)]])
+            analytic = {"kind": "segments", "segments": enc_segs}
+            if contours:
+                last_seg = contours[-1]
+                anchor_pt = [
+                    round(0.5 * (last_seg[0][0] + last_seg[1][0]), 6),
+                    round(0.5 * (last_seg[0][1] + last_seg[1][1]), 6),
+                ]
 
         # 4. Analytic horizontal / vertical lines, half-planes & bands
         else:
@@ -711,6 +839,16 @@ class Threshold:
             want_fill = self.fill if self.fill is not None else has_zone
             if want_fill and bx1 > bx0 and by1 > by0:
                 fill_polys.append([[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]])
+            analytic = {
+                "kind": "axis",
+                "y_mode": self._y_parsed[0] if self._y_parsed is not None else None,
+                "y0": self._y_parsed[1] if self._y_parsed is not None else None,
+                "y1": self._y_parsed[2] if self._y_parsed is not None else None,
+                "x_mode": self._x_parsed[0] if self._x_parsed is not None else None,
+                "x0": self._x_parsed[1] if self._x_parsed is not None else None,
+                "x1": self._x_parsed[2] if self._x_parsed is not None else None,
+                "fill": bool(want_fill),
+            }
 
         icon_anchors: list[list[float]] = []
         if self._icon_obj is not None:
@@ -794,6 +932,8 @@ class Threshold:
             "vertex_marker": self.marker,
             "vertex_points": vertex_pts,
             "bound_hints": [[hx, hy] for hx, hy in self.bound_hints()],
+            "analytic": analytic,
+            "show_label": bool(self.show_label),
         }
 
 

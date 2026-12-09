@@ -132,29 +132,37 @@ def compute_axis_ticks(
 
 
 def normalize_axis_limits(
-    lim: Sequence[float | None] | None,
-    v_min: float | None,
-    v_max: float | None,
-    v_step: float | None,
+    lim: Sequence[Any] | None,
+    v_min: Any = None,
+    v_max: Any = None,
+    v_step: float | None = None,
 ) -> tuple[float | None, float | None, float | None]:
-    """Normalize `(min, max[, step])` tuple + explicit `min`/`max`/`step` kwargs."""
+    """Normalize `(min, max[, step])` tuple + explicit `min`/`max`/`step` kwargs (accepts `fx.infty` / `'infinite'`)."""
+    from ..threshold import normalize_inf_bound
+
     lo: float | None = None
     hi: float | None = None
     st: float | None = None
     if lim is not None:
         if len(lim) < 2:
             raise ValueError("Axis limit tuple (xlim/ylim) must have 2 or 3 elements.")
-        if lim[0] is not None:
-            lo = float(lim[0])
-        if lim[1] is not None:
-            hi = float(lim[1])
+        lo_raw = normalize_inf_bound(lim[0])
+        hi_raw = normalize_inf_bound(lim[1])
+        if lo_raw is not None and math.isfinite(lo_raw):
+            lo = lo_raw
+        if hi_raw is not None and math.isfinite(hi_raw):
+            hi = hi_raw
         if len(lim) >= 3 and lim[2] is not None:
             st = float(lim[2])
 
     if v_min is not None:
-        lo = float(v_min)
+        v_lo = normalize_inf_bound(v_min)
+        if v_lo is not None and math.isfinite(v_lo):
+            lo = v_lo
     if v_max is not None:
-        hi = float(v_max)
+        v_hi = normalize_inf_bound(v_max)
+        if v_hi is not None and math.isfinite(v_hi):
+            hi = v_hi
     if v_step is not None:
         st = float(v_step)
 
@@ -555,6 +563,301 @@ class Axis2D(Visual):
         self._thresholds.clear()
         self._mutation_version = getattr(self, "_mutation_version", 0) + 1
         return self
+
+    # --- Reference lines, segments & spans (Matplotlib-compatible + fx.infty support) ---
+
+    def axhline(
+        self,
+        y: float = 0.0,
+        xmin: Any = None,
+        xmax: Any = None,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#94a3b8",
+        linestyle: str = "dashed",
+        linewidth: float = 1.6,
+        alpha: float = 0.90,
+    ) -> Self:
+        """Add an infinite horizontal reference line at `y` (or ray/segment if `xmin`/`xmax` are finite)."""
+        from ..threshold import normalize_inf_bound
+
+        x0 = normalize_inf_bound(xmin)
+        x1 = normalize_inf_bound(xmax)
+        if x0 is None and x1 is None:
+            return self.threshold(
+                y=float(y),
+                label=label,
+                show_label=show_label,
+                in_legend=in_legend,
+                color=color,
+                linestyle=linestyle,
+                linewidth=linewidth,
+                alpha=alpha,
+            )
+        sx0 = -math.inf if x0 is None else x0
+        sx1 = math.inf if x1 is None else x1
+        th = Threshold(
+            segments=[(sx0, float(y), sx1, float(y))],
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
+        return self.threshold(th)
+
+    def axvline(
+        self,
+        x: float = 0.0,
+        ymin: Any = None,
+        ymax: Any = None,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#94a3b8",
+        linestyle: str = "dashed",
+        linewidth: float = 1.6,
+        alpha: float = 0.90,
+    ) -> Self:
+        """Add an infinite vertical reference line at `x` (or ray/segment if `ymin`/`ymax` are finite)."""
+        from ..threshold import normalize_inf_bound
+
+        y0 = normalize_inf_bound(ymin)
+        y1 = normalize_inf_bound(ymax)
+        if y0 is None and y1 is None:
+            return self.threshold(
+                x=float(x),
+                label=label,
+                show_label=show_label,
+                in_legend=in_legend,
+                color=color,
+                linestyle=linestyle,
+                linewidth=linewidth,
+                alpha=alpha,
+            )
+        sy0 = -math.inf if y0 is None else y0
+        sy1 = math.inf if y1 is None else y1
+        th = Threshold(
+            segments=[(float(x), sy0, float(x), sy1)],
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
+        return self.threshold(th)
+
+    def axline(
+        self,
+        xy1: tuple[float, float] | Sequence[float],
+        xy2: tuple[float, float] | Sequence[float] | None = None,
+        *,
+        slope: float | None = None,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#10b981",
+        linestyle: str = "dashed",
+        linewidth: float = 1.8,
+        alpha: float = 0.92,
+    ) -> Self:
+        """Add an infinite straight line through `xy1` and `xy2`, or through `xy1` with `slope`."""
+        if (xy2 is None) == (slope is None):
+            raise ValueError("axline() requires exactly one of `xy2` or `slope`.")
+        p1 = (float(xy1[0]), float(xy1[1]))
+        p2 = (float(xy2[0]), float(xy2[1])) if xy2 is not None else None
+        if p2 is not None and math.hypot(p2[0] - p1[0], p2[1] - p1[1]) < 1e-12:
+            raise ValueError("axline() requires two distinct points `xy1` and `xy2`.")
+        th = Threshold(
+            line=(p1, p2, float(slope) if slope is not None else None),
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
+        return self.threshold(th)
+
+    def hlines(
+        self,
+        y: float | Sequence[float],
+        xmin: Any,
+        xmax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#f59e0b",
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        alpha: float = 0.92,
+    ) -> Self:
+        """Add one or more horizontal segments / rays `(y, xmin, xmax)` (supports `fx.infty` / `'infinite'`)."""
+        from ..threshold import normalize_inf_bound
+
+        def _as_list(v: Any) -> list[Any]:
+            if hasattr(v, "tolist"):
+                v = v.tolist()
+            if isinstance(v, Sequence) and not isinstance(v, (str, bytes)):
+                return list(v)
+            return [v]
+
+        ys = [float(v) for v in _as_list(y)]
+        x0s = [normalize_inf_bound(v) for v in _as_list(xmin)]
+        x1s = [normalize_inf_bound(v) for v in _as_list(xmax)]
+        n = max(len(ys), len(x0s), len(x1s))
+        segs: list[tuple[float, float, float, float]] = []
+        for i in range(n):
+            yi = ys[i % len(ys)]
+            a = x0s[i % len(x0s)]
+            b = x1s[i % len(x1s)]
+            segs.append((-math.inf if a is None else a, yi, math.inf if b is None else b, yi))
+        th = Threshold(
+            segments=segs,
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
+        return self.threshold(th)
+
+    def vlines(
+        self,
+        x: float | Sequence[float],
+        ymin: Any,
+        ymax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#10b981",
+        linestyle: str = "solid",
+        linewidth: float = 2.0,
+        alpha: float = 0.92,
+    ) -> Self:
+        """Add one or more vertical segments / rays `(x, ymin, ymax)` (supports `fx.infty` / `'infinite'`)."""
+        from ..threshold import normalize_inf_bound
+
+        def _as_list(v: Any) -> list[Any]:
+            if hasattr(v, "tolist"):
+                v = v.tolist()
+            if isinstance(v, Sequence) and not isinstance(v, (str, bytes)):
+                return list(v)
+            return [v]
+
+        xs = [float(v) for v in _as_list(x)]
+        y0s = [normalize_inf_bound(v) for v in _as_list(ymin)]
+        y1s = [normalize_inf_bound(v) for v in _as_list(ymax)]
+        n = max(len(xs), len(y0s), len(y1s))
+        segs: list[tuple[float, float, float, float]] = []
+        for i in range(n):
+            xi = xs[i % len(xs)]
+            a = y0s[i % len(y0s)]
+            b = y1s[i % len(y1s)]
+            segs.append((xi, -math.inf if a is None else a, xi, math.inf if b is None else b))
+        th = Threshold(
+            segments=segs,
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            alpha=alpha,
+        )
+        return self.threshold(th)
+
+    def axhspan(
+        self,
+        ymin: Any,
+        ymax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#38bdf8",
+        alpha: float = 0.16,
+        linestyle: str = "dashed",
+        linewidth: float = 1.2,
+    ) -> Self:
+        """Add a horizontal shaded band across `[ymin, ymax]` (supports `fx.infty` / `'-infty'` half-planes)."""
+        from ..threshold import normalize_inf_bound
+
+        y0 = normalize_inf_bound(ymin)
+        y1 = normalize_inf_bound(ymax)
+        lo = None if (y0 is None or (math.isinf(y0) and y0 < 0)) else y0
+        hi = None if (y1 is None or (math.isinf(y1) and y1 > 0)) else y1
+        if lo is not None and hi is not None:
+            y_spec: Any = (min(lo, hi), max(lo, hi))
+        elif lo is not None:
+            y_spec = f">={lo}"
+        elif hi is not None:
+            y_spec = f"<={hi}"
+        else:
+            y_spec = None
+        return self.threshold(
+            y=y_spec,
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            fill=True,
+            fill_alpha=alpha,
+        )
+
+    def axvspan(
+        self,
+        xmin: Any,
+        xmax: Any,
+        *,
+        label: str = "",
+        show_label: bool = True,
+        in_legend: bool = False,
+        color: str = "#a855f7",
+        alpha: float = 0.16,
+        linestyle: str = "dashed",
+        linewidth: float = 1.2,
+    ) -> Self:
+        """Add a vertical shaded band across `[xmin, xmax]` (supports `fx.infty` / `'-infty'` half-planes)."""
+        from ..threshold import normalize_inf_bound
+
+        x0 = normalize_inf_bound(xmin)
+        x1 = normalize_inf_bound(xmax)
+        lo = None if (x0 is None or (math.isinf(x0) and x0 < 0)) else x0
+        hi = None if (x1 is None or (math.isinf(x1) and x1 > 0)) else x1
+        if lo is not None and hi is not None:
+            x_spec: Any = (min(lo, hi), max(lo, hi))
+        elif lo is not None:
+            x_spec = f">={lo}"
+        elif hi is not None:
+            x_spec = f"<={hi}"
+        else:
+            x_spec = None
+        return self.threshold(
+            x=x_spec,
+            label=label,
+            show_label=show_label,
+            in_legend=in_legend,
+            color=color,
+            linestyle=linestyle,
+            linewidth=linewidth,
+            fill=True,
+            fill_alpha=alpha,
+        )
 
     def compile_thresholds_for_series(
         self,
