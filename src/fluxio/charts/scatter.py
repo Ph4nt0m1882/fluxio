@@ -224,6 +224,9 @@ class _ScatterSeries:
     alpha: float = 0.90
     label: str = ""
     max_points: int = 120
+    source_table_id: str | None = None
+    source_x_col: str | None = None
+    source_y_col: str | None = None
 
     _static_x: list[float] = field(default_factory=list, init=False, repr=False)
     _static_y: list[float] = field(default_factory=list, init=False, repr=False)
@@ -697,6 +700,33 @@ class Scatter(Axis2D):
         if legend is not None:
             self.legend = normalize_legend_pos(legend)
 
+        from .table import TableColumnRef
+
+        src_tbl_id: str | None = None
+        src_x_col: str | None = None
+        src_y_col: str | None = None
+        if isinstance(x_or_y, TableColumnRef) or isinstance(y, TableColumnRef):
+            if isinstance(x_or_y, TableColumnRef) and isinstance(y, TableColumnRef):
+                src_tbl_id = str(x_or_y.table.id)
+                src_x_col = x_or_y.column
+                src_y_col = y.column
+                x_or_y = x_or_y.values()
+                y = y.values()
+            elif isinstance(x_or_y, TableColumnRef) and y is None:
+                src_tbl_id = str(x_or_y.table.id)
+                src_x_col = None
+                src_y_col = x_or_y.column
+                y = x_or_y.values()
+                x_or_y = [float(i) for i in range(len(y))]
+            elif isinstance(y, TableColumnRef):
+                src_tbl_id = str(y.table.id)
+                src_y_col = y.column
+                y = y.values()
+            elif isinstance(x_or_y, TableColumnRef):
+                src_tbl_id = str(x_or_y.table.id)
+                src_x_col = x_or_y.column
+                x_or_y = x_or_y.values()
+
         self._series.append(
             _ScatterSeries(
                 x_or_source=x_or_y,
@@ -706,8 +736,11 @@ class Scatter(Axis2D):
                 marker_raw=marker,
                 cmap=cmap,
                 alpha=alpha,
-                label=label,
+                label=label or (src_y_col or ""),
                 max_points=max_points,
+                source_table_id=src_tbl_id,
+                source_x_col=src_x_col,
+                source_y_col=src_y_col,
             )
         )
         self._mutation_version += 1
@@ -874,20 +907,23 @@ class Scatter(Axis2D):
             if isinstance(rep_marker, str) and rep_marker.startswith("icon_"):
                 used_icon_ids.add(rep_marker)
 
-            series_specs.append(
-                {
-                    "label": sr.label,
-                    "x": cur["x"],
-                    "y": cur["y"],
-                    "sizes": cur["sizes"],
-                    "colors": cur["colors"],
-                    "markers": cur["markers"],
-                    "color": sr._uniform_color,
-                    "marker": rep_marker,
-                    "alpha": sr.alpha,
-                    "frames": frames,
-                }
-            )
+            sr_out: dict[str, Any] = {
+                "label": sr.label,
+                "x": cur["x"],
+                "y": cur["y"],
+                "sizes": cur["sizes"],
+                "colors": cur["colors"],
+                "markers": cur["markers"],
+                "color": sr._uniform_color,
+                "marker": rep_marker,
+                "alpha": sr.alpha,
+                "frames": frames,
+            }
+            if sr.source_table_id is not None:
+                sr_out["source_table_id"] = sr.source_table_id
+                sr_out["source_x_col"] = sr.source_x_col
+                sr_out["source_y_col"] = sr.source_y_col
+            series_specs.append(sr_out)
 
         icons_dict = {
             iid: all_known_icons[iid].to_dict()

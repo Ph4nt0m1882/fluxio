@@ -461,6 +461,12 @@ class _PlotSeries:
     source_fn_name: str | None = None
     tex_expr: str | None = None
     tex_var: str | None = None
+    source_table_id: str | None = None
+    source_x_col: str | None = None
+    source_y_col: str | None = None
+    table_fit: str | None = None
+    show_equation: bool = False
+    table_equation: str | None = None
 
     _static_x: list[float] = field(default_factory=list, init=False, repr=False)
     _static_y: list[float] = field(default_factory=list, init=False, repr=False)
@@ -612,6 +618,8 @@ class Plot(Axis2D):
         *,
         x: Sequence[float] | None = None,
         stack: bool | str | None = None,
+        fit: str | bool | None = None,
+        show_equation: bool = False,
         unit: str = "",
         precision: int | None = None,
         label: str = "",
@@ -699,6 +707,8 @@ class Plot(Axis2D):
                 fill=fill,
                 fill_alpha=fill_alpha,
                 max_points=max_points,
+                fit=fit,
+                show_equation=show_equation,
             )
 
     def _ingest_initial_or_dict(
@@ -715,6 +725,8 @@ class Plot(Axis2D):
         fill: bool | None,
         fill_alpha: float | None,
         max_points: int,
+        fit: str | bool | None = None,
+        show_equation: bool = False,
     ) -> None:
         static_x = _to_float_list(explicit_x) if explicit_x is not None else None
         palette = (
@@ -801,6 +813,8 @@ class Plot(Axis2D):
             fill=fill,
             fill_alpha=def_alpha,
             max_points=max_points,
+            fit=fit,
+            show_equation=show_equation,
         )
 
     def plot(
@@ -809,6 +823,8 @@ class Plot(Axis2D):
         y: Any = None,
         *,
         stack: bool | str | None = None,
+        fit: str | bool | None = None,
+        show_equation: bool = False,
         unit: str | None = None,
         precision: int | None = None,
         label: str = "",
@@ -863,6 +879,79 @@ class Plot(Axis2D):
                 self.ystep = nys
         if legend is not None:
             self.legend = normalize_legend_pos(legend)
+
+        # Declarative `TableColumnRef` linking: `fig.plot(tbl["x"], tbl["y"], fit="auto")` or `fig.plot(tbl["y"])`
+        from .table import TableColumnRef, fit_table_curve, normalize_table_fit
+
+        if isinstance(x_or_y, TableColumnRef) or isinstance(y, TableColumnRef):
+            eff_fit = normalize_table_fit(fit)
+            if isinstance(x_or_y, TableColumnRef) and isinstance(y, TableColumnRef):
+                tbl_id = str(x_or_y.table.id)
+                x_col_name: str | None = x_or_y.column
+                y_col_name = y.column
+                raw_xs = x_or_y.values()
+                raw_ys = y.values()
+            elif isinstance(x_or_y, TableColumnRef) and y is None:
+                tbl_id = str(x_or_y.table.id)
+                x_col_name = None
+                y_col_name = x_or_y.column
+                raw_ys = x_or_y.values()
+                raw_xs = [float(i) for i in range(len(raw_ys))]
+            elif isinstance(y, TableColumnRef):
+                tbl_id = str(y.table.id)
+                x_col_name = None
+                y_col_name = y.column
+                raw_xs = list(x_or_y)
+                raw_ys = y.values()
+            else:
+                tbl_id = str(x_or_y.table.id)
+                x_col_name = x_or_y.column
+                y_col_name = ""
+                raw_xs = x_or_y.values()
+                raw_ys = list(y)
+
+            eq_str: str | None = None
+            if eff_fit is not None:
+                xr_arg = (
+                    (float(self.xmin), float(self.xmax))
+                    if (self.xmin is not None and self.xmax is not None and self.xmax > self.xmin)
+                    else None
+                )
+                xs_fit, ys_fit, eq_str = fit_table_curve(raw_xs, raw_ys, mode=eff_fit, x_range=xr_arg)
+            else:
+                xs_fit = []
+                ys_fit = []
+                for xv, yv in zip(raw_xs, raw_ys):
+                    try:
+                        fx_v, fy_v = float(xv), float(yv)
+                        if math.isfinite(fx_v) and math.isfinite(fy_v):
+                            xs_fit.append(fx_v)
+                            ys_fit.append(fy_v)
+                    except (TypeError, ValueError):
+                        continue
+
+            raw_alpha = float(fill_alpha) if fill_alpha is not None else 0.12
+            eff_fill = 0.0 if fill is False else max(0.0, min(0.85, raw_alpha))
+            self._series.append(
+                _PlotSeries(
+                    x_or_source=xs_fit,
+                    y_opt=ys_fit,
+                    label=label or y_col_name,
+                    color=color,
+                    linewidth=float(linewidth),
+                    linestyle=linestyle,
+                    marker=marker,
+                    fill_alpha=eff_fill,
+                    max_points=max_points,
+                    source_table_id=tbl_id,
+                    source_x_col=x_col_name,
+                    source_y_col=y_col_name,
+                    table_fit=eff_fit,
+                    show_equation=bool(show_equation),
+                    table_equation=eq_str,
+                )
+            )
+            return self
 
         if (
             y is None
@@ -1326,6 +1415,14 @@ class Plot(Axis2D):
                 sr_dict["source_fn_name"] = s.source_fn_name
                 sr_dict["tex_expr"] = s.tex_expr
                 sr_dict["tex_var"] = s.tex_var
+            if s.source_table_id is not None:
+                sr_dict["source_table_id"] = s.source_table_id
+                sr_dict["source_x_col"] = s.source_x_col
+                sr_dict["source_y_col"] = s.source_y_col
+                sr_dict["table_fit"] = s.table_fit
+                sr_dict["show_equation"] = s.show_equation
+                if s.table_equation:
+                    sr_dict["table_equation"] = s.table_equation
             series_specs.append(sr_dict)
 
         for b in self._bands:

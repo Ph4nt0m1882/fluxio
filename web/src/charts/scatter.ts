@@ -25,6 +25,7 @@ import {
   type AxisBounds,
 } from "./axis2d";
 import { addRoundedRectSubpath, computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
+import { getActiveTableHover, getLiveTableColumn } from "./table";
 
 export interface ResolvedScatterPoint {
   seriesIndex: number;
@@ -581,6 +582,35 @@ export function renderScatterChart(
   const eased = smoothstep(rawHoverProgress);
   const rScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
   const isRev = cs.variant === "reverse";
+
+  // Sync live Table-linked scatter series
+  for (const sr of cell.series) {
+    if (sr.source_table_id) {
+      const colX = getLiveTableColumn(sr.source_table_id, sr.source_x_col);
+      const colY = getLiveTableColumn(sr.source_table_id, sr.source_y_col);
+      if (colX && colY) {
+        const xs: number[] = [];
+        const ys: number[] = [];
+        const n = Math.min(colX.length, colY.length);
+        for (let i = 0; i < n; i++) {
+          const xv = Number(colX[i]);
+          const yv = Number(colY[i]);
+          if (colX[i] !== "" && colY[i] !== "" && Number.isFinite(xv) && Number.isFinite(yv)) {
+            xs.push(xv);
+            ys.push(yv);
+          }
+        }
+        sr.x = xs;
+        sr.y = ys;
+        const tblHov = getActiveTableHover();
+        const hovIdx =
+          tblHov && tblHov.tableId === sr.source_table_id ? tblHov.rowIdx : -1;
+        sr.sizes = xs.map((_, i) => (i === hovIdx ? 12 : 8));
+        sr.colors = xs.map(() => sr.color);
+        sr.markers = xs.map(() => sr.marker);
+      }
+    }
+  }
   const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds);
   const bounds = applyAxis2DPanZoom(
     cell.id,

@@ -17,6 +17,7 @@ from .charts import (
     Bar3D,
     Boxplot,
     BrokenBarh,
+    Table,
     Colormesh,
     Contour,
     Correlogram,
@@ -346,6 +347,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "node_graph",
     "tex",
     "tex_calculator",
+    "table",
 )
 
 
@@ -764,6 +766,8 @@ class Figure:
         x: Sequence[float] | None = None,
         c: Sequence[float] | None = None,
         stack: bool | str | None = None,
+        fit: str | bool | None = None,
+        show_equation: bool = False,
         unit: str = "",
         precision: int | None = None,
         label: str = "",
@@ -880,6 +884,8 @@ class Figure:
                             x_or_y,
                             y,
                             stack=stack,
+                            fit=fit,
+                            show_equation=show_equation,
                             unit=unit or None,
                             precision=precision,
                             label=label,
@@ -909,6 +915,8 @@ class Figure:
             y,
             x=x,
             stack=stack,
+            fit=fit,
+            show_equation=show_equation,
             unit=unit,
             precision=precision,
             label=label,
@@ -2576,6 +2584,11 @@ class Figure:
         "broken_barh",
         superpose_attr="broken_barh",
         doc="Add a horizontal `BrokenBarh` (Gantt / timeline schedule with `fx.Icon` & milestones) at `(row, col)`.",
+    )
+    table = _make_figure_chart_method(
+        Table,
+        "table",
+        doc="Add a modern interactive `Table` (`editable`, `add_rows`, `sortable`, and live `Table <-> Plot/Scatter/Bar` linking) at `(row, col)`.",
     )
 
     def quiver(

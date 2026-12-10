@@ -10,6 +10,7 @@ import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
 import { renderBar3DChart } from "./bar3d";
 import { renderBoxplotChart } from "./boxplot";
 import { renderBrokenBarhChart } from "./broken_barh";
+import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
 import { renderCorrelogramChart } from "./correlogram";
@@ -736,6 +737,11 @@ export const CHART_REGISTRY: ChartRegistryMap = {
   broken_barh: {
     render({ ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap }) {
       renderBrokenBarhChart(ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap);
+    },
+  },
+  table: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap }) {
+      renderTableChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap);
     },
   },
 };

@@ -46,6 +46,11 @@ import {
 import { sampleTexFunction } from "./math_eval";
 import { getActiveTexHoverLink, type ActiveTexHoverLink } from "./tex";
 import { getLiveTexFunctionExpr } from "./tex_calculator";
+import {
+  fitTableCurveClient,
+  getActiveTableHover,
+  getLiveTableColumn,
+} from "./table";
 
 export interface PlotCacheMeta {
   layout: Axis2DLayout;
@@ -739,6 +744,61 @@ function drawPlotCurvesIntoArea(
       }
     }
     ctx.restore();
+
+    // Draw live Table control-point knots & equation badge when linked to a Table
+    if (s.source_table_id) {
+      const colX = getLiveTableColumn(s.source_table_id, s.source_x_col);
+      const colY = getLiveTableColumn(s.source_table_id, s.source_y_col);
+      if (colX && colY) {
+        const fitted = fitTableCurveClient(colX, colY, s.table_fit ?? null, 160);
+        const tblHov = getActiveTableHover();
+        ctx.save();
+        if (vis < 0.995) ctx.globalAlpha *= vis;
+        for (let ki = 0; ki < fitted.controlX.length; ki++) {
+          const kx = dataToCanvasX(fitted.controlX[ki]!, area, bounds);
+          const ky = dataToCanvasY(fitted.controlY[ki]!, area, bounds);
+          const rIdx = fitted.controlRowIndices[ki]!;
+          const isHovPt =
+            tblHov !== null &&
+            tblHov.tableId === s.source_table_id &&
+            tblHov.rowIdx === rIdx;
+          if (isHovPt) {
+            ctx.beginPath();
+            ctx.arc(kx, ky, 9.5 * strokeScale, 0, Math.PI * 2);
+            ctx.fillStyle = rgbaString(baseColor, 0.28);
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.arc(kx, ky, (isHovPt ? 5.6 : 4.2) * strokeScale, 0, Math.PI * 2);
+          ctx.fillStyle = cs.variant === "reverse" ? cs.accent : "#0f172a";
+          ctx.fill();
+          ctx.lineWidth = (isHovPt ? 2.4 : 1.9) * strokeScale;
+          ctx.strokeStyle = baseColor;
+          ctx.stroke();
+        }
+        if (s.show_equation && fitted.equation) {
+          const eqFontPx = Math.max(9.5, Math.round(11 * cs.font_scale * strokeScale));
+          ctx.font = `700 ${eqFontPx}px ${MONOSPACE_STACK}`;
+          const tw = ctx.measureText(fitted.equation).width;
+          const bw = tw + 16 * strokeScale;
+          const bh = 21 * strokeScale;
+          const bx = area.x + area.width - bw - 8 * strokeScale;
+          const by = area.y + 8 * strokeScale + idx * (bh + 5 * strokeScale);
+          ctx.beginPath();
+          addRoundedRectSubpath(ctx, bx, by, bw, bh, 5 * strokeScale);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+          ctx.fill();
+          ctx.strokeStyle = rgbaString(baseColor, 0.72);
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.fillStyle = baseColor;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(fitted.equation, bx + bw * 0.5, by + bh * 0.5);
+        }
+        ctx.restore();
+      }
+    }
   });
 
   ctx.restore();
@@ -1206,6 +1266,26 @@ export function renderPlotChart(
   const eased = smoothstep(rawHoverProgress);
   const strokeScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
 
+  // Sync live Table-linked series before computing bounds & cache keys
+  let tableSig = "";
+  for (const s of cell.series) {
+    if (s.source_table_id) {
+      const colX = getLiveTableColumn(s.source_table_id, s.source_x_col);
+      const colY = getLiveTableColumn(s.source_table_id, s.source_y_col);
+      if (colX && colY) {
+        const fitted = fitTableCurveClient(colX, colY, s.table_fit ?? null, 160);
+        s.x = fitted.x;
+        s.y = fitted.y;
+        s.table_equation = fitted.equation;
+        tableSig += `${fitted.controlX.join(",")}:${fitted.controlY.join(",")}|`;
+      }
+    }
+  }
+  const activeTblHov = getActiveTableHover();
+  if (activeTblHov && cell.series.some((s) => s.source_table_id === activeTblHov.tableId)) {
+    tableSig += `hov:${activeTblHov.rowIdx}`;
+  }
+
   const hasLinkedTex = cell.series.some((s) => Boolean(s.source_tex_id));
   const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds) || hasLinkedTex;
   const texLink = hasLinkedTex ? getActiveTexHoverLink() : null;
@@ -1226,7 +1306,7 @@ export function renderPlotChart(
         s.source_fn_name === texLink.fnName,
     )
       ? `${texLink.kind}:${texLink.fnName}:${texLink.x ?? ""}:${texLink.a ?? ""}`
-      : "none") + `|${liveExprSig}`;
+      : "none") + `|${liveExprSig}|${tableSig}`;
   let bounds: AxisBounds = applyAxis2DPanZoom(
     cell.id,
     computePlotBounds(cell),

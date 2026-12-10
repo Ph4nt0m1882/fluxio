@@ -32,6 +32,17 @@ import {
 } from "../src/charts/scatter";
 import { renderBlockDigits } from "../src/text_digits";
 import {
+  addTableColumn,
+  addTableRow,
+  deleteTableRow,
+  editTableCellValue,
+  fitTableCurveClient,
+  getLiveTableColumn,
+  loadCsvIntoTable,
+  sortTableByColumn,
+  syncLiveTable,
+} from "../src/charts/table";
+import {
   clearStickyHoverTarget,
   clickLegendItem,
   getLegendItemVisibility,
@@ -1952,6 +1963,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "tex",
       "tex_calculator",
       "broken_barh",
+      "table",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3818,5 +3830,78 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     resetAllLegendFilters(true);
     expect(hasActiveLegendFilter(cellId)).toBe(false);
     expect(getLegendItemVisibility(cellId, "Train")).toBe(1);
+  });
+
+  it("parses Table specs, edits/adds/sorts rows, and fits adaptive curves (1..5+ pts)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_tbl",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "c_tbl",
+          kind: "table",
+          label: "Control Points",
+          columns: ["x", "y"],
+          rows: [
+            [0, 1],
+            [2, 5],
+          ],
+          editable: true,
+          add_rows: true,
+          sortable: true,
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("table");
+    if (cell.kind === "table") {
+      syncLiveTable(cell);
+      expect(getLiveTableColumn("c_tbl", "x")).toEqual([0, 2]);
+      expect(getLiveTableColumn("c_tbl", "y")).toEqual([1, 5]);
+
+      // 2 points -> exact line y = 2x + 1
+      const fit2 = fitTableCurveClient([0, 2], [1, 5], "auto", 21);
+      expect(fit2.equation).toBe("y = 2x + 1");
+      expect(fit2.y[10]).toBeCloseTo(3, 5);
+
+      // 1 point -> constant y = 5
+      const fit1 = fitTableCurveClient([2], [5], "auto", 11);
+      expect(fit1.equation).toBe("y = 5");
+      expect(fit1.y.every((v) => Math.abs(v - 5) < 1e-6)).toBe(true);
+
+      // 3 points -> parabola y = x^2 + 1
+      const fit3 = fitTableCurveClient([0, 1, 2], [1, 2, 5], "auto", 21);
+      expect(fit3.equation).toBe("y = x² + 1");
+
+      // 5 points -> natural cubic spline
+      const fit5 = fitTableCurveClient([0, 1, 2, 3, 4], [0, 2, 1, 3, 2], "auto", 41);
+      expect(fit5.equation.toLowerCase()).toContain("spline");
+
+      // Interactive row add, edit, sort, delete
+      const newIdx = addTableRow(cell);
+      expect(newIdx).toBe(2);
+      expect(cell.rows[2]![0]).toBe(4);
+      editTableCellValue(cell, 2, 1, "17");
+      expect(cell.rows[2]![1]).toBe(17);
+      sortTableByColumn(cell, 0);
+      expect(cell.rows[0]![0]).toBe(0);
+      deleteTableRow(cell, 2);
+      expect(cell.rows).toHaveLength(2);
+
+      // Add column & CSV import
+      const colIdx = addTableColumn(cell);
+      expect(colIdx).toBe(2);
+      expect(cell.columns).toEqual(["x", "y", "Col 3"]);
+      expect(cell.rows[0]).toHaveLength(3);
+
+      expect(loadCsvIntoTable(cell, 'Model;Latency;OK\n"Llama 3";14.2;true\nGemma;9.8;false\n')).toBe(true);
+      expect(cell.columns).toEqual(["Model", "Latency", "OK"]);
+      expect(cell.rows).toEqual([
+        ["Llama 3", 14.2, true],
+        ["Gemma", 9.8, false],
+      ]);
+    }
   });
 });

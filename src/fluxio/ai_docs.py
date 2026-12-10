@@ -2000,6 +2000,35 @@ def _build_axline_thumb() -> Any:
     return fig
 
 
+def _build_table_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        1,
+        2,
+        title="Editable Table <-> Live Curve Fitting",
+        size=(760, 428),
+        theme="dark",
+    )
+    tbl = fig[0, 0].style(accent="#38bdf8", accent_side="left").table(
+        columns=["x", "y"],
+        data=[[0, 1], [1, 2], [2, 5], [3, 10]],
+        editable=True,
+        add_rows=True,
+        label="Control Points",
+    )
+    fig[0, 1].style(accent="#22c55e", accent_side="right").plot(
+        tbl["x"],
+        tbl["y"],
+        fit="auto",
+        show_equation=True,
+        label="f(x) Fit",
+        xlabel="x",
+        ylabel="y",
+    )
+    return fig
+
+
 def _build_broken_barh_thumb() -> Any:
     import fluxio as fx
 
@@ -2587,6 +2616,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         builder=_build_broken_barh_thumb,
     ),
     GalleryEntry(
+        slug="table",
+        title="Table — fig.table()",
+        family="Scene",
+        category="7. Polar & Projections",
+        accent_class="fx-cyan",
+        summary="Modern sortable & editable data tables with fx.Icon rows and live declarative Table <-> Plot/Scatter/Bar linking (1 pt constant -> line -> parabola -> cubic -> spline).",
+        builder=_build_table_thumb,
+    ),
+    GalleryEntry(
         slug="number",
         title="Number — fig.number()",
         family="Indicator",
@@ -3167,6 +3205,7 @@ def generate_stub_pyi() -> str:
         fx.Icon,
         fx.MorphItem,
         fx.MatrixSparseAccessor,
+        fx.TableColumnRef,
         fx.Threshold,
         fx.ToolbarConfig,
         fx.Visual,

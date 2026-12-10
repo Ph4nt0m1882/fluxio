@@ -14,6 +14,20 @@ import {
   stepAxis2DAutoScrolls,
   stepLegendTransitions,
 } from "./charts/axis2d";
+import {
+  addTableColumn,
+  addTableRow,
+  consumeTableHoverChanged,
+  deleteTableRow,
+  editTableCellValue,
+  hitTestTableTarget,
+  loadCsvIntoTable,
+  scrollTableByWheel,
+  setActiveTableEdit,
+  setActiveTableHover,
+  sortTableByColumn,
+  type TableHitTarget,
+} from "./charts/table";
 import { consumeTexHoverChanged, setActiveTexHoverLink } from "./charts/tex";
 import {
   hitTestTexCalculatorTarget,
@@ -62,6 +76,7 @@ import {
   hitTestCell,
   panViewport,
   screenToWorld,
+  worldToScreen,
   zoomViewportAt,
   type GridRect,
   type Viewport,
@@ -643,6 +658,56 @@ export class FluxioViewer {
           }
           return;
         }
+        const tblHit = hitTestTableTarget(worldPt.x, worldPt.y);
+        if (tblHit) {
+          e.preventDefault();
+          const tCell = this.spec.cells.find((c) => c.id === tblHit.cellId);
+          if (tCell && tCell.kind === "table") {
+            if (tblHit.kind === "header") {
+              sortTableByColumn(tCell, tblHit.colIdx);
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            } else if (tblHit.kind === "add_row") {
+              addTableRow(tCell);
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            } else if (tblHit.kind === "add_col") {
+              addTableColumn(tCell);
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            } else if (tblHit.kind === "import_csv") {
+              const fileInput = document.createElement("input");
+              fileInput.type = "file";
+              fileInput.accept = ".csv,.tsv,.txt,text/csv";
+              fileInput.style.display = "none";
+              fileInput.addEventListener("change", () => {
+                const file = fileInput.files?.[0];
+                fileInput.remove();
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  const txt = typeof reader.result === "string" ? reader.result : "";
+                  if (loadCsvIntoTable(tCell, txt)) {
+                    this.closeTableCellEditor();
+                    this.cellCache.clear();
+                    this.scheduleDraw(true);
+                  }
+                };
+                reader.readAsText(file);
+              });
+              document.body.appendChild(fileInput);
+              fileInput.click();
+            } else if (tblHit.kind === "delete_row") {
+              this.closeTableCellEditor();
+              deleteTableRow(tCell, tblHit.rowIdx);
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            } else if (tblHit.kind === "cell" && tCell.editable) {
+              this.openTableCellEditor(tCell.id, tblHit.rowIdx, tblHit.colIdx, tblHit);
+            }
+          }
+          return;
+        }
         const calcHit = hitTestTexCalculatorTarget(worldPt.x, worldPt.y);
         if (calcHit) {
           e.preventDefault();
@@ -862,6 +927,9 @@ export class FluxioViewer {
         const overCalc = Boolean(
           hitTestTexCalculatorTarget(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overTable = Boolean(
+          hitTestTableTarget(this.pointerWorld.x, this.pointerWorld.y),
+        );
         const overLegend = Boolean(
           hitTestLegendItem(this.pointerWorld.x, this.pointerWorld.y, this.rects),
         );
@@ -869,7 +937,7 @@ export class FluxioViewer {
           ? "ew-resize"
           : overGraphNode
             ? "grab"
-            : overToggle || overCalc || overLegend
+            : overToggle || overCalc || overTable || overLegend
               ? "pointer"
               : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
@@ -884,6 +952,7 @@ export class FluxioViewer {
     this.canvas.addEventListener("pointerleave", () => {
       this.pointerWorld = null;
       setActiveTexHoverLink(null);
+      setActiveTableHover(null);
       this.setHoveredCell(null);
     });
 
@@ -967,6 +1036,14 @@ export class FluxioViewer {
         const worldPt = screenToWorld(this.viewport, sx, sy);
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
         const hitCell = hit ? this.spec.cells.find((c) => c.id === hit) : undefined;
+        if (hitCell && hitCell.kind === "table") {
+          if (scrollTableByWheel(hitCell.id, e.deltaY)) {
+            e.preventDefault();
+            if (stopWheel) e.stopPropagation();
+            this.scheduleDraw(true);
+            return;
+          }
+        }
         if (hitCell && hitCell.kind === "triplot" && hitCell.math_zoom) {
           const factor = e.deltaY < 0 ? 1.22 : 1 / 1.22;
           if (zoomTriplotMathAt(hitCell.id, worldPt.x, worldPt.y, factor)) {
@@ -1160,6 +1237,106 @@ export class FluxioViewer {
     }
   }
 
+  private tableEditEl: HTMLInputElement | null = null;
+
+  private closeTableCellEditor(): void {
+    if (this.tableEditEl) {
+      this.tableEditEl.remove();
+      this.tableEditEl = null;
+    }
+    setActiveTableEdit(null);
+  }
+
+  private openTableCellEditor(
+    cellId: string,
+    rowIdx: number,
+    colIdx: number,
+    hit: TableHitTarget,
+  ): void {
+    this.closeTableCellEditor();
+    const cell = this.spec.cells.find((c) => c.id === cellId);
+    if (!cell || cell.kind !== "table" || !cell.editable) return;
+    const row = cell.rows[rowIdx];
+    if (!row) return;
+    const origVal = row[colIdx] !== undefined ? String(row[colIdx]) : "";
+
+    const tl = worldToScreen(this.viewport, hit.x, hit.y);
+    const br = worldToScreen(this.viewport, hit.x + hit.width, hit.y + hit.height);
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = origVal;
+    input.style.position = "absolute";
+    input.style.left = `${tl.x + 1}px`;
+    input.style.top = `${tl.y + 1}px`;
+    input.style.width = `${Math.max(40, br.x - tl.x - 2)}px`;
+    input.style.height = `${Math.max(20, br.y - tl.y - 2)}px`;
+    input.style.zIndex = "30";
+    input.style.boxSizing = "border-box";
+    input.style.padding = "0 8px";
+    input.style.borderRadius = "4px";
+    input.style.border = "1.5px solid #38bdf8";
+    input.style.background = "rgba(15, 23, 42, 0.96)";
+    input.style.color = "#f8fafc";
+    input.style.fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace";
+    input.style.fontSize = "12px";
+    input.style.outline = "none";
+
+    setActiveTableEdit(cellId, rowIdx, colIdx);
+    this.tableEditEl = input;
+    this.root.appendChild(input);
+    input.focus();
+    input.select();
+
+    const applyVal = (raw: string): void => {
+      editTableCellValue(cell, rowIdx, colIdx, raw);
+      this.cellCache.clear();
+      this.scheduleDraw(true);
+    };
+
+    input.addEventListener("input", () => applyVal(input.value));
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        applyVal(input.value);
+        this.closeTableCellEditor();
+        this.scheduleDraw(true);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        applyVal(origVal);
+        this.closeTableCellEditor();
+        this.scheduleDraw(true);
+      } else if (ev.key === "Tab") {
+        ev.preventDefault();
+        applyVal(input.value);
+        const nextCol = (colIdx + 1) % cell.columns.length;
+        const nextRow = nextCol === 0 ? rowIdx + 1 : rowIdx;
+        this.closeTableCellEditor();
+        if (nextRow < cell.rows.length) {
+          const nextX =
+            nextCol === 0
+              ? hit.x - colIdx * hit.width
+              : hit.x + hit.width;
+          const nextY = nextCol === 0 ? hit.y + hit.height : hit.y;
+          this.openTableCellEditor(cellId, nextRow, nextCol, {
+            ...hit,
+            rowIdx: nextRow,
+            colIdx: nextCol,
+            x: nextX,
+            y: nextY,
+          });
+        }
+        this.scheduleDraw(true);
+      }
+    });
+    input.addEventListener("blur", () => {
+      if (this.tableEditEl === input) {
+        this.closeTableCellEditor();
+        this.scheduleDraw(true);
+      }
+    });
+  }
+
   private openTexCalculatorBar(cellId: string, lineIndex: number): void {
     this.closeTexCalculatorBar(true);
     const cell = this.spec.cells.find((c) => c.id === cellId);
@@ -1345,8 +1522,9 @@ export class FluxioViewer {
       this.drawNow(elapsed, canPartial);
       this.fullPaintNeeded = false;
 
-      const texLinkUpdated = consumeTexHoverChanged();
+      const texLinkUpdated = consumeTexHoverChanged() || consumeTableHoverChanged();
       if (texLinkUpdated) {
+        this.cellCache.clear();
         this.fullPaintNeeded = true;
       }
 

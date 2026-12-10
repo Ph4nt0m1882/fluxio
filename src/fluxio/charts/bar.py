@@ -628,6 +628,9 @@ class Bar(Axis2D):
         self.precision = precision
         self._series: list[_BarSeries] = []
         self._mutation_version: int = 0
+        self._source_table_id: str | None = None
+        self._source_x_col: str | None = None
+        self._source_y_col: str | None = None
 
         if cats_or_vals is not None or values is not None:
             self.bar(
@@ -720,6 +723,30 @@ class Bar(Axis2D):
                 self.ystep = nys
         if legend is not None:
             self.legend = normalize_legend_pos(legend)
+
+        from .table import TableColumnRef
+
+        if isinstance(cats_or_vals, TableColumnRef) or isinstance(values, TableColumnRef):
+            if isinstance(cats_or_vals, TableColumnRef) and isinstance(values, TableColumnRef):
+                self._source_table_id = str(cats_or_vals.table.id)
+                self._source_x_col = cats_or_vals.column
+                self._source_y_col = values.column
+                cats_or_vals = [str(v) for v in cats_or_vals.values()]
+                values = values.values()
+            elif isinstance(cats_or_vals, TableColumnRef) and values is None:
+                self._source_table_id = str(cats_or_vals.table.id)
+                self._source_x_col = None
+                self._source_y_col = cats_or_vals.column
+                values = cats_or_vals.values()
+                cats_or_vals = [f"#{i + 1}" for i in range(len(values))]
+            elif isinstance(values, TableColumnRef):
+                self._source_table_id = str(values.table.id)
+                self._source_y_col = values.column
+                values = values.values()
+            elif isinstance(cats_or_vals, TableColumnRef):
+                self._source_table_id = str(cats_or_vals.table.id)
+                self._source_x_col = cats_or_vals.column
+                cats_or_vals = [str(v) for v in cats_or_vals.values()]
 
         self._series.append(
             _BarSeries(
@@ -976,7 +1003,7 @@ class Bar(Axis2D):
         bx0, bx1, by0, by1 = compute_bar_axis_bounds(cell_tmp, extra_hints=th_hints)
         compiled_th = [th.compile_spec(bx0, bx1, by0, by1) for th in self._thresholds]
 
-        return {
+        out_dict: dict[str, Any] = {
             "id": self.id,
             "row": self.row,
             "col": self.col,
@@ -1018,6 +1045,11 @@ class Bar(Axis2D):
             "thresholds": compiled_th,
             "series": series_specs,
         }
+        if self._source_table_id is not None:
+            out_dict["source_table_id"] = self._source_table_id
+            out_dict["source_x_col"] = self._source_x_col
+            out_dict["source_y_col"] = self._source_y_col
+        return out_dict
 
 
 def barh(

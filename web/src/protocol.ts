@@ -140,6 +140,12 @@ export interface PlotSeriesSpec {
   source_fn_name?: string | null;
   tex_expr?: string | null;
   tex_var?: string | null;
+  source_table_id?: string | null;
+  source_x_col?: string | null;
+  source_y_col?: string | null;
+  table_fit?: string | null;
+  show_equation?: boolean;
+  table_equation?: string | null;
 }
 
 export type LegendPosition = "top" | "bottom" | "none";
@@ -334,6 +340,9 @@ export interface ScatterSeriesSpec {
   marker: ScatterMarkerId;
   alpha: number;
   frames: ScatterSeriesFrame[] | null;
+  source_table_id?: string | null;
+  source_x_col?: string | null;
+  source_y_col?: string | null;
 }
 
 export interface ScatterCellSpec {
@@ -442,6 +451,9 @@ export interface BarCellSpec {
   icons?: Record<string, IconSpec>;
   thresholds: ThresholdSpec[];
   series: BarSeriesSpec[];
+  source_table_id?: string | null;
+  source_x_col?: string | null;
+  source_y_col?: string | null;
 }
 
 export interface StemSeriesFrame {
@@ -2322,8 +2334,26 @@ export interface BrokenBarhCellSpec extends Axis2DBaseFields {
   milestones: BrokenBarhMilestoneSpec[];
 }
 
+export interface TableCellSpec extends BaseCellFields {
+  kind: "table";
+  columns: string[];
+  rows: Array<Array<string | number | boolean>>;
+  row_labels: string[];
+  editable: boolean;
+  add_rows: boolean;
+  add_columns: boolean;
+  import_csv: boolean;
+  sortable: boolean;
+  striped: boolean;
+  align: "auto" | "left" | "center" | "right";
+  precision: number;
+  row_icon_ids: Array<string | null>;
+  icons?: Record<string, IconSpec>;
+}
+
 export type CellSpec =
   | NumberCellSpec
+  | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
   | BarCellSpec
@@ -2906,6 +2936,12 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           source_fn_name: typeof s.source_fn_name === "string" ? s.source_fn_name : null,
           tex_expr: typeof s.tex_expr === "string" ? s.tex_expr : null,
           tex_var: typeof s.tex_var === "string" ? s.tex_var : null,
+          source_table_id: typeof s.source_table_id === "string" ? s.source_table_id : null,
+          source_x_col: typeof s.source_x_col === "string" ? s.source_x_col : null,
+          source_y_col: typeof s.source_y_col === "string" ? s.source_y_col : null,
+          table_fit: typeof s.table_fit === "string" ? s.table_fit : null,
+          show_equation: Boolean(s.show_equation),
+          table_equation: typeof s.table_equation === "string" ? s.table_equation : null,
           frames: Array.isArray(s.frames)
             ? s.frames.map((fr) => {
                 const fObj = fr as Record<string, unknown>;
@@ -2998,6 +3034,9 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           marker: defMarker,
           alpha: Math.max(0.05, Math.min(1, Number(s.alpha ?? 0.9))),
           frames: Array.isArray(s.frames) ? s.frames.map(parseScatFrame) : null,
+          source_table_id: typeof s.source_table_id === "string" ? s.source_table_id : null,
+          source_x_col: typeof s.source_x_col === "string" ? s.source_x_col : null,
+          source_y_col: typeof s.source_y_col === "string" ? s.source_y_col : null,
         };
       });
 
@@ -3118,6 +3157,9 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         track,
         gradient,
         categories,
+        source_table_id: typeof item.source_table_id === "string" ? item.source_table_id : null,
+        source_x_col: typeof item.source_x_col === "string" ? item.source_x_col : null,
+        source_y_col: typeof item.source_y_col === "string" ? item.source_y_col : null,
         bar_width: Math.max(0.1, Math.min(0.96, Number(item.bar_width ?? 0.72))),
         bar_radius: Math.max(0, Number(item.bar_radius ?? 6)),
         show_values: Boolean(item.show_values ?? false),
@@ -6156,6 +6198,43 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         icons,
         lanes,
         milestones,
+      };
+    }
+
+    if (kind === "table") {
+      const icons = parseIconsRecord(item.icons);
+      const cols = Array.isArray(item.columns) ? item.columns.map((c) => String(c)) : [];
+      const rowsRaw = Array.isArray(item.rows) ? item.rows : [];
+      const rows = rowsRaw.map((r) =>
+        Array.isArray(r)
+          ? r.map((v) =>
+              typeof v === "number" || typeof v === "boolean" ? v : String(v ?? ""),
+            )
+          : [],
+      );
+      const alRaw = String(item.align ?? "auto").toLowerCase();
+      const align: TableCellSpec["align"] =
+        alRaw === "left" || alRaw === "center" || alRaw === "right" ? alRaw : "auto";
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "table",
+        columns: cols,
+        rows,
+        row_labels: Array.isArray(item.row_labels)
+          ? item.row_labels.map((rl) => String(rl))
+          : [],
+        editable: Boolean(item.editable),
+        add_rows: Boolean(item.add_rows),
+        add_columns: Boolean(item.add_columns),
+        import_csv: Boolean(item.import_csv),
+        sortable: item.sortable !== false,
+        striped: item.striped !== false,
+        align,
+        precision: Math.max(0, Math.min(8, Number(item.precision ?? 2))),
+        row_icon_ids: Array.isArray(item.row_icon_ids)
+          ? item.row_icon_ids.map((id) => (typeof id === "string" ? id : null))
+          : [],
+        icons,
       };
     }
 

@@ -38,6 +38,7 @@ import {
   computeCardUiScale,
   renderCardSurfaceAndFrame,
 } from "./base";
+import { getLiveTableColumn } from "./table";
 
 export interface PlacedCanvasBar {
   catIndex: number;
@@ -1233,6 +1234,30 @@ export function renderBarChart(
 ): void {
   const eased = smoothstep(rawHoverProgress);
   const rScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
+
+  // Sync live Table-linked bar categories & values
+  if (cell.source_table_id && cell.series.length > 0) {
+    const colCat = getLiveTableColumn(cell.source_table_id, cell.source_x_col);
+    const colVal = getLiveTableColumn(cell.source_table_id, cell.source_y_col);
+    if (colCat && colVal) {
+      const n = Math.min(colCat.length, colVal.length);
+      const cats: string[] = [];
+      const vals: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const v = Number(colVal[i]);
+        cats.push(String(colCat[i] ?? `#${i + 1}`));
+        vals.push(Number.isFinite(v) ? v : 0);
+      }
+      cell.categories = cats;
+      const sr0 = cell.series[0]!;
+      sr0.values = vals;
+      sr0.bases = vals.map(() => 0);
+      sr0.totals = vals.map(() => false);
+      sr0.colors = vals.map(() => sr0.color);
+      sr0.icons = vals.map(() => sr0.icon);
+    }
+  }
+
   const bounds = computeBarBounds(cell);
   const icLookup: Record<string, IconSpec> = {
     ...(cell.icons ?? {}),
