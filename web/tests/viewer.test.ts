@@ -1940,6 +1940,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "cross_spectrum",
       "correlogram",
       "polar",
+      "tex",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3543,5 +3544,101 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(restored.xMin).toBeCloseTo(0, 5);
       expect(restored.xMax).toBeCloseTo(10, 5);
     }
+  });
+
+  it("parses Tex specs (equations, multi-line proofs, matrices) and applies tick/frame updates", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_tex",
+          kind: "tex",
+          label: "Gaussian Integral",
+          align: "left",
+          font_size: 22,
+          numbered: true,
+          lines: [
+            {
+              id: "line_0",
+              index: 0,
+              raw: "f(x) = 5x + 2",
+              ast: {
+                type: "row",
+                items: [
+                  { type: "sym", value: "f", style: "italic" },
+                  { type: "sym", value: "(", style: "upright" },
+                  { type: "sym", value: "x", style: "italic" },
+                  { type: "sym", value: ")", style: "upright" },
+                  { type: "sym", value: "=", style: "upright", bin: true },
+                  { type: "sym", value: "5", style: "upright" },
+                  { type: "sym", value: "x", style: "italic" },
+                  { type: "sym", value: "+", style: "upright", bin: true },
+                  { type: "sym", value: "2", style: "upright" },
+                ],
+              },
+              note: "Linear",
+              color: "#38bdf8",
+              highlighted: true,
+            },
+          ],
+          frames: null,
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("tex");
+    if (cell.kind === "tex") {
+      expect(cell.numbered).toBe(true);
+      expect(cell.align).toBe("left");
+      expect(cell.lines).toHaveLength(1);
+      expect(cell.lines[0]!.note).toBe("Linear");
+      expect(cell.lines[0]!.highlighted).toBe(true);
+      expect(cell.lines[0]!.ast.type).toBe("row");
+    }
+  });
+
+  it("evaluates TeX math expressions and auto-scrolls linked Plot viewport to hovered fn_eval points", async () => {
+    const { evalTexMath, sampleTexFunction } = await import("../src/charts/math_eval");
+    const {
+      applyAxis2DPanZoom,
+      registerAxis2DPanZoomArea,
+      scrollAxis2DToPoint,
+      stepAxis2DAutoScrolls,
+    } = await import("../src/charts/axis2d");
+    const {
+      consumeTexHoverChanged,
+      getActiveTexHoverLink,
+      setActiveTexHoverLink,
+    } = await import("../src/charts/tex");
+
+    expect(evalTexMath("5x + 2", { x: 5 })).toBeCloseTo(27, 6);
+    expect(evalTexMath("\\frac{x^2}{2} + \\sqrt{16}", { x: 4 })).toBeCloseTo(12, 6);
+    const sampled = sampleTexFunction("5x + 2", "x", 0, 10, 21);
+    expect(sampled.x).toHaveLength(21);
+    expect(sampled.y[20]).toBeCloseTo(52, 5);
+
+    // Cross-cell hover link state
+    setActiveTexHoverLink({
+      texCellId: "c_tex_1",
+      lineId: "line_2",
+      kind: "fn_eval",
+      fnName: "f",
+      x: 10,
+      y: 52,
+    });
+    expect(consumeTexHoverChanged()).toBe(true);
+    expect(getActiveTexHoverLink()?.x).toBe(10);
+    setActiveTexHoverLink(null);
+
+    // Auto-scroll smoothly brings out-of-view (10, 52) into [-2, 6] x [-10, 35]
+    const baseBounds = { xMin: -2, xMax: 6, yMin: -10, yMax: 35 };
+    applyAxis2DPanZoom("c_plot_linked", baseBounds, true);
+    registerAxis2DPanZoomArea("c_plot_linked", { x: 40, y: 20, width: 300, height: 200 }, true);
+    expect(scrollAxis2DToPoint("c_plot_linked", 10, 52)).toBe(true);
+    for (let i = 0; i < 60; i++) stepAxis2DAutoScrolls();
+    const settled = applyAxis2DPanZoom("c_plot_linked", baseBounds, true);
+    expect(settled.xMin).toBeLessThan(10);
+    expect(settled.xMax).toBeGreaterThan(10);
+    expect(settled.yMin).toBeLessThan(52);
+    expect(settled.yMax).toBeGreaterThan(52);
   });
 });

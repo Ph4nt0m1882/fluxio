@@ -457,6 +457,10 @@ class _PlotSeries:
     marker: str | None = None
     fill_alpha: float = 0.12
     max_points: int = 120
+    source_tex_id: str | None = None
+    source_fn_name: str | None = None
+    tex_expr: str | None = None
+    tex_var: str | None = None
 
     _static_x: list[float] = field(default_factory=list, init=False, repr=False)
     _static_y: list[float] = field(default_factory=list, init=False, repr=False)
@@ -860,6 +864,154 @@ class Plot(Axis2D):
         if legend is not None:
             self.legend = normalize_legend_pos(legend)
 
+        if (
+            y is None
+            and getattr(x_or_y, "kind", None) == "tex"
+            and hasattr(x_or_y, "fn_definitions")
+        ):
+            fn_defs = x_or_y.fn_definitions
+            seq_defs = getattr(x_or_y, "sequences", {})
+            poly_defs = getattr(x_or_y, "polygons", {})
+            pt_defs = getattr(x_or_y, "points", {})
+            if not fn_defs and not seq_defs and not poly_defs and not pt_defs:
+                raise ValueError(
+                    "Cannot plot a Tex visual with no function, sequence, or geometry definitions."
+                )
+            palette = [color] if isinstance(color, str) else []
+            added_idx = 0
+
+            # 1. Continuous functions f(x) = ...
+            if fn_defs:
+                sx0 = float(self.xmin) if self.xmin is not None else -5.0
+                sx1 = float(self.xmax) if self.xmax is not None else 5.0
+                if sx1 <= sx0:
+                    sx0, sx1 = -5.0, 5.0
+                n_samples = 200
+                raw_alpha = float(fill_alpha) if fill_alpha is not None else 0.10
+                eff_fill = 0.0 if fill is False else max(0.0, min(0.85, raw_alpha))
+                for fn_name, (var_name, expr_str, fn_cb) in fn_defs.items():
+                    if label and label in fn_defs and fn_name != label:
+                        continue
+                    xs_fn: list[float] = []
+                    ys_fn: list[float] = []
+                    for si in range(n_samples):
+                        xv = sx0 + (sx1 - sx0) * (si / (n_samples - 1))
+                        try:
+                            yv = float(fn_cb(xv))
+                        except Exception:
+                            continue
+                        if math.isfinite(yv):
+                            xs_fn.append(round(xv, 6))
+                            ys_fn.append(round(yv, 6))
+                    c_pick = palette[added_idx % len(palette)] if palette else None
+                    added_idx += 1
+                    self._series.append(
+                        _PlotSeries(
+                            x_or_source=xs_fn,
+                            y_opt=ys_fn,
+                            label=(label if (label and len(fn_defs) == 1) else f"{fn_name}({var_name})"),
+                            color=c_pick,
+                            linewidth=float(linewidth),
+                            linestyle=linestyle,
+                            marker=marker,
+                            fill_alpha=eff_fill,
+                            max_points=max_points,
+                            source_tex_id=str(x_or_y.id),
+                            source_fn_name=str(fn_name),
+                            tex_expr=str(expr_str),
+                            tex_var=str(var_name),
+                        )
+                    )
+
+            # 2. Discrete sequences u_n / u_{n+1}
+            if seq_defs:
+                n_lo = max(0, int(math.floor(self.xmin))) if self.xmin is not None else 0
+                n_hi = max(n_lo + 1, int(math.ceil(self.xmax))) if self.xmax is not None else 12
+                # Extend far enough to cover any sampled terms like u_{15}
+                for _, sx, _ in getattr(x_or_y, "sample_points", lambda: [])():
+                    n_hi = max(n_hi, int(round(sx)))
+                n_hi = min(n_lo + 80, n_hi)
+                for seq_name, (_expr_str, seq_cb) in seq_defs.items():
+                    xs_sq: list[float] = []
+                    ys_sq: list[float] = []
+                    for k in range(n_lo, n_hi + 1):
+                        try:
+                            yv = float(seq_cb(k))
+                        except Exception:
+                            continue
+                        if math.isfinite(yv):
+                            xs_sq.append(float(k))
+                            ys_sq.append(round(yv, 6))
+                    c_pick = palette[added_idx % len(palette)] if palette else None
+                    added_idx += 1
+                    self._series.append(
+                        _PlotSeries(
+                            x_or_source=xs_sq,
+                            y_opt=ys_sq,
+                            label=label or f"{seq_name}_n",
+                            color=c_pick,
+                            linewidth=max(1.8, float(linewidth) * 0.85),
+                            linestyle="dashed" if linestyle == "solid" else linestyle,
+                            marker=marker or "circle",
+                            fill_alpha=0.0,
+                            max_points=max_points,
+                            source_tex_id=str(x_or_y.id),
+                            source_fn_name=str(seq_name),
+                        )
+                    )
+
+            # 3. 2D Polygons / Triangles (\triangle ABC) or standalone points (A=(x,y))
+            if poly_defs:
+                for poly_name, verts in poly_defs.items():
+                    xs_p = [float(v[1]) for v in verts] + [float(verts[0][1])]
+                    ys_p = [float(v[2]) for v in verts] + [float(verts[0][2])]
+                    c_pick = palette[added_idx % len(palette)] if palette else None
+                    added_idx += 1
+                    self._series.append(
+                        _PlotSeries(
+                            x_or_source=xs_p,
+                            y_opt=ys_p,
+                            label=label or f"△{poly_name}",
+                            color=c_pick,
+                            linewidth=max(2.4, float(linewidth)),
+                            linestyle="solid",
+                            marker=marker or "circle",
+                            fill_alpha=0.0,
+                            max_points=max_points,
+                            source_tex_id=str(x_or_y.id),
+                            source_fn_name=str(poly_name),
+                        )
+                    )
+                    # Add translucent polygon fill via Threshold!
+                    self.threshold(
+                        polygon=[(float(v[1]), float(v[2])) for v in verts],
+                        color=c_pick or "#38bdf8",
+                        fill=True,
+                        fill_alpha=0.14,
+                        linestyle="none",
+                        show_label=False,
+                    )
+            elif pt_defs and not fn_defs and not seq_defs:
+                xs_pt = [float(p[0]) for p in pt_defs.values()]
+                ys_pt = [float(p[1]) for p in pt_defs.values()]
+                c_pick = palette[added_idx % len(palette)] if palette else None
+                self._series.append(
+                    _PlotSeries(
+                        x_or_source=xs_pt,
+                        y_opt=ys_pt,
+                        label=label or "Points",
+                        color=c_pick,
+                        linewidth=0.0,
+                        linestyle="solid",
+                        marker="circle",
+                        fill_alpha=0.0,
+                        max_points=max_points,
+                        source_tex_id=str(x_or_y.id),
+                        source_fn_name="Points",
+                    )
+                )
+            return self
+
         raw_alpha = (
             float(fill_alpha)
             if fill_alpha is not None
@@ -1158,19 +1310,23 @@ class Plot(Axis2D):
             else:
                 xs, ys = s.evaluate_xy(t, step_index=step_index)
 
-            series_specs.append(
-                {
-                    "label": s.label,
-                    "x": xs,
-                    "y": ys,
-                    "color": s.color,
-                    "linewidth": s.linewidth,
-                    "linestyle": s.linestyle,
-                    "marker": s.marker,
-                    "fill_alpha": s.fill_alpha,
-                    "frames": frames,
-                }
-            )
+            sr_dict: dict[str, Any] = {
+                "label": s.label,
+                "x": xs,
+                "y": ys,
+                "color": s.color,
+                "linewidth": s.linewidth,
+                "linestyle": s.linestyle,
+                "marker": s.marker,
+                "fill_alpha": s.fill_alpha,
+                "frames": frames,
+            }
+            if s.source_tex_id is not None:
+                sr_dict["source_tex_id"] = s.source_tex_id
+                sr_dict["source_fn_name"] = s.source_fn_name
+                sr_dict["tex_expr"] = s.tex_expr
+                sr_dict["tex_var"] = s.tex_var
+            series_specs.append(sr_dict)
 
         for b in self._bands:
             b_frames: list[dict[str, Any]] | None = None

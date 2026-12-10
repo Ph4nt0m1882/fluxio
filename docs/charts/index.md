@@ -373,4 +373,12 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Global ('lowpoly' / 'realistic') & local ('streets' / 2.5D 'buildings') maps with country choropleths, teardrop fx.Icon pins, enriched bubbles, and A* routing.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="tex/">
+    <img class="fx-gallery-thumb" src="../assets/charts/tex.png" alt="Tex — fig.tex()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">Tex — fig.tex()</h3>
+      <p class="fx-gallery-desc">Zero-dependency LaTeX mathematical equation, matrix, and multi-line step-by-step proof renderer across Canvas, PNG, SVG, and Terminal.</p>
+    </div>
+  </a>
 </div>

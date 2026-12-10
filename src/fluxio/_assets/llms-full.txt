@@ -1141,6 +1141,38 @@ class Surface3D(Space3D):
     def to_dict(self, *, theme_dict: Mapping[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
     def evaluate_tick_update(self, t: float, *, step_index: int | None = None) -> dict[str, Any]: ...
 
+class Tex(Scene):
+    """Display crisp mathematical equations, multi-line LaTeX blocks, or step-by-step proofs."""
+    def __init__(self, content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, style: dict[str, Any] | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    @property
+    def functions(self) -> dict[str, Callable[[float], float]]: ...
+    @property
+    def fn_definitions(self) -> dict[str, tuple[str, str, Callable[[float], float]]]: ...
+    @property
+    def fn2d_definitions(self) -> dict[str, tuple[str, str, str, Callable[[float, float], float]]]: ...
+    @property
+    def sequences(self) -> dict[str, tuple[str, Callable[[int], float]]]: ...
+    @property
+    def points(self) -> dict[str, tuple[float, float]]: ...
+    @property
+    def polygons(self) -> dict[str, list[tuple[str, float, float]]]: ...
+    @property
+    def matrices(self) -> dict[str, list[list[float]]]: ...
+    @property
+    def vector_fields(self) -> dict[str, tuple[str, str, str, str, Callable[[float, float], tuple[float, float]]]]: ...
+    def fn(self, name: str | None = None) -> Callable[[float], float]:
+        """Return a Python callable for the named 1D function (or the first defined function)."""
+        ...
+    def sample_points(self) -> list[tuple[str, float, float]]:
+        """Return `(fn_name, x, y)` tuples for all evaluated sample lines (`f(n) = ...`)."""
+        ...
+    def to_dict(self, *, theme_dict: dict[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+    def tick_payload(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
+
 class Tricontour(Field2D):
     """Unstructured 2D triangular contour isolines (`tricontour`) and filled bands (`tricontourf`)."""
     def __init__(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> None:
@@ -1428,6 +1460,9 @@ class SubplotSlot:
     def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> NodeGraph:
         """Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`."""
         ...
+    def tex(self, content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Tex:
+        """Add a `Tex` mathematical equation or multi-line LaTeX proof visual at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -1615,6 +1650,9 @@ class Figure:
         ...
     def polar(self, theta: Any, r: Any = None, *, mode: str = 'line', theta_unit: str = 'rad', theta_zero: str = 'E', clockwise: bool = False, compass: bool = False, inner_radius: float = 0.0, rmin: float | None = None, rmax: float | None = None, rstep: float | None = None, width: float | Sequence[float] | None = None, bottom: float | Sequence[float] | None = None, s: float | Sequence[float] | None = None, c: str | Sequence[Any] | None = None, cmap: str = 'viridis', fill: bool = False, fill_alpha: float = 0.24, linewidth: float = 2.2, linestyle: str = 'solid', alpha: float = 0.9, color: str | Sequence[str] | None = None, label: str | Sequence[str] | None = None, show_legend: bool | None = None, legend_pos: str = 'top', show_grid: bool = True, card_title: str = '', description: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Polar:
         """Add a continuous `Polar` coordinates chart (`line`, `bar`/wind-rose, `scatter`, superposition & radial thresholds) at `(row, col)`."""
+        ...
+    def tex(self, content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Tex:
+        """Add a `Tex` mathematical equation or multi-line LaTeX proof visual at `(row, col)`."""
         ...
     def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, v_3d: Any = None, w_3d: Any = None, *, x: Any = None, y: Any = None, z: Any = None, w: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = 'Z', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, zlim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Any:
         """Add a 2D `Quiver` vector field (or auto-detect 3D `Quiver3D` for 6-arg `(x, y, z, u, v, w)` or 3D `(U, V, W)`)."""
@@ -1815,6 +1853,9 @@ def streamplot(u: Any, v: Any = None, *, x: Sequence[float] | None = None, y: Se
     ...
 def surface(z_or_x: Any, y: Any = None, z: Any = None, *, x: Sequence[float] | None = None, triangles: Sequence[Sequence[int]] | None = None, fill: bool = True, wireframe: bool = True, lighting: bool = True, contours: bool = False, cmap: str = 'viridis', color: str | None = None, edgecolor: str | None = None, linewidth: float = 0.85, alpha: float = 0.94, stride: int = 1, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = 'X', ylabel: str = 'Y', zlabel: str = 'Z', xlim: Sequence[float] | None = None, ylim: Sequence[float] | None = None, zlim: Sequence[float] | None = None, elev: float = 28.0, azim: float = -56.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (740, 480), theme: str = 'dark') -> Surface3D:
     """Create a standalone 3D shaded surface (`Surface3D`) from a 2D grid or 1D `(x, y, z)` cloud."""
+    ...
+def tex(content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, style: dict[str, Any] | None = None, description: str = '') -> Tex:
+    """Create a standalone `Tex` mathematical equation or multi-line proof visual."""
     ...
 def tricontour(x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Tricontour:
     """Create a standalone 2D `Tricontour` isoline chart on unstructured triangular data."""
@@ -5925,6 +5966,80 @@ fig.show()
   - `fx.wireframe(Z)` / `fig.wireframe(Z)` renders crisp 3D wireframe meshes (`fill=False, wireframe=True`).
   - `fx.trisurf(x, y, z)` / `fig.trisurf(x, y, z)` (or passing 1D `(x, y, z)` vectors directly to `fx.surface(x, y, z)`) automatically triangulates scattered samples via pure-Python Bowyer-Watson Delaunay triangulation.
 - **Floor Contour Projection**: Set `contours=True` to project marching-triangles isolines onto the `z_min` floor beneath the 3D surface.
+
+---
+
+<!-- source: docs/charts/tex.md -->
+
+# Tex — `fx.tex()` & `fig.tex()`
+
+Render crisp mathematical equations, multi-line LaTeX blocks, matrices, and step-by-step mathematical proofs with **zero external dependencies** across HTML5 `<canvas>`, headless PNG/SVG, and Unicode Terminal ANSI.
+
+## Quick Start
+
+```python
+import fluxio as fx
+
+fig = fx.Figure(rows=1, cols=2, title="LaTeX Equations & Step-by-Step Proofs")
+
+fig[0, 0].tex(
+    [
+        r"\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}",
+        r"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}",
+        r"\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \vec{v} = \vec{v}",
+    ],
+    label="Classic Identities",
+    align="center",
+    colors=["#38bdf8", "#10b981", "#f59e0b"],
+)
+
+fig[0, 1].tex(
+    [
+        r"f(x) = 5x + 2",
+        r"f(0) = 2",
+        r"f(5) = 27",
+        r"\forall\, x \in \mathbb{R},\; f'(x) = 5",
+    ],
+    label="Function & Proof Steps",
+    align="left",
+    numbered=True,
+    notes=["Definition", "Origin", "Sample", "Derivative"],
+    highlight=2,
+)
+
+fig.show()
+```
+
+## Supported LaTeX Subset
+
+- **Structures**: `\frac{a}{b}`, `\binom{n}{k}`, `\sqrt{x}`, `\sqrt[n]{x}`, superscripts `^` & subscripts `_`, display-style big operators (`\sum`, `\prod`, `\int`, `\iint`, `\oint`, `\lim`, `\max`, `\min`).
+- **Delimiters & Matrices**: stretchy `\left( ... \right)`, `\left[ ... \right]`, `\left\{ ... \right\}`, `\left| ... \right|`, plus `\begin{pmatrix}`, `\begin{bmatrix}`, `\begin{vmatrix}`, `\begin{cases}`.
+- **Symbols & Styling**: full Greek alphabet (`\alpha`..`\Omega`), blackboard bold (`\mathbb{R}`, `\mathbb{N}`, `\mathbb{Z}`, `\mathbb{C}`, `\mathbb{E}`), logic & calculus (`\forall`, `\exists`, `\in`, `\subset`, `\implies`, `\iff`, `\infty`, `\partial`, `\nabla`), accents (`\vec`, `\hat`, `\bar`, `\overline`, `\underline`, `\dot`, `\ddot`, `\tilde`), `\text{...}`, `\mathbf{...}`, and `\color{#hex}{...}`.
+- **Input Forms**: single `str` (auto-strips `$...$` / `$$...$$` and splits on `\n` or `\\`), `list[str]` (discrete lines with per-line `notes`, `colors`, and `highlight`), or dynamic `f(t)` / generator `yield` for animated step-by-step proofs.
+
+## Auto-Completion & Live `Tex ↔ Plot` Linking
+
+Define one or more functions (`f(x) = 5x + 2`) followed by sample lines ending with `=` (`$f(5) =$`). Fluxio automatically computes the right-hand side (`27`), and passing the `Tex` cell to `fig.plot(tex_cell)` creates a live interactive link:
+
+- **Hovering `f(x) = ...`** highlights the linked curve with a neon halo (dimming sibling curves).
+- **Hovering `f(5) = 27`** points the crosshair & tooltip directly onto `(5, 27)` on the curve — and **smoothly auto-scrolls** the plot viewport if the point is outside the current `xlim`/`ylim`!
+
+```python
+fig = fx.Figure(rows=1, cols=2, title="Linked Tex <-> Plot")
+eq = fig[0, 0].tex(
+    [
+        r"f(x) = 5x + 2",
+        r"$f(-3) =$",
+        r"$f(0) =$",
+        r"$f(5) =$",
+        r"$f(12) =$",
+    ],
+    label="Function & Auto-Completed Values",
+    align="left",
+)
+fig[0, 1].plot(eq, xlim=(-2, 6), card_title="Live Linked Curve", xlabel="x", ylabel="f(x)")
+fig.show()
+```
 
 ---
 

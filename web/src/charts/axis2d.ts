@@ -1287,6 +1287,11 @@ export interface Axis2DPanZoomState {
   baseXMax: number;
   baseYMin: number;
   baseYMax: number;
+  targetXMin?: number;
+  targetXMax?: number;
+  targetYMin?: number;
+  targetYMax?: number;
+  autoScrolling?: boolean;
   isLogX: boolean;
   isLogY: boolean;
   plotArea: PlotArea | null;
@@ -1309,6 +1314,7 @@ export function resetAllAxis2DPanZooms(): void {
     st.xMax = st.baseXMax;
     st.yMin = st.baseYMin;
     st.yMax = st.baseYMax;
+    st.autoScrolling = false;
     st.active = false;
   }
 }
@@ -1320,8 +1326,116 @@ export function resetAxis2DPanZoom(cellId: string): boolean {
   st.xMax = st.baseXMax;
   st.yMin = st.baseYMin;
   st.yMax = st.baseYMax;
+  st.autoScrolling = false;
   st.active = false;
   return true;
+}
+
+export function scrollAxis2DToPoint(
+  cellId: string,
+  targetX: number,
+  targetY: number,
+): boolean {
+  const st = axis2DPanZoomRegistry.get(cellId);
+  if (!st || !st.enabled || !Number.isFinite(targetX) || !Number.isFinite(targetY)) {
+    return false;
+  }
+  const curW = Math.max(1e-9, st.xMax - st.xMin);
+  const curH = Math.max(1e-9, st.yMax - st.yMin);
+  const padX = curW * 0.14;
+  const padY = curH * 0.14;
+
+  const refXMin = st.autoScrolling && st.targetXMin !== undefined ? st.targetXMin : st.xMin;
+  const refXMax = st.autoScrolling && st.targetXMax !== undefined ? st.targetXMax : st.xMax;
+  const refYMin = st.autoScrolling && st.targetYMin !== undefined ? st.targetYMin : st.yMin;
+  const refYMax = st.autoScrolling && st.targetYMax !== undefined ? st.targetYMax : st.yMax;
+
+  let nextXMin = refXMin;
+  let nextXMax = refXMax;
+  let nextYMin = refYMin;
+  let nextYMax = refYMax;
+  let needsMove = false;
+
+  if (targetX < refXMin + padX) {
+    const shift = targetX - (refXMin + curW * 0.35);
+    nextXMin = refXMin + shift;
+    nextXMax = nextXMin + curW;
+    needsMove = true;
+  } else if (targetX > refXMax - padX) {
+    const shift = targetX - (refXMax - curW * 0.35);
+    nextXMin = refXMin + shift;
+    nextXMax = nextXMin + curW;
+    needsMove = true;
+  }
+
+  if (targetY < refYMin + padY) {
+    const shift = targetY - (refYMin + curH * 0.35);
+    nextYMin = refYMin + shift;
+    nextYMax = nextYMin + curH;
+    needsMove = true;
+  } else if (targetY > refYMax - padY) {
+    const shift = targetY - (refYMax - curH * 0.35);
+    nextYMin = refYMin + shift;
+    nextYMax = nextYMin + curH;
+    needsMove = true;
+  }
+
+  if (!needsMove) return Boolean(st.autoScrolling);
+  st.targetXMin = nextXMin;
+  st.targetXMax = nextXMax;
+  st.targetYMin = nextYMin;
+  st.targetYMax = nextYMax;
+  st.autoScrolling = true;
+  st.active = true;
+  return true;
+}
+
+export function stepAxis2DAutoScrolls(): boolean {
+  let anyActive = false;
+  const alpha = 0.2;
+  for (const st of axis2DPanZoomRegistry.values()) {
+    if (
+      !st.autoScrolling ||
+      st.targetXMin === undefined ||
+      st.targetXMax === undefined ||
+      st.targetYMin === undefined ||
+      st.targetYMax === undefined
+    ) {
+      continue;
+    }
+    const dx0 = st.targetXMin - st.xMin;
+    const dx1 = st.targetXMax - st.xMax;
+    const dy0 = st.targetYMin - st.yMin;
+    const dy1 = st.targetYMax - st.yMax;
+    const epsX = Math.max(1e-6, (st.xMax - st.xMin) * 1e-3);
+    const epsY = Math.max(1e-6, (st.yMax - st.yMin) * 1e-3);
+    if (
+      Math.abs(dx0) <= epsX &&
+      Math.abs(dx1) <= epsX &&
+      Math.abs(dy0) <= epsY &&
+      Math.abs(dy1) <= epsY
+    ) {
+      st.xMin = st.targetXMin;
+      st.xMax = st.targetXMax;
+      st.yMin = st.targetYMin;
+      st.yMax = st.targetYMax;
+      st.autoScrolling = false;
+    } else {
+      st.xMin += dx0 * alpha;
+      st.xMax += dx1 * alpha;
+      st.yMin += dy0 * alpha;
+      st.yMax += dy1 * alpha;
+      anyActive = true;
+    }
+  }
+  return anyActive;
+}
+
+export function isAnyAxis2DAutoScrolling(): boolean {
+  for (const st of axis2DPanZoomRegistry.values()) {
+    if (st.autoScrolling) return true;
+  }
+  return false;
 }
 
 export function applyAxis2DPanZoom(
@@ -1450,6 +1564,7 @@ export function panAxis2DData(
     st.yMax += dyData;
   }
 
+  st.autoScrolling = false;
   st.active = true;
   return true;
 }

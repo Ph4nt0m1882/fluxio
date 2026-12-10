@@ -42,6 +42,7 @@ import { renderStemChart } from "./stem";
 import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
 import { renderSurface3DChart } from "./surface3d";
+import { renderTexChart } from "./tex";
 import { renderTricontourChart } from "./tricontour";
 import { renderTriplotChart } from "./triplot";
 import { renderViolinplotChart } from "./violinplot";
@@ -713,6 +714,16 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       if (!cell.frames || cell.frames.length === 0) return;
       const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
       cell.layers = fr.layers;
+    },
+  },
+  tex: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
+      renderTexChart(ctx, cell, rect, cs, rawHover, pointerWorld);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.lines = fr.lines;
     },
   },
 };

@@ -165,6 +165,19 @@ class Polar(Polar2D):
         row_span: int = 1,
         col_span: int = 1,
     ) -> None:
+        if r is None and getattr(theta, "kind", None) == "tex" and hasattr(theta, "fn_definitions"):
+            fn_defs = theta.fn_definitions
+            if not fn_defs:
+                raise ValueError("Cannot build a Polar chart from a Tex visual without a function definition (e.g. 'r(\\theta) = 1 + \\cos(\\theta)').")
+            fn_name, (_, _, fn_cb) = next(iter(fn_defs.items()))
+            n_pts = 240
+            ths = [2.0 * math.pi * i / n_pts for i in range(n_pts + 1)]
+            rs = [float(fn_cb(t_v)) for t_v in ths]
+            theta = ths
+            r = rs
+            if label is None:
+                label = f"{fn_name}(θ)"
+
         mode_norm = str(mode).strip().lower()
         if mode_norm not in _VALID_POLAR_MODES:
             raise ValueError(f"Unsupported mode {mode!r}; expected one of {list(_VALID_POLAR_MODES)}.")

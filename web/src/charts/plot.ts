@@ -32,6 +32,7 @@ import {
   renderHoverTooltip,
   resolveStickyHoverTarget,
   resolveStickyPlotPoint,
+  scrollAxis2DToPoint,
   type Axis2DLayout,
   type AxisBounds,
 } from "./axis2d";
@@ -40,6 +41,8 @@ import {
   computeCardUiScale,
   renderCardSurfaceAndFrame,
 } from "./base";
+import { sampleTexFunction } from "./math_eval";
+import { getActiveTexHoverLink, type ActiveTexHoverLink } from "./tex";
 
 export interface PlotCacheMeta {
   layout: Axis2DLayout;
@@ -371,6 +374,7 @@ function drawPlotCurvesIntoArea(
   cs: ResolvedCellStyle,
   layout: Axis2DLayout,
   strokeScale: number,
+  texLink: ActiveTexHoverLink | null = null,
 ): void {
   const { area, bounds } = layout;
   ctx.save();
@@ -517,8 +521,25 @@ function drawPlotCurvesIntoArea(
   const baselineDataY = Math.max(bounds.yMin, Math.min(bounds.yMax, 0));
   const baselineY = dataToCanvasY(baselineDataY, area, bounds);
 
+  const anySeriesLinkedToActiveTex =
+    texLink !== null &&
+    cell.series.some(
+      (s) =>
+        s.source_tex_id === texLink.texCellId &&
+        s.source_fn_name === texLink.fnName,
+    );
+
   cell.series.forEach((s, idx) => {
-    const n = Math.min(s.x.length, s.y.length);
+    let rawX = s.x;
+    let rawY = s.y;
+    if (s.tex_expr && s.tex_var) {
+      const sampled = sampleTexFunction(s.tex_expr, s.tex_var, bounds.xMin, bounds.xMax, 220);
+      if (sampled.x.length >= 2) {
+        rawX = sampled.x;
+        rawY = sampled.y;
+      }
+    }
+    const n = Math.min(rawX.length, rawY.length);
     if (n === 0) return;
 
     const baseColor =
@@ -526,10 +547,16 @@ function drawPlotCurvesIntoArea(
         ? cs.reverse_ink
         : pickSeriesColor(s.color, idx, cs.accent);
 
+    const isTexHighlighted =
+      texLink !== null &&
+      s.source_tex_id === texLink.texCellId &&
+      s.source_fn_name === texLink.fnName;
+    const dimAlpha = anySeriesLinkedToActiveTex && !isTexHighlighted ? 0.32 : 1.0;
+
     const pts: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < n; i++) {
-      const xv = s.x[i]!;
-      const yv = s.y[i]!;
+      const xv = rawX[i]!;
+      const yv = rawY[i]!;
       if (!Number.isFinite(xv) || !Number.isFinite(yv)) continue;
       pts.push({
         x: dataToCanvasX(xv, area, bounds),
@@ -537,6 +564,9 @@ function drawPlotCurvesIntoArea(
       });
     }
     if (pts.length === 0) return;
+
+    ctx.save();
+    if (dimAlpha < 0.99) ctx.globalAlpha *= dimAlpha;
 
     if (s.fill_alpha > 0 && pts.length >= 2) {
       ctx.beginPath();
@@ -547,19 +577,33 @@ function drawPlotCurvesIntoArea(
       ctx.lineTo(pts[pts.length - 1]!.x, baselineY);
       ctx.closePath();
 
+      const effFillAlpha = isTexHighlighted ? Math.min(0.32, s.fill_alpha * 1.7) : s.fill_alpha;
       if (cell.dynamic && area.width * area.height > 240_000) {
-        ctx.fillStyle = rgbaString(baseColor, s.fill_alpha * 0.62);
+        ctx.fillStyle = rgbaString(baseColor, effFillAlpha * 0.62);
       } else {
         let minCanvasY = pts[0]!.y;
         for (const pt of pts) {
           if (pt.y < minCanvasY) minCanvasY = pt.y;
         }
         const grad = ctx.createLinearGradient(0, minCanvasY, 0, baselineY);
-        grad.addColorStop(0, rgbaString(baseColor, s.fill_alpha));
+        grad.addColorStop(0, rgbaString(baseColor, effFillAlpha));
         grad.addColorStop(1, rgbaString(baseColor, 0));
         ctx.fillStyle = grad;
       }
       ctx.fill();
+    }
+
+    if (isTexHighlighted && pts.length >= 2) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0]!.x, pts[0]!.y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i]!.x, pts[i]!.y);
+      }
+      ctx.strokeStyle = rgbaString(baseColor, 0.32);
+      ctx.lineWidth = Math.max(6, (s.linewidth + 5.5) * strokeScale);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.stroke();
     }
 
     ctx.beginPath();
@@ -576,7 +620,10 @@ function drawPlotCurvesIntoArea(
       ctx.lineTo(pts[i]!.x, pts[i]!.y);
     }
     ctx.strokeStyle = baseColor;
-    ctx.lineWidth = Math.max(1, s.linewidth * strokeScale);
+    ctx.lineWidth = Math.max(
+      1,
+      (isTexHighlighted ? s.linewidth + 1.4 : s.linewidth) * strokeScale,
+    );
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.stroke();
@@ -600,6 +647,7 @@ function drawPlotCurvesIntoArea(
         ctx.fill();
       }
     }
+    ctx.restore();
   });
 
   ctx.restore();
@@ -905,6 +953,148 @@ function renderPlotHoverDispatch(
   }
 }
 
+function renderLinkedTexEvalTooltip(
+  ctx: CanvasRenderingContext2D,
+  cell: PlotCellSpec,
+  layout: Axis2DLayout,
+  cs: ResolvedCellStyle,
+  texLink: ActiveTexHoverLink | null,
+): boolean {
+  if (!texLink) return false;
+  if (texLink.kind === "integral_eval") {
+    if (typeof texLink.a !== "number" || typeof texLink.b !== "number") return false;
+    const sIdx = cell.series.findIndex(
+      (s) =>
+        s.source_tex_id === texLink.texCellId &&
+        s.source_fn_name === texLink.fnName,
+    );
+    if (sIdx < 0) return false;
+    const sr = cell.series[sIdx]!;
+    const lo = Math.min(texLink.a, texLink.b);
+    const hi = Math.max(texLink.a, texLink.b);
+    const { area, bounds } = layout;
+    const color =
+      cs.variant === "reverse" && sIdx === 0 && !sr.color
+        ? cs.reverse_ink
+        : pickSeriesColor(sr.color, sIdx, cs.accent);
+    const pts =
+      sr.tex_expr && sr.tex_var
+        ? sampleTexFunction(sr.tex_expr, sr.tex_var, lo, hi, 100)
+        : {
+            x: sr.x.filter((xv) => xv >= lo && xv <= hi),
+            y: sr.y.filter((_, i) => (sr.x[i] ?? NaN) >= lo && (sr.x[i] ?? NaN) <= hi),
+          };
+    if (pts.x.length >= 2) {
+      const midY = pts.y[Math.floor(pts.y.length / 2)] ?? 0;
+      scrollAxis2DToPoint(cell.id, 0.5 * (lo + hi), midY);
+      const baseY = dataToCanvasY(0, area, bounds);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(area.x, area.y, area.width, area.height);
+      ctx.clip();
+      ctx.beginPath();
+      ctx.moveTo(dataToCanvasX(pts.x[0]!, area, bounds), baseY);
+      for (let i = 0; i < pts.x.length; i++) {
+        ctx.lineTo(
+          dataToCanvasX(pts.x[i]!, area, bounds),
+          dataToCanvasY(pts.y[i]!, area, bounds),
+        );
+      }
+      ctx.lineTo(dataToCanvasX(pts.x[pts.x.length - 1]!, area, bounds), baseY);
+      ctx.closePath();
+      ctx.fillStyle = rgbaString(color, 0.34);
+      ctx.fill();
+      ctx.strokeStyle = rgbaString(color, 0.9);
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      const xa = dataToCanvasX(lo, area, bounds);
+      const xb = dataToCanvasX(hi, area, bounds);
+      ctx.moveTo(xa, baseY);
+      ctx.lineTo(xa, dataToCanvasY(pts.y[0]!, area, bounds));
+      ctx.moveTo(xb, baseY);
+      ctx.lineTo(xb, dataToCanvasY(pts.y[pts.y.length - 1]!, area, bounds));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Integral badge centered in the shaded region
+      const labelTxt = `∫ [${formatTickNumber(lo)}, ${formatTickNumber(hi)}] = ${formatTickNumber(texLink.value ?? 0)}`;
+      const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
+      ctx.font = `700 11px ${font}`;
+      const tw = ctx.measureText(labelTxt).width;
+      const bw = tw + 16;
+      const bh = 22;
+      const cxMid = Math.max(area.x + bw / 2 + 4, Math.min(area.x + area.width - bw / 2 - 4, 0.5 * (xa + xb)));
+      const cyMid = Math.max(area.y + bh / 2 + 4, Math.min(area.y + area.height - bh / 2 - 4, 0.5 * (baseY + dataToCanvasY(midY, area, bounds))));
+      ctx.beginPath();
+      addRoundedRectSubpath(ctx, cxMid - bw / 2, cyMid - bh / 2, bw, bh, 6);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.fill();
+      ctx.strokeStyle = rgbaString(color, 0.85);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(labelTxt, cxMid, cyMid);
+      ctx.restore();
+    }
+    return true;
+  }
+  if (texLink.kind !== "fn_eval") return false;
+  if (typeof texLink.x !== "number" || typeof texLink.y !== "number") return false;
+  let sIdx = cell.series.findIndex(
+    (s) =>
+      s.source_tex_id === texLink.texCellId &&
+      s.source_fn_name === texLink.fnName,
+  );
+  let isVertexFallback = false;
+  if (sIdx < 0) {
+    // Allow vertex names (A, B, C) to highlight points on a polygon/points series linked to the same Tex cell
+    sIdx = cell.series.findIndex(
+      (s) =>
+        s.source_tex_id === texLink.texCellId &&
+        (s.source_fn_name?.includes(texLink.fnName) || s.source_fn_name === "Points"),
+    );
+    isVertexFallback = sIdx >= 0;
+  }
+  if (sIdx < 0) return false;
+  const sr = cell.series[sIdx]!;
+  scrollAxis2DToPoint(cell.id, texLink.x, texLink.y);
+
+  const { area, bounds } = layout;
+  const cx = dataToCanvasX(texLink.x, area, bounds);
+  const cy = dataToCanvasY(texLink.y, area, bounds);
+  if (
+    cx < area.x - 12 ||
+    cx > area.x + area.width + 12 ||
+    cy < area.y - 12 ||
+    cy > area.y + area.height + 12
+  ) {
+    return true;
+  }
+  const color =
+    cs.variant === "reverse" && sIdx === 0 && !sr.color
+      ? cs.reverse_ink
+      : pickSeriesColor(sr.color, sIdx, cs.accent);
+  renderHoverTooltip(
+    ctx,
+    area,
+    {
+      seriesIndex: sIdx,
+      pointIndex: 0,
+      seriesLabel: isVertexFallback ? texLink.fnName : sr.label || `${texLink.fnName}(x)`,
+      dataX: texLink.x,
+      dataY: texLink.y,
+      canvasX: cx,
+      canvasY: cy,
+      color,
+    },
+    cs,
+    1.0,
+  );
+  return true;
+}
+
 export function renderPlotChart(
   ctx: CanvasRenderingContext2D,
   cell: PlotCellSpec,
@@ -919,7 +1109,18 @@ export function renderPlotChart(
   const eased = smoothstep(rawHoverProgress);
   const strokeScale = Math.sqrt(computeCardUiScale(rect.width, rect.height));
 
-  const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds);
+  const hasLinkedTex = cell.series.some((s) => Boolean(s.source_tex_id));
+  const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds) || hasLinkedTex;
+  const texLink = hasLinkedTex ? getActiveTexHoverLink() : null;
+  const texLinkKey =
+    texLink &&
+    cell.series.some(
+      (s) =>
+        s.source_tex_id === texLink.texCellId &&
+        s.source_fn_name === texLink.fnName,
+    )
+      ? `${texLink.kind}:${texLink.fnName}:${texLink.x ?? ""}`
+      : "none";
   let bounds: AxisBounds = applyAxis2DPanZoom(
     cell.id,
     computePlotBounds(cell),
@@ -980,7 +1181,7 @@ export function renderPlotChart(
     const bKey = `${bounds.xMin.toPrecision(6)},${bounds.xMax.toPrecision(6)},${bounds.yMin.toPrecision(6)},${bounds.yMax.toPrecision(6)}`;
 
     if (!cell.dynamic) {
-      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${cell.stack ?? "off"}|${cell.series.length}|${cell.bands.length}|${cell.thresholds.length}|${getIconGeneration()}`;
+      const key = `plotStatic|${pw}x${ph}|${dpr}|${hStep}|${bKey}|${texLinkKey}|${cell.stack ?? "off"}|${cell.series.length}|${cell.bands.length}|${cell.thresholds.length}|${getIconGeneration()}`;
       if (cacheEntry.key !== key || !cacheEntry.plotMeta) {
         cacheEntry.canvas.width = pw;
         cacheEntry.canvas.height = ph;
@@ -1010,7 +1211,7 @@ export function renderPlotChart(
           renderAxis2DHeaderAndLegend(cctx, localRect, cs, localLayout, cell.label, false, playing);
           renderAxis2DScaffold(cctx, localLayout, cs, cell.xlabel, cell.ylabel, cell.grid);
           renderAxis2DThresholdFills(cctx, localLayout.area, bounds, cell.thresholds);
-          drawPlotCurvesIntoArea(cctx, cell, cs, localLayout, strokeScale);
+          drawPlotCurvesIntoArea(cctx, cell, cs, localLayout, strokeScale, texLink);
           renderAxis2DThresholdOverlays(cctx, localLayout.area, bounds, cell.thresholds, cs, strokeScale);
 
           const worldArea = {
@@ -1030,7 +1231,9 @@ export function renderPlotChart(
         registerAxis2DPanZoomArea(cell.id, cacheEntry.plotMeta.layout.area, panEnabled);
         renderAxis2DPanBadge(ctx, cacheEntry.plotMeta.layout.area, cell.id, cs);
       }
-      if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
+      if (cacheEntry.plotMeta && renderLinkedTexEvalTooltip(ctx, cell, cacheEntry.plotMeta.layout, cs, texLink)) {
+        clearStickyHoverTarget(cell.id);
+      } else if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
         renderPlotHoverDispatch(ctx, cell, cacheEntry.plotMeta.layout, pointerWorld, cs, eased);
       } else {
         clearStickyHoverTarget(cell.id);
@@ -1088,7 +1291,7 @@ export function renderPlotChart(
     if (cacheEntry.plotMeta) {
       const worldLayout = cacheEntry.plotMeta.layout;
       registerAxis2DPanZoomArea(cell.id, worldLayout.area, panEnabled);
-      drawPlotCurvesIntoArea(ctx, cell, cs, worldLayout, strokeScale);
+      drawPlotCurvesIntoArea(ctx, cell, cs, worldLayout, strokeScale, texLink);
       renderAxis2DThresholdOverlays(
         ctx,
         worldLayout.area,
@@ -1098,7 +1301,9 @@ export function renderPlotChart(
         strokeScale,
       );
       renderAxis2DPanBadge(ctx, worldLayout.area, cell.id, cs);
-      if (eased > 0.01 && pointerWorld) {
+      if (renderLinkedTexEvalTooltip(ctx, cell, worldLayout, cs, texLink)) {
+        clearStickyHoverTarget(cell.id);
+      } else if (eased > 0.01 && pointerWorld) {
         renderPlotHoverDispatch(ctx, cell, worldLayout, pointerWorld, cs, eased);
       } else {
         clearStickyHoverTarget(cell.id);
@@ -1123,12 +1328,14 @@ export function renderPlotChart(
   renderAxis2DHeaderAndLegend(ctx, rect, cs, layout, cell.label, cell.dynamic, playing);
   renderAxis2DScaffold(ctx, layout, cs, cell.xlabel, cell.ylabel, cell.grid);
   renderAxis2DThresholdFills(ctx, layout.area, bounds, cell.thresholds);
-  drawPlotCurvesIntoArea(ctx, cell, cs, layout, strokeScale);
+  drawPlotCurvesIntoArea(ctx, cell, cs, layout, strokeScale, texLink);
   renderAxis2DThresholdOverlays(ctx, layout.area, bounds, cell.thresholds, cs, strokeScale);
   registerAxis2DPanZoomArea(cell.id, layout.area, panEnabled);
   renderAxis2DPanBadge(ctx, layout.area, cell.id, cs);
 
-  if (eased > 0.01 && pointerWorld) {
+  if (renderLinkedTexEvalTooltip(ctx, cell, layout, cs, texLink)) {
+    clearStickyHoverTarget(cell.id);
+  } else if (eased > 0.01 && pointerWorld) {
     renderPlotHoverDispatch(ctx, cell, layout, pointerWorld, cs, eased);
   } else {
     clearStickyHoverTarget(cell.id);

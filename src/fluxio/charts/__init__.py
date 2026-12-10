@@ -62,6 +62,7 @@ from .stem import Stem
 from .step import Step, stairs, step
 from .streamplot import Streamplot, streamplot
 from .surface3d import Surface3D, surface, trisurf, wireframe
+from .tex import Tex, tex
 from .tricontour import Tricontour, tricontour, tricontourf
 from .triplot import Triplot, triplot
 from .violinplot import Violinplot, violinplot
@@ -111,6 +112,7 @@ __all__ = [
     "Step",
     "Streamplot",
     "Surface3D",
+    "Tex",
     "Tricontour",
     "Triplot",
     "Violinplot",
@@ -168,6 +170,7 @@ __all__ = [
     "step",
     "streamplot",
     "surface",
+    "tex",
     "tricontour",
     "tricontourf",
     "triplot",

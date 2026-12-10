@@ -2000,6 +2000,44 @@ def _build_axline_thumb() -> Any:
     return fig
 
 
+def _build_tex_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="LaTeX Equations, Matrices & Proofs (Zero Dependencies)",
+        size=(760, 428),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").tex(
+        [
+            r"\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}",
+            r"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}",
+            r"\begin{pmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{pmatrix} \vec{v}",
+        ],
+        label="Classic Identities & Matrices",
+        align="center",
+        font_size=19.0,
+        colors=["#38bdf8", "#10b981", "#f59e0b"],
+    )
+    fig[0, 1].style(accent="#a855f7", accent_side="right").tex(
+        [
+            r"f(x) = 5x + 2",
+            r"f(0) = 2",
+            r"f(5) = 27",
+            r"\forall\, x \in \mathbb{R},\; f'(x) = 5",
+        ],
+        label="Function & Step-by-Step Proof",
+        align="left",
+        font_size=18.0,
+        numbered=True,
+        notes=["Definition", "Origin", "Sample", "Derivative"],
+        highlight=2,
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2494,6 +2532,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Global ('lowpoly' / 'realistic') & local ('streets' / 2.5D 'buildings') maps with country choropleths, teardrop fx.Icon pins, enriched bubbles, and A* routing.",
         builder=_build_geomap_thumb,
+    ),
+    GalleryEntry(
+        slug="tex",
+        title="Tex — fig.tex()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-purple",
+        summary="Zero-dependency LaTeX mathematical equation, matrix, and multi-line step-by-step proof renderer across Canvas, PNG, SVG, and Terminal.",
+        builder=_build_tex_thumb,
     ),
 )
 

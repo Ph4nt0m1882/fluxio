@@ -136,6 +136,10 @@ export interface PlotSeriesSpec {
   marker: "circle" | "dot" | null;
   fill_alpha: number;
   frames: PlotSeriesFrame[] | null;
+  source_tex_id?: string | null;
+  source_fn_name?: string | null;
+  tex_expr?: string | null;
+  tex_var?: string | null;
 }
 
 export type LegendPosition = "top" | "bottom" | "none";
@@ -2206,6 +2210,51 @@ export interface PolarCellSpec extends BaseCellFields {
   frames: PolarFrame[] | null;
 }
 
+export type TexAstNode =
+  | { type: "row"; items: TexAstNode[] }
+  | { type: "sym"; value: string; style?: "italic" | "upright" | "bold"; big?: boolean; op?: boolean; bin?: boolean }
+  | { type: "text"; value: string; style?: "italic" | "upright" | "bold" }
+  | { type: "space"; em: number }
+  | { type: "color"; color: string; body: TexAstNode }
+  | { type: "accent"; accent: string; body: TexAstNode }
+  | { type: "frac"; num: TexAstNode; den: TexAstNode; bar?: boolean }
+  | { type: "sqrt"; body: TexAstNode; index?: TexAstNode | null }
+  | { type: "script"; base: TexAstNode; sub?: TexAstNode | null; sup?: TexAstNode | null; limits?: boolean }
+  | { type: "delim"; left: string; right: string; body: TexAstNode }
+  | { type: "matrix"; left: string; right: string; rows: TexAstNode[][] };
+
+export type TexLineSemantic =
+  | { kind: "fn_def"; fn_name: string; var: string; expr: string }
+  | { kind: "fn_eval"; fn_name: string; x: number; y: number; auto_completed: boolean }
+  | { kind: "integral_eval"; fn_name: string; a: number; b: number; value: number; auto_completed: boolean }
+  | { kind: "expr_eval"; value: number; auto_completed: boolean };
+
+export interface TexLineSpec {
+  id: string;
+  index: number;
+  raw: string;
+  display_raw?: string;
+  ast: TexAstNode;
+  semantic?: TexLineSemantic | null;
+  note: string;
+  color: string | null;
+  highlighted: boolean;
+}
+
+export interface TexFrameSpec {
+  lines: TexLineSpec[];
+}
+
+export interface TexCellSpec extends BaseCellFields {
+  kind: "tex";
+  align: "left" | "center" | "right";
+  font_size: number;
+  line_spacing: number;
+  numbered: boolean;
+  lines: TexLineSpec[];
+  frames: TexFrameSpec[] | null;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -2245,7 +2294,8 @@ export type CellSpec =
   | SpectrumCellSpec
   | CrossSpectrumCellSpec
   | CorrelogramCellSpec
-  | PolarCellSpec;
+  | PolarCellSpec
+  | TexCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -2783,6 +2833,10 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
             ls === "dashed" || ls === "dotted" ? ls : "solid",
           marker: mk === "circle" || mk === "dot" ? mk : null,
           fill_alpha: Number(s.fill_alpha ?? 0.12),
+          source_tex_id: typeof s.source_tex_id === "string" ? s.source_tex_id : null,
+          source_fn_name: typeof s.source_fn_name === "string" ? s.source_fn_name : null,
+          tex_expr: typeof s.tex_expr === "string" ? s.tex_expr : null,
+          tex_var: typeof s.tex_var === "string" ? s.tex_var : null,
           frames: Array.isArray(s.frames)
             ? s.frames.map((fr) => {
                 const fObj = fr as Record<string, unknown>;
@@ -5762,6 +5816,180 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "tex") {
+      const parseTexNode = (rawNode: unknown): TexAstNode => {
+        if (!rawNode || typeof rawNode !== "object") return { type: "row", items: [] };
+        const n = rawNode as Record<string, unknown>;
+        const t = String(n.type ?? "row");
+        if (t === "row") {
+          return {
+            type: "row",
+            items: Array.isArray(n.items) ? n.items.map(parseTexNode) : [],
+          };
+        }
+        if (t === "sym") {
+          const st = n.style === "italic" || n.style === "bold" ? n.style : "upright";
+          return {
+            type: "sym",
+            value: String(n.value ?? ""),
+            style: st,
+            big: Boolean(n.big),
+            op: Boolean(n.op),
+            bin: Boolean(n.bin),
+          };
+        }
+        if (t === "text") {
+          const st = n.style === "italic" || n.style === "bold" ? n.style : "upright";
+          return { type: "text", value: String(n.value ?? ""), style: st };
+        }
+        if (t === "space") return { type: "space", em: Number(n.em ?? 0.3) };
+        if (t === "color") {
+          return {
+            type: "color",
+            color: String(n.color ?? "#38bdf8"),
+            body: parseTexNode(n.body),
+          };
+        }
+        if (t === "accent") {
+          return {
+            type: "accent",
+            accent: String(n.accent ?? "bar"),
+            body: parseTexNode(n.body),
+          };
+        }
+        if (t === "frac") {
+          return {
+            type: "frac",
+            num: parseTexNode(n.num),
+            den: parseTexNode(n.den),
+            bar: n.bar !== false,
+          };
+        }
+        if (t === "sqrt") {
+          return {
+            type: "sqrt",
+            body: parseTexNode(n.body),
+            index: n.index ? parseTexNode(n.index) : null,
+          };
+        }
+        if (t === "script") {
+          return {
+            type: "script",
+            base: parseTexNode(n.base),
+            sub: n.sub ? parseTexNode(n.sub) : null,
+            sup: n.sup ? parseTexNode(n.sup) : null,
+            limits: Boolean(n.limits),
+          };
+        }
+        if (t === "delim") {
+          return {
+            type: "delim",
+            left: String(n.left ?? ""),
+            right: String(n.right ?? ""),
+            body: parseTexNode(n.body),
+          };
+        }
+        if (t === "matrix") {
+          const rows = Array.isArray(n.rows)
+            ? n.rows.map((r) => (Array.isArray(r) ? r.map(parseTexNode) : []))
+            : [];
+          return {
+            type: "matrix",
+            left: String(n.left ?? "("),
+            right: String(n.right ?? ")"),
+            rows,
+          };
+        }
+        return { type: "row", items: [] };
+      };
+      const parseTexLines = (arr: unknown): TexLineSpec[] => {
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter((it) => it && typeof it === "object")
+          .map((it, li) => {
+            const o = it as Record<string, unknown>;
+            let semantic: TexLineSemantic | null = null;
+            if (o.semantic && typeof o.semantic === "object") {
+              const sm = o.semantic as Record<string, unknown>;
+              const sk = String(sm.kind ?? "");
+              if (sk === "fn_def") {
+                semantic = {
+                  kind: "fn_def",
+                  fn_name: String(sm.fn_name ?? "f"),
+                  var: String(sm.var ?? "x"),
+                  expr: String(sm.expr ?? ""),
+                };
+              } else if (sk === "fn_eval") {
+                const xv = Number(sm.x);
+                const yv = Number(sm.y);
+                if (Number.isFinite(xv) && Number.isFinite(yv)) {
+                  semantic = {
+                    kind: "fn_eval",
+                    fn_name: String(sm.fn_name ?? "f"),
+                    x: xv,
+                    y: yv,
+                    auto_completed: Boolean(sm.auto_completed),
+                  };
+                }
+              } else if (sk === "integral_eval") {
+                const av = Number(sm.a);
+                const bv = Number(sm.b);
+                const vv = Number(sm.value);
+                if (Number.isFinite(av) && Number.isFinite(bv) && Number.isFinite(vv)) {
+                  semantic = {
+                    kind: "integral_eval",
+                    fn_name: String(sm.fn_name ?? "f"),
+                    a: av,
+                    b: bv,
+                    value: vv,
+                    auto_completed: Boolean(sm.auto_completed),
+                  };
+                }
+              } else if (sk === "expr_eval") {
+                const vv = Number(sm.value);
+                if (Number.isFinite(vv)) {
+                  semantic = {
+                    kind: "expr_eval",
+                    value: vv,
+                    auto_completed: Boolean(sm.auto_completed),
+                  };
+                }
+              }
+            }
+            return {
+              id: String(o.id ?? `line_${li}`),
+              index: Number(o.index ?? li),
+              raw: String(o.raw ?? ""),
+              display_raw: typeof o.display_raw === "string" ? o.display_raw : String(o.raw ?? ""),
+              ast: parseTexNode(o.ast),
+              semantic,
+              note: String(o.note ?? ""),
+              color: typeof o.color === "string" ? o.color : null,
+              highlighted: Boolean(o.highlighted),
+            };
+          });
+      };
+      const alRaw = String(item.align ?? "center").trim().toLowerCase();
+      const align: "left" | "center" | "right" =
+        alRaw === "left" || alRaw === "right" ? alRaw : "center";
+      const frames: TexFrameSpec[] | null = Array.isArray(item.frames)
+        ? item.frames.map((fr) => {
+            const f = (fr ?? {}) as Record<string, unknown>;
+            return { lines: parseTexLines(f.lines) };
+          })
+        : null;
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "tex",
+        align,
+        font_size: Math.max(10, Math.min(64, Number(item.font_size ?? 20))),
+        line_spacing: Math.max(1.1, Math.min(3.0, Number(item.line_spacing ?? 1.6))),
+        numbered: Boolean(item.numbered),
+        lines: parseTexLines(item.lines),
+        frames,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -6222,6 +6450,11 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
           fill_alpha: Math.max(0, Math.min(0.85, Number(ly.fill_alpha ?? 0.24))),
           alpha: Math.max(0.05, Math.min(1, Number(ly.alpha ?? 0.9))),
         }));
+      }
+    } else if (cell.kind === "tex") {
+      const u = upd as unknown as Record<string, unknown>;
+      if (Array.isArray(u.lines)) {
+        cell.lines = u.lines as TexLineSpec[];
       }
     }
   }

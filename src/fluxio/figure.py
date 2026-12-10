@@ -49,6 +49,7 @@ from .charts import (
     Step,
     Streamplot,
     Surface3D,
+    Tex,
     Tricontour,
     Triplot,
     Violinplot,
@@ -340,6 +341,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "polar",
     "radar",
     "node_graph",
+    "tex",
 )
 
 
@@ -2554,6 +2556,11 @@ class Figure:
         Polar,
         "polar",
         doc="Add a continuous `Polar` coordinates chart (`line`, `bar`/wind-rose, `scatter`, superposition & radial thresholds) at `(row, col)`.",
+    )
+    tex = _make_figure_chart_method(
+        Tex,
+        "tex",
+        doc="Add a `Tex` mathematical equation or multi-line LaTeX proof visual at `(row, col)`.",
     )
 
     def quiver(

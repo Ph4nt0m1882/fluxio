@@ -313,6 +313,30 @@ class Quiver(Field2D):
         row_span: int = 1,
         col_span: int = 1,
     ) -> None:
+        if v_or_y is None and u is None and v is None and getattr(u_or_x, "kind", None) == "tex":
+            vfs = getattr(u_or_x, "vector_fields", {})
+            mats = getattr(u_or_x, "matrices", {})
+            x0, x1 = (float(xlim[0]), float(xlim[1])) if (xlim and len(xlim) >= 2) else (-3.0, 3.0)
+            y0, y1 = (float(ylim[0]), float(ylim[1])) if (ylim and len(ylim) >= 2) else (-3.0, 3.0)
+            ng = 13
+            xs_g = [x0 + (x1 - x0) * i / (ng - 1) for i in range(ng)]
+            ys_g = [y0 + (y1 - y0) * j / (ng - 1) for j in range(ng)]
+            if vfs:
+                _, (_, _, _, _, vf_cb) = next(iter(vfs.items()))
+                ug = [[float(vf_cb(xv, yv)[0]) for xv in xs_g] for yv in ys_g]
+                vg = [[float(vf_cb(xv, yv)[1]) for xv in xs_g] for yv in ys_g]
+            elif mats:
+                _, m = next(iter(mats.items()))
+                a, b = (m[0][0], m[0][1]) if len(m) >= 2 and len(m[0]) >= 2 else (1.0, 0.0)
+                c_m, d_m = (m[1][0], m[1][1]) if len(m) >= 2 and len(m[1]) >= 2 else (0.0, 1.0)
+                ug = [[a * xv + b * yv for xv in xs_g] for yv in ys_g]
+                vg = [[c_m * xv + d_m * yv for xv in xs_g] for yv in ys_g]
+            else:
+                raise ValueError("Cannot build a Quiver from a Tex visual without a vector field or 2x2 matrix definition.")
+            u_or_x = ug
+            v_or_y = vg
+            x = xs_g
+            y = ys_g
         piv = str(pivot).strip().lower()
         if piv not in _VALID_PIVOTS:
             raise ValueError(f"Quiver `pivot` must be one of {sorted(_VALID_PIVOTS)}, got {pivot!r}.")

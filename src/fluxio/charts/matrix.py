@@ -188,6 +188,15 @@ class Matrix(Field2D):
         description: str = "",
         **figure_kwargs: Any,
     ) -> None:
+        if getattr(data, "kind", None) == "tex" and hasattr(data, "matrices"):
+            mats = data.matrices
+            if not mats:
+                raise ValueError("Cannot build a Matrix from a Tex visual without a matrix definition (e.g. 'M = \\begin{pmatrix}...\\end{pmatrix}').")
+            mname, mat_vals = next(iter(mats.items()))
+            data = mat_vals
+            if not card_title and not label:
+                card_title = f"Matrix {mname}"
+
         cmode = str(complex_mode or "phase_mag").strip().lower()
         if cmode not in VALID_COMPLEX_MODES:
             raise ValueError(

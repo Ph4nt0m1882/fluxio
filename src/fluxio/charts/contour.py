@@ -523,6 +523,19 @@ class Contour(Field2D):
         row_span: int = 1,
         col_span: int = 1,
     ) -> None:
+        if getattr(z, "kind", None) == "tex" and hasattr(z, "fn2d_definitions"):
+            f2s = z.fn2d_definitions
+            if not f2s:
+                raise ValueError("Cannot build a Contour from a Tex visual without a 2D function definition (e.g. 'f(x, y) = \\sin(x)\\cos(y)').")
+            _, (_, _, _, f2_cb) = next(iter(f2s.items()))
+            x0, x1 = (float(xlim[0]), float(xlim[1])) if (xlim and len(xlim) >= 2) else (-math.pi, math.pi)
+            y0, y1 = (float(ylim[0]), float(ylim[1])) if (ylim and len(ylim) >= 2) else (-math.pi, math.pi)
+            ng = 40
+            xs_g = [x0 + (x1 - x0) * i / (ng - 1) for i in range(ng)]
+            ys_g = [y0 + (y1 - y0) * j / (ng - 1) for j in range(ng)]
+            z = [[float(f2_cb(xv, yv)) for xv in xs_g] for yv in ys_g]
+            x = xs_g
+            y = ys_g
         is_sph = str(geometry).strip().lower() == "spherical"
         eff_view = "3d" if is_sph else str(view).strip().lower()
         super().__init__(

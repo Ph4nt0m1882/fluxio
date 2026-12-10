@@ -1,4 +1,5 @@
 import {
+  isAnyAxis2DAutoScrolling,
   isAxis2DPannedOrZoomed,
   isAxis2DPanZoomEnabled,
   isAxis2DPointInPlotArea,
@@ -6,7 +7,9 @@ import {
   resetAllAxis2DPanZooms,
   resetAxis2DPanZoom,
   scrollAxis2DDataByWheel,
+  stepAxis2DAutoScrolls,
 } from "./charts/axis2d";
+import { consumeTexHoverChanged, setActiveTexHoverLink } from "./charts/tex";
 import {
   hitTestField2DToggle,
   isAnyField2DCameraAnimating,
@@ -765,6 +768,7 @@ export class FluxioViewer {
 
     this.canvas.addEventListener("pointerleave", () => {
       this.pointerWorld = null;
+      setActiveTexHoverLink(null);
       this.setHoveredCell(null);
     });
 
@@ -1115,7 +1119,11 @@ export class FluxioViewer {
         this.updateOfflineFrames(elapsed);
       }
 
-      const camAnim = isAnyField2DCameraAnimating() || isAnyHexIconZoomAnimating();
+      const autoScrolling = stepAxis2DAutoScrolls();
+      const camAnim =
+        isAnyField2DCameraAnimating() ||
+        isAnyHexIconZoomAnimating() ||
+        autoScrolling;
       if (camAnim) {
         this.fullPaintNeeded = true;
       }
@@ -1127,10 +1135,17 @@ export class FluxioViewer {
       this.drawNow(elapsed, canPartial);
       this.fullPaintNeeded = false;
 
+      const texLinkUpdated = consumeTexHoverChanged();
+      if (texLinkUpdated) {
+        this.fullPaintNeeded = true;
+      }
+
       if (
         this.hoverAnimating ||
         offlineAnimating ||
         this.dirty ||
+        texLinkUpdated ||
+        isAnyAxis2DAutoScrolling() ||
         isAnyChartAnimating()
       ) {
         this.rafId = window.requestAnimationFrame(step);
