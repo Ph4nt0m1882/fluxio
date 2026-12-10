@@ -2334,6 +2334,43 @@ export interface BrokenBarhCellSpec extends Axis2DBaseFields {
   milestones: BrokenBarhMilestoneSpec[];
 }
 
+export interface GaugeThresholdSpec {
+  value: number;
+  color: string;
+  icon_id?: string | null;
+  icon_spec?: IconSpec | null;
+}
+
+export interface GaugeItemSpec {
+  label: string;
+  value: number;
+  color: string;
+  icon_id: string | null;
+}
+
+export interface GaugeCellSpec extends BaseCellFields {
+  kind: "gauge";
+  mode: "radial" | "bar";
+  orientation: "h" | "v";
+  bar_style: "gradient" | "basic" | "lcd";
+  segments: number;
+  min: number;
+  max: number;
+  thresholds: GaugeThresholdSpec[];
+  show_thresholds: boolean;
+  needle: boolean;
+  reference: string | number | null;
+  concentric: boolean;
+  start_angle: number;
+  end_angle: number;
+  items: GaugeItemSpec[];
+  frames: Array<{ items: GaugeItemSpec[] }> | null;
+  unit: string;
+  prefix: string;
+  precision: number | null;
+  icons?: Record<string, IconSpec>;
+}
+
 export interface TableCellSpec extends BaseCellFields {
   kind: "table";
   columns: string[];
@@ -2353,6 +2390,7 @@ export interface TableCellSpec extends BaseCellFields {
 
 export type CellSpec =
   | NumberCellSpec
+  | GaugeCellSpec
   | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
@@ -6238,6 +6276,68 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "gauge") {
+      const icons = parseIconsRecord(item.icons);
+      const rawTh = Array.isArray(item.thresholds) ? item.thresholds : [];
+      const thresholds: GaugeThresholdSpec[] = rawTh
+        .filter((t) => t && typeof t === "object")
+        .map((t) => {
+          const o = t as Record<string, unknown>;
+          return {
+            value: Number(o.value ?? 0),
+            color: String(o.color ?? "#38bdf8"),
+          };
+        });
+      const parseItems = (raw: unknown): GaugeItemSpec[] =>
+        Array.isArray(raw)
+          ? raw
+              .filter((x) => x && typeof x === "object")
+              .map((x) => {
+                const o = x as Record<string, unknown>;
+                return {
+                  label: String(o.label ?? ""),
+                  value: Number(o.value ?? 0),
+                  color: String(o.color ?? "#38bdf8"),
+                  icon_id: typeof o.icon_id === "string" ? o.icon_id : null,
+                };
+              })
+          : [];
+      const rawFrames = Array.isArray(item.frames) ? item.frames : null;
+      const frames = rawFrames
+        ? rawFrames
+            .filter((f) => f && typeof f === "object")
+            .map((f) => ({ items: parseItems((f as Record<string, unknown>).items) }))
+        : null;
+      const modeRaw = String(item.mode ?? "radial").toLowerCase();
+      const bsRaw = String(item.bar_style ?? "gradient").toLowerCase();
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "gauge",
+        mode: modeRaw === "bar" ? "bar" : "radial",
+        orientation: String(item.orientation ?? "h").toLowerCase() === "v" ? "v" : "h",
+        bar_style: bsRaw === "lcd" || bsRaw === "basic" ? bsRaw : "gradient",
+        segments: Math.max(6, Math.min(60, Number(item.segments ?? 24))),
+        min: Number(item.min ?? 0),
+        max: Number(item.max ?? 100),
+        thresholds,
+        show_thresholds: item.show_thresholds !== false,
+        needle: Boolean(item.needle),
+        reference:
+          typeof item.reference === "string" || typeof item.reference === "number"
+            ? item.reference
+            : null,
+        concentric: item.concentric !== false,
+        start_angle: Number(item.start_angle ?? 150),
+        end_angle: Number(item.end_angle ?? 390),
+        items: parseItems(item.items),
+        frames,
+        unit: String(item.unit ?? ""),
+        prefix: String(item.prefix ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        icons,
+      };
+    }
+
     const val = Number(item.value ?? 0);
     const precision =
       typeof item.precision === "number" ? item.precision : null;
@@ -6703,6 +6803,16 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       const u = upd as unknown as Record<string, unknown>;
       if (Array.isArray(u.lines)) {
         cell.lines = u.lines as TexLineSpec[];
+      }
+    } else if (cell.kind === "gauge") {
+      const u = upd as unknown as Record<string, unknown>;
+      if (Array.isArray(u.items)) {
+        cell.items = (u.items as Array<Record<string, unknown>>).map((it) => ({
+          label: String(it.label ?? ""),
+          value: Number(it.value ?? 0),
+          color: String(it.color ?? "#38bdf8"),
+          icon_id: typeof it.icon_id === "string" ? it.icon_id : null,
+        }));
       }
     }
   }

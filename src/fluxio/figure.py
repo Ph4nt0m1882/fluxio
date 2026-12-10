@@ -17,7 +17,9 @@ from .charts import (
     Bar3D,
     Boxplot,
     BrokenBarh,
+    Gauge,
     Table,
+    bar_gauge as _bar_gauge_factory,
     Colormesh,
     Contour,
     Correlogram,
@@ -348,6 +350,8 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "tex",
     "tex_calculator",
     "table",
+    "gauge",
+    "bar_gauge",
 )
 
 
@@ -2588,7 +2592,18 @@ class Figure:
     table = _make_figure_chart_method(
         Table,
         "table",
-        doc="Add a modern interactive `Table` (`editable`, `add_rows`, `sortable`, and live `Table <-> Plot/Scatter/Bar` linking) at `(row, col)`.",
+        doc="Add a modern interactive `Table` (`editable`, `add_rows`, `add_columns`, `import_csv`, `sortable`, and live `Table <-> Plot/Scatter/Bar` linking) at `(row, col)`.",
+    )
+    gauge = _make_figure_chart_method(
+        Gauge,
+        "gauge",
+        doc="Add a unified `Gauge` indicator (`mode='radial'` arc/needle or `mode='bar'` basic/gradient/LCD) at `(row, col)`.",
+    )
+    bar_gauge = _make_figure_chart_method(
+        Gauge,
+        "bar_gauge",
+        factory=_bar_gauge_factory,
+        doc="Add a linear `Gauge(..., mode='bar')` (horizontal/vertical basic, gradient, or LCD bar gauge) at `(row, col)`.",
     )
 
     def quiver(

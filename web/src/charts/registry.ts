@@ -10,6 +10,7 @@ import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
 import { renderBar3DChart } from "./bar3d";
 import { renderBoxplotChart } from "./boxplot";
 import { renderBrokenBarhChart } from "./broken_barh";
+import { isAnyGaugeAnimating, renderGaugeChart } from "./gauge";
 import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -743,6 +744,17 @@ export const CHART_REGISTRY: ChartRegistryMap = {
     render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap }) {
       renderTableChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap);
     },
+  },
+  gauge: {
+    render({ ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap }) {
+      renderGaugeChart(ctx, cell, rect, cs, rawHover, playing, pointerWorld, dpr, iconsMap);
+    },
+    applyOfflineFrame(cell, elapsedSec, fps) {
+      if (!cell.frames || cell.frames.length === 0) return;
+      const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
+      cell.items = fr.items;
+    },
+    isAnimating: isAnyGaugeAnimating,
   },
 };
 

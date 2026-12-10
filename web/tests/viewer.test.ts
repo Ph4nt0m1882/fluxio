@@ -1964,6 +1964,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "tex_calculator",
       "broken_barh",
       "table",
+      "gauge",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3902,6 +3903,57 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
         ["Llama 3", 14.2, true],
         ["Gemma", 9.8, false],
       ]);
+    }
+  });
+
+  it("parses unified Gauge specs (radial & bar/LCD modes) and offline frames", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_gauge",
+      rows: 1,
+      cols: 2,
+      cells: [
+        {
+          id: "g_rad",
+          kind: "gauge",
+          mode: "radial",
+          min: 0,
+          max: 100,
+          needle: true,
+          items: [{ label: "GPU", value: 78, color: "#f59e0b" }],
+          thresholds: [
+            { value: 0, color: "#22c55e" },
+            { value: 70, color: "#f59e0b" },
+            { value: 85, color: "#ef4444" },
+          ],
+          unit: "%",
+        },
+        {
+          id: "g_bar",
+          kind: "gauge",
+          mode: "bar",
+          bar_style: "lcd",
+          orientation: "h",
+          segments: 20,
+          items: [
+            { label: "CPU", value: 45, color: "#22c55e" },
+            { label: "RAM", value: 88, color: "#ef4444" },
+          ],
+        },
+      ],
+    });
+    const cRad = fig.cells[0]!;
+    const cBar = fig.cells[1]!;
+    expect(cRad.kind).toBe("gauge");
+    expect(cBar.kind).toBe("gauge");
+    if (cRad.kind === "gauge" && cBar.kind === "gauge") {
+      expect(cRad.mode).toBe("radial");
+      expect(cRad.needle).toBe(true);
+      expect(cRad.items[0]!.value).toBe(78);
+      expect(cBar.mode).toBe("bar");
+      expect(cBar.bar_style).toBe("lcd");
+      expect(cBar.segments).toBe(20);
+      expect(cBar.items).toHaveLength(2);
     }
   });
 });

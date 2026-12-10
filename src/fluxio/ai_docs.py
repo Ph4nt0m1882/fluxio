@@ -2000,6 +2000,43 @@ def _build_axline_thumb() -> Any:
     return fig
 
 
+def _build_gauge_thumb() -> Any:
+    import fluxio as fx
+
+    ths = {0: "#22c55e", 70: "#f59e0b", 85: "#ef4444"}
+    fig = fx.Figure(
+        1,
+        2,
+        title="Unified Gauge — Concentric Comparator & Retro LCD Bar",
+        size=(760, 428),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").gauge(
+        {"Target": 78, "Node A": 64, "Node B": 91, "Node C": 52},
+        min=0,
+        max=100,
+        unit="%",
+        reference="Target",
+        label="Concentric Comparator",
+    )
+    fig[0, 1].style(accent="#22c55e", accent_side="right").bar_gauge(
+        {"CPU": 48, "RAM": 74, "GPU": 91, "NVMe": 34},
+        min=0,
+        max=100,
+        unit="%",
+        bar_style="lcd",
+        thresholds=ths,
+        icons=[
+            fx.Icon.lucide("cpu", force_color="#22c55e"),
+            fx.Icon.lucide("database", force_color="#f59e0b"),
+            fx.Icon.lucide("zap", force_color="#ef4444"),
+            fx.Icon.lucide("hard-drive", force_color="#38bdf8"),
+        ],
+        label="Cluster Resources",
+    )
+    return fig
+
+
 def _build_table_thumb() -> Any:
     import fluxio as fx
 
@@ -2632,6 +2669,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Single KPI metric card supporting static values, f(t) functions, generators, and classic/reverse/text variants.",
         builder=_build_number_thumb,
+    ),
+    GalleryEntry(
+        slug="gauge",
+        title="Gauge — fig.gauge() & fig.bar_gauge()",
+        family="Indicator",
+        category="8. Indicators & KPIs",
+        accent_class="fx-emerald",
+        summary="Unified radial arc/needle gauge (mode='radial') and horizontal/vertical basic, gradient, or segmented LCD bar gauge (mode='bar') with threshold coloring & fx.Icon.",
+        builder=_build_gauge_thumb,
     ),
     GalleryEntry(
         slug="node_graph",

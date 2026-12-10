@@ -368,6 +368,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Single KPI metric card supporting static values, f(t) functions, generators, and classic/reverse/text variants.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-emerald" href="gauge/">
+    <img class="fx-gallery-thumb" src="../assets/charts/gauge.png" alt="Gauge — fig.gauge() & fig.bar_gauge()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Indicator</span>
+      <h3 class="fx-gallery-title">Gauge — fig.gauge() & fig.bar_gauge()</h3>
+      <p class="fx-gallery-desc">Unified radial arc/needle gauge (mode='radial') and horizontal/vertical basic, gradient, or segmented LCD bar gauge (mode='bar') with threshold coloring & fx.Icon.</p>
+    </div>
+  </a>
 </div>
 
 ## 10. Topology, Profiling & Cartography

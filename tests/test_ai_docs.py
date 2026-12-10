@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Documented convenience aliases mapping to their canonical unified chart slug
 CHART_METHOD_ALIASES = {
     "barh": "bar",
+    "bar_gauge": "gauge",
     "stairs": "step",
     "stackplot": "plot",
     "fill": "plot",
