@@ -426,6 +426,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Hierarchical span waterfall with collapsible tree, descriptions, clickable external links, critical-path highlighting, service legend filter, and with tr.record() profiling.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-amber" href="flame_graph/">
+    <img class="fx-gallery-thumb" src="../assets/charts/flame_graph.png" alt="FlameGraph — fig.flame_graph()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">FlameGraph — fig.flame_graph()</h3>
+      <p class="fx-gallery-desc">Interactive Flame & Icicle call-stack profiler with click-to-zoom, module/diff palettes, Ctrl+Click vscode:// source links, and built-in with fg.profile() cProfile capture.</p>
+    </div>
+  </a>
   <a class="fx-gallery-card fx-cyan" href="geomap/">
     <img class="fx-gallery-thumb" src="../assets/charts/geomap.png" alt="Geomap — fig.geomap()" />
     <div class="fx-gallery-body">

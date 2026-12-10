@@ -11,6 +11,7 @@ from .state_timeline import StateTimeline, state_timeline
 from .status_history import StatusHistory, status_history
 from .table import Table, TableColumnRef, table
 from .traces import Traces, traces, waterfall
+from .flame_graph import FlameGraph, flame_graph
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
 from .correlogram import Correlogram, acorr, xcorr
@@ -89,6 +90,7 @@ __all__ = [
     "Table",
     "TableColumnRef",
     "Traces",
+    "FlameGraph",
     "Colormesh",
     "Contour",
     "Correlogram",
@@ -154,6 +156,7 @@ __all__ = [
     "table",
     "traces",
     "waterfall",
+    "flame_graph",
     "cohere",
     "colormesh",
     "contour",

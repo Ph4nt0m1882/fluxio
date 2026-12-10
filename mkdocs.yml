@@ -111,6 +111,7 @@ nav:
       - 10. Topology, Profiling & Cartography:
           - NodeGraph (Network Topologies): charts/node_graph.md
           - Traces & Waterfall (Span Profiling): charts/traces.md
+          - FlameGraph (CPU/Memory Stacks): charts/flame_graph.md
           - Geomap (Global & 2.5D Local): charts/geomap.md
           - Tex (Equations & Proofs): charts/tex.md
           - TexCalculator (Interactive Math Input): charts/tex_calculator.md

@@ -2321,6 +2321,34 @@ def _build_radar_thumb() -> Any:
     return fig
 
 
+def _build_flame_graph_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=1,
+        title="FlameGraph & Icicle — Interactive Call-Stack Profiling (Click to Zoom)",
+        size=(960, 500),
+        theme="dark",
+    )
+    stacks = {
+        "app.main;torch.train;torch.forward;cuda.matmul": 145,
+        "app.main;torch.train;torch.forward;cuda.softmax": 35,
+        "app.main;torch.train;torch.backward;cuda.grad_matmul": 190,
+        "app.main;torch.train;optim.adamw_step": 55,
+        "app.main;io.dataloader;io.decode_jpeg": 45,
+        "app.main;io.dataloader;numpy.normalize": 20,
+    }
+    fig[0, 0].style(accent="#f59e0b", accent_side="left").flame_graph(
+        stacks,
+        direction="icicle",
+        palette="package",
+        unit="ms",
+        card_title="PyTorch Training Step — Module-Colored Icicle View",
+    )
+    return fig
+
+
 def _build_traces_thumb() -> Any:
     import fluxio as fx
 
@@ -2858,6 +2886,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-cyan",
         summary="Hierarchical span waterfall with collapsible tree, descriptions, clickable external links, critical-path highlighting, service legend filter, and with tr.record() profiling.",
         builder=_build_traces_thumb,
+    ),
+    GalleryEntry(
+        slug="flame_graph",
+        title="FlameGraph — fig.flame_graph()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-amber",
+        summary="Interactive Flame & Icicle call-stack profiler with click-to-zoom, module/diff palettes, Ctrl+Click vscode:// source links, and built-in with fg.profile() cProfile capture.",
+        builder=_build_flame_graph_thumb,
     ),
     GalleryEntry(
         slug="geomap",

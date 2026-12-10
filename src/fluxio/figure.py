@@ -23,6 +23,7 @@ from .charts import (
     StatusHistory,
     Table,
     Traces,
+    FlameGraph,
     bar_gauge as _bar_gauge_factory,
     Colormesh,
     Contour,
@@ -377,6 +378,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "candlestick",
     "traces",
     "waterfall",
+    "flame_graph",
 )
 
 
@@ -2703,6 +2705,12 @@ class Figure:
         "waterfall",
         superpose_attr="traces",
         doc="Alias of `traces()` — add a hierarchical `Traces` waterfall chart at `(row, col)`.",
+    )
+    flame_graph = _make_figure_chart_method(
+        FlameGraph,
+        "flame_graph",
+        superpose_attr="flame_graph",
+        doc="Add an interactive `FlameGraph` / Icicle chart with click-to-zoom, module coloring, diff mode, and cProfile support at `(row, col)`.",
     )
 
     def quiver(

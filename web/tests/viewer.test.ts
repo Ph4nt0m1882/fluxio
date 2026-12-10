@@ -1969,6 +1969,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "status_history",
       "candlestick",
       "traces",
+      "flame_graph",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -4161,6 +4162,52 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.spans[0]!.description).toBe("Root request");
       expect(cell.spans[1]!.status).toBe("warn");
       expect(cell.spans[1]!.on_critical_path).toBe(true);
+    }
+  });
+
+  it("parses FlameGraph / Icicle specs with module palette, diff values, and vscode links", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_fg",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_fg",
+          kind: "flame_graph",
+          direction: "icicle",
+          palette: "package",
+          unit: "ms",
+          total_value: 200,
+          max_depth: 1,
+          package_legend: [{ label: "torch", color: "#38bdf8" }],
+          frames: [
+            {
+              id: "fg_0",
+              parent_id: null,
+              name: "torch.train",
+              path: "torch.train",
+              package: "torch",
+              depth: 0,
+              x0: 0,
+              x1: 1,
+              value: 200,
+              self_value: 20,
+              pct: 100,
+              diff: null,
+              link: "vscode://file/train.py:10",
+              color: "#38bdf8",
+            },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("flame_graph");
+    if (cell.kind === "flame_graph") {
+      expect(cell.direction).toBe("icicle");
+      expect(cell.palette).toBe("package");
+      expect(cell.frames[0]!.link).toBe("vscode://file/train.py:10");
     }
   });
 });

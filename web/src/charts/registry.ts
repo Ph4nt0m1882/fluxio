@@ -15,6 +15,7 @@ import { isAnyGaugeAnimating, renderGaugeChart } from "./gauge";
 import { renderStateTimelineChart } from "./state_timeline";
 import { renderStatusHistoryChart } from "./status_history";
 import { renderTracesChart } from "./traces";
+import { renderFlameGraphChart } from "./flame_graph";
 import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -781,6 +782,11 @@ export const CHART_REGISTRY: ChartRegistryMap = {
   traces: {
     render({ ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap }) {
       renderTracesChart(ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap);
+    },
+  },
+  flame_graph: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
+      renderFlameGraphChart(ctx, cell, rect, cs, rawHover, pointerWorld);
     },
   },
 };

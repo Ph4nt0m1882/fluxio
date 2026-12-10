@@ -36,6 +36,7 @@
 - [`Ecdf` — Empirical CDF: Staircase & Points + Horizontal Segments (`fx.Ecdf` / `fx.ecdf` / `fig.ecdf()`)](charts/ecdf.md)
 - [`Errorbar` — Error Bars, Confidence Bands & 2D Uncertainty Crosses (`fx.Errorbar` / `fx.errorbar` / `fig.errorbar()`)](charts/errorbar.md)
 - [`Eventplot` — Parallel Event Raster & Burst-Rate Header (`fx.Eventplot` / `fx.eventplot` / `fig.eventplot()`)](charts/eventplot.md)
+- [`FlameGraph` — Interactive CPU/Memory Call-Stack Profiling (`fx.FlameGraph` / `fx.flame_graph` / `fig.flame_graph()`)](charts/flame_graph.md)
 - [Gauge — `fx.Gauge` / `fig.gauge()` & `fig.bar_gauge()`](charts/gauge.md)
 - [`Geomap` — Global & Local Layered Geospatial Maps (`fx.Geomap` / `fx.geomap` / `fig.geomap()`)](charts/geomap.md)
 - [`Hexbin` — 2D Honeycomb Density, `fx.Icon` Hover Zoom & 3D Basalt Columns (`fx.Hexbin` / `fx.hexbin` / `fig.hexbin()`)](charts/hexbin.md)
@@ -590,6 +591,24 @@ class Traces(Scene):
         ...
     def traces(self, spans: Any = None, **kwargs: Any) -> Traces:
         """Append spans onto an existing `Traces` grid slot."""
+        ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
+class FlameGraph(Scene):
+    """Interactive Flame Graph / Icicle Chart (`fx.FlameGraph` / `fx.flame_graph()`)."""
+    def __init__(self, stacks: Any = None, *, direction: str = 'icicle', palette: str = 'package', unit: str = 'ms', min_pct: float = 0.0, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def add_stack(self, stack: str | Sequence[str], value: float, *, package: str | None = None, diff: float | None = None, link: str | None = None) -> FlameGraph:
+        """Add one folded call stack (`'main;train;forward'` or `['main', 'train', 'forward']`)."""
+        ...
+    def profile(self, *, max_depth: int = 12) -> Iterator[FlameGraph]:
+        """Context manager that profiles real Python code via stdlib `cProfile` and populates the FlameGraph."""
+        ...
+    def flame_graph(self, stacks: Any = None, **kwargs: Any) -> FlameGraph:
+        """Append stacks onto an existing `FlameGraph` grid slot."""
         ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
 
@@ -1770,6 +1789,9 @@ class SubplotSlot:
     def waterfall(self, spans: Any = None, *, unit: str = 'ms', critical_path: bool = True, show_duration: bool = True, show_service: bool = True, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Traces:
         """Alias of `traces()` — add a hierarchical `Traces` waterfall chart at `(row, col)`."""
         ...
+    def flame_graph(self, stacks: Any = None, *, direction: str = 'icicle', palette: str = 'package', unit: str = 'ms', min_pct: float = 0.0, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> FlameGraph:
+        """Add an interactive `FlameGraph` / Icicle chart with click-to-zoom, module coloring, diff mode, and cProfile support at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -1991,6 +2013,9 @@ class Figure:
     def waterfall(self, spans: Any = None, *, unit: str = 'ms', critical_path: bool = True, show_duration: bool = True, show_service: bool = True, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Traces:
         """Alias of `traces()` — add a hierarchical `Traces` waterfall chart at `(row, col)`."""
         ...
+    def flame_graph(self, stacks: Any = None, *, direction: str = 'icicle', palette: str = 'package', unit: str = 'ms', min_pct: float = 0.0, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> FlameGraph:
+        """Add an interactive `FlameGraph` / Icicle chart with click-to-zoom, module coloring, diff mode, and cProfile support at `(row, col)`."""
+        ...
     def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, v_3d: Any = None, w_3d: Any = None, *, x: Any = None, y: Any = None, z: Any = None, w: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = 'Z', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, zlim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Any:
         """Add a 2D `Quiver` vector field (or auto-detect 3D `Quiver3D` for 6-arg `(x, y, z, u, v, w)` or 3D `(U, V, W)`)."""
         ...
@@ -2079,6 +2104,9 @@ def traces(spans: Any = None, *, unit: str = 'ms', critical_path: bool = True, s
     ...
 def waterfall(spans: Any = None, *, unit: str = 'ms', critical_path: bool = True, show_duration: bool = True, show_service: bool = True, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> Traces:
     """Alias of `fx.traces()` for hierarchical timing waterfalls."""
+    ...
+def flame_graph(stacks: Any = None, *, direction: str = 'icicle', palette: str = 'package', unit: str = 'ms', min_pct: float = 0.0, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> FlameGraph:
+    """Create a standalone interactive Flame Graph / Icicle Chart (`fx.FlameGraph`)."""
     ...
 def cohere(x: Any, y: Any = None, *, fs: float = 2.0, nfft: int = 256, noverlap: int | None = None, window: str = 'hann', detrend: str = 'mean', fmin: float | None = None, fmax: float | None = None, fill: bool = True, fill_alpha: float = 0.22, peaks: int | bool = 3, linewidth: float = 2.2, linestyle: str = 'solid', color: str | Sequence[str] | None = None, label: str | Sequence[str] | None = None, show_legend: bool | None = None, legend_pos: str = 'top', xlabel: str = 'Frequency (Hz)', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (720, 420), theme: str = 'dark', fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> CrossSpectrum:
     """Create a standalone Magnitude-Squared Coherence (`C_xy(f)`) chart between two signals."""

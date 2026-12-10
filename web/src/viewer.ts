@@ -29,6 +29,7 @@ import {
   type TableHitTarget,
 } from "./charts/table";
 import { hitTestTracesTarget, toggleTraceSpanCollapse } from "./charts/traces";
+import { hitTestFlameGraphTarget, zoomFlameGraphFrame } from "./charts/flame_graph";
 import {
   hitTestDataLink,
   hitTestUniversalLink,
@@ -670,6 +671,24 @@ export class FluxioViewer {
           openFluxioLink(linkHit.url);
           return;
         }
+        const fgHit = hitTestFlameGraphTarget(worldPt.x, worldPt.y);
+        if (fgHit) {
+          e.preventDefault();
+          if (fgHit.kind === "reset") {
+            zoomFlameGraphFrame(fgHit.cellId, null);
+            this.cellCache.clear();
+            this.scheduleDraw(true);
+          } else if (fgHit.kind === "frame") {
+            if ((e.ctrlKey || e.metaKey) && fgHit.link) {
+              openFluxioLink(fgHit.link);
+            } else {
+              zoomFlameGraphFrame(fgHit.cellId, fgHit.frameId);
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            }
+          }
+          return;
+        }
         const trHit = hitTestTracesTarget(worldPt.x, worldPt.y);
         if (trHit) {
           e.preventDefault();
@@ -963,6 +982,9 @@ export class FluxioViewer {
         const overTraces = Boolean(
           hitTestTracesTarget(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overFlame = Boolean(
+          hitTestFlameGraphTarget(this.pointerWorld.x, this.pointerWorld.y),
+        );
         const overLink = Boolean(
           hitTestUniversalLink(this.pointerWorld.x, this.pointerWorld.y),
         );
@@ -974,7 +996,7 @@ export class FluxioViewer {
         );
         this.canvas.style.cursor = overCompare
           ? "ew-resize"
-          : overDataLink || overToggle || overCalc || overTable || overTraces || overLink || overLegend
+          : overDataLink || overToggle || overCalc || overTable || overTraces || overFlame || overLink || overLegend
             ? "pointer"
             : overGraphNode
               ? "grab"

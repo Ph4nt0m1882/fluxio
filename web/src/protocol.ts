@@ -2542,6 +2542,34 @@ export interface TracesCellSpec extends BaseCellFields {
   icons?: Record<string, IconSpec>;
 }
 
+export interface FlameGraphFrameSpec {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  path: string;
+  package: string;
+  depth: number;
+  x0: number;
+  x1: number;
+  value: number;
+  self_value: number;
+  pct: number;
+  diff: number | null;
+  link: string | null;
+  color: string;
+}
+
+export interface FlameGraphCellSpec extends BaseCellFields {
+  kind: "flame_graph";
+  direction: "flame" | "icicle";
+  palette: "package" | "flame" | "diff";
+  unit: string;
+  frames: FlameGraphFrameSpec[];
+  package_legend: Array<{ label: string; color: string }>;
+  total_value: number;
+  max_depth: number;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | GaugeCellSpec
@@ -2549,6 +2577,7 @@ export type CellSpec =
   | StatusHistoryCellSpec
   | CandlestickCellSpec
   | TracesCellSpec
+  | FlameGraphCellSpec
   | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
@@ -6655,6 +6684,70 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         show_values: Boolean(item.show_values),
         cell_radius: Math.max(0, Number(item.cell_radius ?? 4)),
         icons,
+      };
+    }
+
+    if (kind === "flame_graph") {
+      const dirRaw = String(item.direction ?? "icicle").trim().toLowerCase();
+      const direction: "flame" | "icicle" =
+        dirRaw === "flame" || dirRaw === "up" || dirRaw === "bottom"
+          ? "flame"
+          : "icicle";
+      const palRaw = String(item.palette ?? "package").trim().toLowerCase();
+      const palette: "package" | "flame" | "diff" =
+        palRaw === "flame" || palRaw === "diff" ? palRaw : "package";
+      const frames: FlameGraphFrameSpec[] = Array.isArray(item.frames)
+        ? item.frames.map((fRaw, fIdx) => {
+            const fr =
+              fRaw && typeof fRaw === "object"
+                ? (fRaw as Record<string, unknown>)
+                : {};
+            return {
+              id: String(fr.id ?? `fg_${fIdx}`),
+              parent_id: typeof fr.parent_id === "string" ? fr.parent_id : null,
+              name: String(fr.name ?? `fn_${fIdx}`),
+              path: String(fr.path ?? fr.name ?? ""),
+              package: String(fr.package ?? "app"),
+              depth: Math.max(0, Number(fr.depth ?? 0)),
+              x0: Math.max(0, Math.min(1, Number(fr.x0 ?? 0))),
+              x1: Math.max(0, Math.min(1, Number(fr.x1 ?? 1))),
+              value: Math.max(0, Number(fr.value ?? 0)),
+              self_value: Math.max(0, Number(fr.self_value ?? 0)),
+              pct: Math.max(0, Number(fr.pct ?? 0)),
+              diff:
+                typeof fr.diff === "number" && Number.isFinite(fr.diff)
+                  ? fr.diff
+                  : null,
+              link:
+                typeof fr.link === "string" && fr.link.trim()
+                  ? fr.link.trim()
+                  : null,
+              color: String(fr.color ?? "#38bdf8"),
+            };
+          })
+        : [];
+      const package_legend = Array.isArray(item.package_legend)
+        ? item.package_legend.map((lRaw) => {
+            const lr =
+              lRaw && typeof lRaw === "object"
+                ? (lRaw as Record<string, unknown>)
+                : {};
+            return {
+              label: String(lr.label ?? ""),
+              color: String(lr.color ?? "#38bdf8"),
+            };
+          })
+        : [];
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "flame_graph",
+        direction,
+        palette,
+        unit: String(item.unit ?? "ms"),
+        frames,
+        package_legend,
+        total_value: Math.max(0, Number(item.total_value ?? 0)),
+        max_depth: Math.max(0, Number(item.max_depth ?? 0)),
       };
     }
 
