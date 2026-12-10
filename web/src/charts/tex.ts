@@ -300,7 +300,7 @@ function drawStretchyDelim(
   ctx.restore();
 }
 
-function drawTexAst(
+export function drawTexAst(
   ctx: CanvasRenderingContext2D,
   node: TexAstNode,
   x: number,

@@ -1941,6 +1941,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "correlogram",
       "polar",
       "tex",
+      "tex_calculator",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3640,5 +3641,64 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
     expect(settled.xMax).toBeGreaterThan(10);
     expect(settled.yMin).toBeLessThan(52);
     expect(settled.yMax).toBeGreaterThan(52);
+  });
+
+  it("parses TexCalculator specs and recomputes live edited expressions & linked functions", async () => {
+    const {
+      getLiveTexFunctionExpr,
+      recomputeTexCalculatorCell,
+    } = await import("../src/charts/tex_calculator");
+
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_calc",
+          kind: "tex_calculator",
+          add: true,
+          label: "Live Calc",
+          lines: [
+            { id: "l0", index: 0, default: "f(x) = ", edited: "5x + 2", editable: true, raw: "f(x) = 5x + 2", ast: { type: "row", items: [] } },
+            { id: "l1", index: 1, default: "f(5) = ", edited: "", editable: false, raw: "f(5) = ", ast: { type: "row", items: [] } },
+            { id: "l2", index: 2, default: "5 + 2 = ", edited: "", editable: true, raw: "5 + 2 = ", ast: { type: "row", items: [] } },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("tex_calculator");
+    if (cell.kind === "tex_calculator") {
+      recomputeTexCalculatorCell(cell);
+      expect(cell.lines[1]!.calculated).toBe("27");
+      expect(cell.lines[2]!.calculated).toBe("7");
+      expect(getLiveTexFunctionExpr("c_calc", "f")?.expr).toBe("5x + 2");
+
+      // Simulate user editing f(x) = x^2 - 1 live!
+      cell.lines[0]!.edited = "x^2 - 1";
+      cell.lines[1]!.committed = false;
+      recomputeTexCalculatorCell(cell);
+      expect(cell.lines[1]!.calculated).toBe("24");
+      expect(cell.lines[1]!.committed).toBe(false);
+      expect(getLiveTexFunctionExpr("c_calc", "f")?.expr).toBe("x^2 - 1");
+
+      // Case 1 from screenshot: Unicode superscript `32x³\times5` -> f(5) = 32 * 125 * 5 = 20000
+      cell.lines[0]!.edited = "32x³\\times5";
+      recomputeTexCalculatorCell(cell, true);
+      expect(cell.lines[1]!.calculated).toBe("20000");
+      expect(cell.lines[1]!.is_error).toBe(false);
+
+      // Case 2 from screenshot: pole / division by zero `5/x` at x = 0 -> `\text{undefined}`
+      cell.lines[0]!.edited = "5/x";
+      cell.lines[1]!.default = "f(0) = ";
+      recomputeTexCalculatorCell(cell, true);
+      expect(cell.lines[1]!.calculated).toBe("\\text{undefined}");
+      expect(cell.lines[1]!.is_error).toBe(true);
+
+      // Case 3: malformed syntax `5 *` -> `\text{error}` on definition & `\text{undefined}` on dependent eval
+      cell.lines[0]!.edited = "5 *";
+      recomputeTexCalculatorCell(cell, true);
+      expect(cell.lines[0]!.calculated).toBe("\\text{error}");
+      expect(cell.lines[0]!.is_error).toBe(true);
+      expect(cell.lines[1]!.calculated).toBe("\\text{undefined}");
+    }
   });
 });

@@ -50,6 +50,7 @@ from .charts import (
     Streamplot,
     Surface3D,
     Tex,
+    TexCalculator,
     Tricontour,
     Triplot,
     Violinplot,
@@ -342,6 +343,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "radar",
     "node_graph",
     "tex",
+    "tex_calculator",
 )
 
 
@@ -2561,6 +2563,11 @@ class Figure:
         Tex,
         "tex",
         doc="Add a `Tex` mathematical equation or multi-line LaTeX proof visual at `(row, col)`.",
+    )
+    tex_calculator = _make_figure_chart_method(
+        TexCalculator,
+        "tex_calculator",
+        doc="Add an interactive `TexCalculator` formula editor & live calculator at `(row, col)`.",
     )
 
     def quiver(

@@ -43,6 +43,7 @@ import {
 } from "./base";
 import { sampleTexFunction } from "./math_eval";
 import { getActiveTexHoverLink, type ActiveTexHoverLink } from "./tex";
+import { getLiveTexFunctionExpr } from "./tex_calculator";
 
 export interface PlotCacheMeta {
   layout: Axis2DLayout;
@@ -302,8 +303,33 @@ function computePlotBounds(cell: PlotCellSpec): AxisBounds {
   }
 
   if (!cell.stack) {
+    const xLoProbe =
+      cell.xmin !== null ? cell.xmin : cell.xlim ? cell.xlim[0] : -5;
+    const xHiProbe =
+      cell.xmax !== null ? cell.xmax : cell.xlim ? cell.xlim[1] : 5;
+    const effSeries = cell.series.map((s) => {
+      const liveFn =
+        s.source_tex_id && s.source_fn_name
+          ? getLiveTexFunctionExpr(s.source_tex_id, s.source_fn_name)
+          : null;
+      if (!liveFn) return s;
+      if (!liveFn.expr) return { x: [xLoProbe, xHiProbe], y: [0, 0] };
+      const sp = sampleTexFunction(liveFn.expr, liveFn.varName, xLoProbe, xHiProbe, 160);
+      const finY = sp.y.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+      if (finY.length < 2) return { x: [xLoProbe, xHiProbe], y: [-1, 1] };
+      // Smart asymptote clamping (e.g. 5/x, tan(x)): if extremes exceed 8x the 12%..88% core span, clamp bounds to core!
+      const q12 = finY[Math.floor(finY.length * 0.12)]!;
+      const q88 = finY[Math.floor(finY.length * 0.88)]!;
+      const coreSpan = Math.max(1e-6, q88 - q12);
+      const fullSpan = finY[finY.length - 1]! - finY[0]!;
+      if (fullSpan > coreSpan * 8) {
+        const pad = coreSpan * 0.85;
+        return { x: [xLoProbe, xHiProbe], y: [q12 - pad, q88 + pad] };
+      }
+      return sp;
+    });
     const b0 = computeAxis2DBounds(
-      [...cell.series, ...bandEquiv],
+      [...effSeries, ...bandEquiv],
       cell.xlim,
       cell.ylim,
       cell.xmin,
@@ -532,12 +558,17 @@ function drawPlotCurvesIntoArea(
   cell.series.forEach((s, idx) => {
     let rawX = s.x;
     let rawY = s.y;
-    if (s.tex_expr && s.tex_var) {
-      const sampled = sampleTexFunction(s.tex_expr, s.tex_var, bounds.xMin, bounds.xMax, 220);
-      if (sampled.x.length >= 2) {
-        rawX = sampled.x;
-        rawY = sampled.y;
-      }
+    const liveFn =
+      s.source_tex_id && s.source_fn_name
+        ? getLiveTexFunctionExpr(s.source_tex_id, s.source_fn_name)
+        : null;
+    if (liveFn && !liveFn.expr) return;
+    const effExpr = liveFn ? liveFn.expr : s.tex_expr;
+    const effVar = liveFn ? liveFn.varName : s.tex_var;
+    if (effExpr && effVar) {
+      const sampled = sampleTexFunction(effExpr, effVar, bounds.xMin, bounds.xMax, 240);
+      rawX = sampled.x;
+      rawY = sampled.y;
     }
     const n = Math.min(rawX.length, rawY.length);
     if (n === 0) return;
@@ -553,98 +584,110 @@ function drawPlotCurvesIntoArea(
       s.source_fn_name === texLink.fnName;
     const dimAlpha = anySeriesLinkedToActiveTex && !isTexHighlighted ? 0.32 : 1.0;
 
-    const pts: Array<{ x: number; y: number }> = [];
+    // Split on NaN breaks so vertical asymptotes (e.g. 5/x, tan(x)) never draw a vertical spike across the pole!
+    const runs: Array<Array<{ x: number; y: number }>> = [];
+    let curRun: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < n; i++) {
       const xv = rawX[i]!;
       const yv = rawY[i]!;
-      if (!Number.isFinite(xv) || !Number.isFinite(yv)) continue;
-      pts.push({
+      if (!Number.isFinite(xv) || !Number.isFinite(yv)) {
+        if (curRun.length > 0) {
+          runs.push(curRun);
+          curRun = [];
+        }
+        continue;
+      }
+      curRun.push({
         x: dataToCanvasX(xv, area, bounds),
         y: dataToCanvasY(yv, area, bounds),
       });
     }
-    if (pts.length === 0) return;
+    if (curRun.length > 0) runs.push(curRun);
+    if (runs.length === 0) return;
 
     ctx.save();
     if (dimAlpha < 0.99) ctx.globalAlpha *= dimAlpha;
 
-    if (s.fill_alpha > 0 && pts.length >= 2) {
-      ctx.beginPath();
-      ctx.moveTo(pts[0]!.x, baselineY);
-      for (const pt of pts) {
-        ctx.lineTo(pt.x, pt.y);
-      }
-      ctx.lineTo(pts[pts.length - 1]!.x, baselineY);
-      ctx.closePath();
-
-      const effFillAlpha = isTexHighlighted ? Math.min(0.32, s.fill_alpha * 1.7) : s.fill_alpha;
-      if (cell.dynamic && area.width * area.height > 240_000) {
-        ctx.fillStyle = rgbaString(baseColor, effFillAlpha * 0.62);
-      } else {
-        let minCanvasY = pts[0]!.y;
+    for (const pts of runs) {
+      if (s.fill_alpha > 0 && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0]!.x, baselineY);
         for (const pt of pts) {
-          if (pt.y < minCanvasY) minCanvasY = pt.y;
+          ctx.lineTo(pt.x, pt.y);
         }
-        const grad = ctx.createLinearGradient(0, minCanvasY, 0, baselineY);
-        grad.addColorStop(0, rgbaString(baseColor, effFillAlpha));
-        grad.addColorStop(1, rgbaString(baseColor, 0));
-        ctx.fillStyle = grad;
-      }
-      ctx.fill();
-    }
+        ctx.lineTo(pts[pts.length - 1]!.x, baselineY);
+        ctx.closePath();
 
-    if (isTexHighlighted && pts.length >= 2) {
-      ctx.beginPath();
-      ctx.moveTo(pts[0]!.x, pts[0]!.y);
-      for (let i = 1; i < pts.length; i++) {
-        ctx.lineTo(pts[i]!.x, pts[i]!.y);
-      }
-      ctx.strokeStyle = rgbaString(baseColor, 0.32);
-      ctx.lineWidth = Math.max(6, (s.linewidth + 5.5) * strokeScale);
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      ctx.stroke();
-    }
-
-    ctx.beginPath();
-    if (s.linestyle === "dashed") {
-      ctx.setLineDash([7 * strokeScale, 5 * strokeScale]);
-    } else if (s.linestyle === "dotted") {
-      ctx.setLineDash([2.2 * strokeScale, 4 * strokeScale]);
-    } else {
-      ctx.setLineDash([]);
-    }
-
-    ctx.moveTo(pts[0]!.x, pts[0]!.y);
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineTo(pts[i]!.x, pts[i]!.y);
-    }
-    ctx.strokeStyle = baseColor;
-    ctx.lineWidth = Math.max(
-      1,
-      (isTexHighlighted ? s.linewidth + 1.4 : s.linewidth) * strokeScale,
-    );
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (s.marker) {
-      const r = (s.marker === "circle" ? 3.5 : 2.8) * strokeScale;
-      ctx.beginPath();
-      for (const pt of pts) {
-        ctx.moveTo(pt.x + r, pt.y);
-        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-      }
-      if (s.marker === "circle") {
-        ctx.fillStyle = cs.variant === "reverse" ? cs.accent : "#0f172a";
+        const effFillAlpha = isTexHighlighted ? Math.min(0.32, s.fill_alpha * 1.7) : s.fill_alpha;
+        if (cell.dynamic && area.width * area.height > 240_000) {
+          ctx.fillStyle = rgbaString(baseColor, effFillAlpha * 0.62);
+        } else {
+          let minCanvasY = pts[0]!.y;
+          for (const pt of pts) {
+            if (pt.y < minCanvasY) minCanvasY = pt.y;
+          }
+          const grad = ctx.createLinearGradient(0, minCanvasY, 0, baselineY);
+          grad.addColorStop(0, rgbaString(baseColor, effFillAlpha));
+          grad.addColorStop(1, rgbaString(baseColor, 0));
+          ctx.fillStyle = grad;
+        }
         ctx.fill();
-        ctx.lineWidth = 1.8 * strokeScale;
-        ctx.strokeStyle = baseColor;
+      }
+
+      if (isTexHighlighted && pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0]!.x, pts[0]!.y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i]!.x, pts[i]!.y);
+        }
+        ctx.strokeStyle = rgbaString(baseColor, 0.32);
+        ctx.lineWidth = Math.max(6, (s.linewidth + 5.5) * strokeScale);
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
         ctx.stroke();
-      } else {
-        ctx.fillStyle = baseColor;
-        ctx.fill();
+      }
+
+      if (pts.length >= 2) {
+        ctx.beginPath();
+        if (s.linestyle === "dashed") {
+          ctx.setLineDash([7 * strokeScale, 5 * strokeScale]);
+        } else if (s.linestyle === "dotted") {
+          ctx.setLineDash([2.2 * strokeScale, 4 * strokeScale]);
+        } else {
+          ctx.setLineDash([]);
+        }
+        ctx.moveTo(pts[0]!.x, pts[0]!.y);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i]!.x, pts[i]!.y);
+        }
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = Math.max(
+          1,
+          (isTexHighlighted ? s.linewidth + 1.4 : s.linewidth) * strokeScale,
+        );
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (s.marker) {
+        const r = (s.marker === "circle" ? 3.5 : 2.8) * strokeScale;
+        ctx.beginPath();
+        for (const pt of pts) {
+          ctx.moveTo(pt.x + r, pt.y);
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        }
+        if (s.marker === "circle") {
+          ctx.fillStyle = cs.variant === "reverse" ? cs.accent : "#0f172a";
+          ctx.fill();
+          ctx.lineWidth = 1.8 * strokeScale;
+          ctx.strokeStyle = baseColor;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = baseColor;
+          ctx.fill();
+        }
       }
     }
     ctx.restore();
@@ -977,9 +1020,15 @@ function renderLinkedTexEvalTooltip(
       cs.variant === "reverse" && sIdx === 0 && !sr.color
         ? cs.reverse_ink
         : pickSeriesColor(sr.color, sIdx, cs.accent);
+    const liveFn =
+      sr.source_tex_id && sr.source_fn_name
+        ? getLiveTexFunctionExpr(sr.source_tex_id, sr.source_fn_name)
+        : null;
+    const effExpr = liveFn ? liveFn.expr : sr.tex_expr;
+    const effVar = liveFn ? liveFn.varName : sr.tex_var;
     const pts =
-      sr.tex_expr && sr.tex_var
-        ? sampleTexFunction(sr.tex_expr, sr.tex_var, lo, hi, 100)
+      effExpr && effVar
+        ? sampleTexFunction(effExpr, effVar, lo, hi, 100)
         : {
             x: sr.x.filter((xv) => xv >= lo && xv <= hi),
             y: sr.y.filter((_, i) => (sr.x[i] ?? NaN) >= lo && (sr.x[i] ?? NaN) <= hi),
@@ -1112,15 +1161,24 @@ export function renderPlotChart(
   const hasLinkedTex = cell.series.some((s) => Boolean(s.source_tex_id));
   const panEnabled = hasInfiniteAnalyticThresholds(cell.thresholds) || hasLinkedTex;
   const texLink = hasLinkedTex ? getActiveTexHoverLink() : null;
+  const liveExprSig = hasLinkedTex
+    ? cell.series
+        .map((s) =>
+          s.source_tex_id && s.source_fn_name
+            ? (getLiveTexFunctionExpr(s.source_tex_id, s.source_fn_name)?.expr ?? s.tex_expr ?? "")
+            : "",
+        )
+        .join("|")
+    : "";
   const texLinkKey =
-    texLink &&
+    (texLink &&
     cell.series.some(
       (s) =>
         s.source_tex_id === texLink.texCellId &&
         s.source_fn_name === texLink.fnName,
     )
-      ? `${texLink.kind}:${texLink.fnName}:${texLink.x ?? ""}`
-      : "none";
+      ? `${texLink.kind}:${texLink.fnName}:${texLink.x ?? ""}:${texLink.a ?? ""}`
+      : "none") + `|${liveExprSig}`;
   let bounds: AxisBounds = applyAxis2DPanZoom(
     cell.id,
     computePlotBounds(cell),

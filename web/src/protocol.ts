@@ -2255,6 +2255,26 @@ export interface TexCellSpec extends BaseCellFields {
   frames: TexFrameSpec[] | null;
 }
 
+export interface TexCalculatorLineSpec extends TexLineSpec {
+  default: string;
+  edited: string;
+  editable: boolean;
+  calculated: string | null;
+  is_error?: boolean;
+  committed: boolean;
+  user_added: boolean;
+}
+
+export interface TexCalculatorCellSpec extends BaseCellFields {
+  kind: "tex_calculator";
+  add: boolean;
+  align: "left" | "center" | "right";
+  font_size: number;
+  line_spacing: number;
+  numbered: boolean;
+  lines: TexCalculatorLineSpec[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -2295,7 +2315,8 @@ export type CellSpec =
   | CrossSpectrumCellSpec
   | CorrelogramCellSpec
   | PolarCellSpec
-  | TexCellSpec;
+  | TexCellSpec
+  | TexCalculatorCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -5816,7 +5837,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
-    if (kind === "tex") {
+    if (kind === "tex" || kind === "tex_calculator") {
       const parseTexNode = (rawNode: unknown): TexAstNode => {
         if (!rawNode || typeof rawNode !== "object") return { type: "row", items: [] };
         const n = rawNode as Record<string, unknown>;
@@ -5978,6 +5999,34 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
             return { lines: parseTexLines(f.lines) };
           })
         : null;
+      if (kind === "tex_calculator") {
+        const rawLines = Array.isArray(item.lines) ? item.lines : [];
+        const baseLines = parseTexLines(rawLines);
+        const calcLines: TexCalculatorLineSpec[] = baseLines.map((bl, li) => {
+          const o = (rawLines[li] && typeof rawLines[li] === "object"
+            ? rawLines[li]
+            : {}) as Record<string, unknown>;
+          return {
+            ...bl,
+            default: String(o.default ?? bl.raw),
+            edited: String(o.edited ?? ""),
+            editable: o.editable !== false,
+            calculated: typeof o.calculated === "string" ? o.calculated : null,
+            committed: o.committed !== false,
+            user_added: Boolean(o.user_added),
+          };
+        });
+        return {
+          ...parseBaseCellFields(item, idx, styleObj),
+          kind: "tex_calculator",
+          add: item.add !== false,
+          align,
+          font_size: Math.max(10, Math.min(64, Number(item.font_size ?? 20))),
+          line_spacing: Math.max(1.1, Math.min(3.0, Number(item.line_spacing ?? 1.65))),
+          numbered: Boolean(item.numbered),
+          lines: calcLines,
+        };
+      }
       return {
         ...parseBaseCellFields(item, idx, styleObj),
         kind: "tex",

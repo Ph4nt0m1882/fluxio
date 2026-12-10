@@ -381,4 +381,12 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Zero-dependency LaTeX mathematical equation, matrix, and multi-line step-by-step proof renderer across Canvas, PNG, SVG, and Terminal.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-blue" href="tex_calculator/">
+    <img class="fx-gallery-thumb" src="../assets/charts/tex_calculator.png" alt="TexCalculator — fig.tex_calculator()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">TexCalculator — fig.tex_calculator()</h3>
+      <p class="fx-gallery-desc">Interactive LaTeX formula editor & live calculator (default, edited, calculated, add=True) with 60 FPS reactive linking to Plot.</p>
+    </div>
+  </a>
 </div>

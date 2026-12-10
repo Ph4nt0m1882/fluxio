@@ -105,6 +105,7 @@ nav:
           - NodeGraph (Network Topologies): charts/node_graph.md
           - Geomap (Global & 2.5D Local): charts/geomap.md
           - Tex (Equations & Proofs): charts/tex.md
+          - TexCalculator (Interactive Math Input): charts/tex_calculator.md
   - AI & LLM:
       - Chatbot & Prompting Guide: ai-integration.md
       - llms.txt (Compact): llms.txt

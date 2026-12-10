@@ -2038,6 +2038,38 @@ def _build_tex_thumb() -> Any:
     return fig
 
 
+def _build_tex_calculator_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Interactive TexCalculator <-> Live Plot",
+        size=(760, 428),
+        theme="dark",
+    )
+    calc = fig[0, 0].style(accent="#38bdf8", accent_side="left").tex_calculator(
+        [
+            (r"f(x) = ", True, "0.5x^2 - 2"),
+            (r"f(0) = ", False),
+            (r"f(3) = ", False),
+            (r"\int_0^3 f(x)\,dx = ", False),
+        ],
+        add=True,
+        label="Edit f(x) Live",
+        font_size=18.0,
+    )
+    fig[0, 1].style(accent="#10b981", accent_side="right").plot(
+        calc,
+        xlim=(-4.0, 4.0),
+        color="#38bdf8",
+        card_title="Reactive Linked Curve",
+        xlabel="x",
+        ylabel="f(x)",
+    )
+    return fig
+
+
 def _build_radar_thumb() -> Any:
     import fluxio as fx
 
@@ -2541,6 +2573,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="Zero-dependency LaTeX mathematical equation, matrix, and multi-line step-by-step proof renderer across Canvas, PNG, SVG, and Terminal.",
         builder=_build_tex_thumb,
+    ),
+    GalleryEntry(
+        slug="tex_calculator",
+        title="TexCalculator — fig.tex_calculator()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-blue",
+        summary="Interactive LaTeX formula editor & live calculator (default, edited, calculated, add=True) with 60 FPS reactive linking to Plot.",
+        builder=_build_tex_calculator_thumb,
     ),
 )
 

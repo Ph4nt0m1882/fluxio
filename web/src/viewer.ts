@@ -11,6 +11,11 @@ import {
 } from "./charts/axis2d";
 import { consumeTexHoverChanged, setActiveTexHoverLink } from "./charts/tex";
 import {
+  hitTestTexCalculatorTarget,
+  recomputeTexCalculatorCell,
+} from "./charts/tex_calculator";
+import { parseTexAstClient } from "./charts/tex_parser";
+import {
   hitTestField2DToggle,
   isAnyField2DCameraAnimating,
   isField2DCellIn3D,
@@ -207,6 +212,57 @@ const VIEWER_CSS = `
 }
 .fx-toast.fx-visible {
   opacity: 1;
+}
+.fx-calc-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  z-index: 20;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  color: #f8fafc;
+  max-width: calc(100% - 28px);
+}
+.fx-calc-prefix {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  font-weight: 700;
+  white-space: pre;
+}
+.fx-calc-input {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  min-width: 180px;
+  outline: none;
+}
+.fx-calc-input:focus {
+  border-color: #38bdf8;
+}
+.fx-calc-ok {
+  border: none;
+  border-radius: 6px;
+  background: #38bdf8;
+  color: #090d16;
+  font-weight: 700;
+  font-size: 11.5px;
+  padding: 5px 10px;
+  cursor: pointer;
 }
 .fx-loupe-bar {
   position: absolute;
@@ -572,6 +628,44 @@ export class FluxioViewer {
           this.scheduleDraw(true);
           return;
         }
+        const calcHit = hitTestTexCalculatorTarget(worldPt.x, worldPt.y);
+        if (calcHit) {
+          e.preventDefault();
+          const cCell = this.spec.cells.find((c) => c.id === calcHit.cellId);
+          if (cCell && cCell.kind === "tex_calculator") {
+            if (calcHit.kind === "delete" && cCell.lines[calcHit.lineIndex]?.user_added) {
+              cCell.lines.splice(calcHit.lineIndex, 1);
+              recomputeTexCalculatorCell(cCell);
+              this.cellCache.clear();
+              this.scheduleDraw(true);
+            } else if (calcHit.kind === "add" && cCell.add) {
+              const newIdx = cCell.lines.length;
+              cCell.lines.push({
+                id: `calc_user_${Date.now()}_${newIdx}`,
+                index: newIdx,
+                default: "",
+                edited: "",
+                editable: true,
+                calculated: null,
+                committed: false,
+                user_added: true,
+                raw: "",
+                display_raw: "",
+                ast: parseTexAstClient(""),
+                semantic: null,
+                note: "",
+                color: null,
+                highlighted: false,
+              });
+              recomputeTexCalculatorCell(cCell);
+              this.openTexCalculatorBar(cCell.id, newIdx);
+              this.scheduleDraw(true);
+            } else if (calcHit.kind === "line") {
+              this.openTexCalculatorBar(cCell.id, calcHit.lineIndex);
+            }
+          }
+          return;
+        }
         const spHit = hitTestSpecgramScrollbar(worldPt.x, worldPt.y);
         if (spHit) {
           if (spHit.part === "track") {
@@ -750,11 +844,14 @@ export class FluxioViewer {
         const overToggle = Boolean(
           hitTestField2DToggle(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overCalc = Boolean(
+          hitTestTexCalculatorTarget(this.pointerWorld.x, this.pointerWorld.y),
+        );
         this.canvas.style.cursor = overCompare
           ? "ew-resize"
           : overGraphNode
             ? "grab"
-            : overToggle
+            : overToggle || overCalc
               ? "pointer"
               : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
@@ -1022,6 +1119,94 @@ export class FluxioViewer {
     } else {
       document.exitFullscreen?.().catch(() => {});
     }
+  }
+
+  private calcBarEl: HTMLDivElement | null = null;
+
+  private closeTexCalculatorBar(commit = true): void {
+    if (this.calcBarEl) {
+      const cellId = this.calcBarEl.dataset.cellId;
+      if (commit && cellId) {
+        const c = this.spec.cells.find((it) => it.id === cellId);
+        if (c && c.kind === "tex_calculator") {
+          for (const ln of c.lines) ln.committed = true;
+          recomputeTexCalculatorCell(c);
+        }
+      }
+      this.calcBarEl.remove();
+      this.calcBarEl = null;
+      this.cellCache.clear();
+      this.scheduleDraw(true);
+    }
+  }
+
+  private openTexCalculatorBar(cellId: string, lineIndex: number): void {
+    this.closeTexCalculatorBar(true);
+    const cell = this.spec.cells.find((c) => c.id === cellId);
+    if (!cell || cell.kind !== "tex_calculator") return;
+    const line = cell.lines[lineIndex];
+    if (!line || !line.editable) return;
+
+    const bar = document.createElement("div");
+    bar.className = "fx-calc-bar";
+    bar.dataset.cellId = cellId;
+
+    if (line.default) {
+      const pref = document.createElement("span");
+      pref.className = "fx-calc-prefix";
+      pref.textContent = line.default;
+      bar.appendChild(pref);
+    }
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "fx-calc-input";
+    input.value = line.edited;
+    input.placeholder = line.default ? "type expression…" : "e.g. f(3) =  or  5 + 2 =";
+    bar.appendChild(input);
+
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.className = "fx-calc-ok";
+    okBtn.textContent = "↵";
+    okBtn.title = "Commit (Enter)";
+    bar.appendChild(okBtn);
+
+    const syncLive = (committed: boolean): void => {
+      line.edited = input.value;
+      for (const ln of cell.lines) ln.committed = committed;
+      recomputeTexCalculatorCell(cell, true);
+      this.cellCache.clear();
+      this.scheduleDraw(true);
+    };
+
+    input.addEventListener("input", () => syncLive(false));
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        syncLive(true);
+        this.closeTexCalculatorBar(true);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        this.closeTexCalculatorBar(true);
+      }
+    });
+    input.addEventListener("keyup", (ev) => ev.stopPropagation());
+    input.addEventListener("keypress", (ev) => ev.stopPropagation());
+    okBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      syncLive(true);
+      this.closeTexCalculatorBar(true);
+    });
+    bar.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+
+    this.root.appendChild(bar);
+    this.calcBarEl = bar;
+    window.setTimeout(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }, 0);
   }
 
   private showToast(text: string): void {

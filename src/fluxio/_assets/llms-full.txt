@@ -1173,6 +1173,38 @@ class Tex(Scene):
     def to_dict(self, *, theme_dict: dict[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
     def tick_payload(self, t: float, step_index: int | None = None) -> dict[str, Any]: ...
 
+class TexCalculator(Scene):
+    """Interactive LaTeX formula editor & live calculator (`default`, `edited`, `calculated`)."""
+    def __init__(self, lines: str | Sequence[TexCalculatorLineInput] = (('', True, ''),), *, add: bool = True, label: str = '', align: str = 'left', font_size: float = 20.0, line_spacing: float = 1.65, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, color: str | None = None, style: dict[str, Any] | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    @property
+    def default(self) -> list[str]: ...
+    @property
+    def edited(self) -> list[str]: ...
+    @property
+    def calculated(self) -> list[float | None]: ...
+    @property
+    def functions(self) -> dict[str, Callable[[float], float]]: ...
+    @property
+    def fn_definitions(self) -> dict[str, tuple[str, str, Callable[[float], float]]]: ...
+    @property
+    def fn2d_definitions(self) -> dict[str, tuple[str, str, str, Callable[[float, float], float]]]: ...
+    @property
+    def sequences(self) -> dict[str, tuple[str, Callable[[int], float]]]: ...
+    @property
+    def points(self) -> dict[str, tuple[float, float]]: ...
+    @property
+    def polygons(self) -> dict[str, list[tuple[str, float, float]]]: ...
+    @property
+    def matrices(self) -> dict[str, list[list[float]]]: ...
+    @property
+    def vector_fields(self) -> dict[str, tuple[str, str, str, str, Callable[[float, float], tuple[float, float]]]]: ...
+    def sample_points(self) -> list[tuple[str, float, float]]: ...
+    def to_dict(self, *, theme_dict: dict[str, Any] | None = None, t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
 class Tricontour(Field2D):
     """Unstructured 2D triangular contour isolines (`tricontour`) and filled bands (`tricontourf`)."""
     def __init__(self, x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> None:
@@ -1463,6 +1495,9 @@ class SubplotSlot:
     def tex(self, content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Tex:
         """Add a `Tex` mathematical equation or multi-line LaTeX proof visual at `(row, col)`."""
         ...
+    def tex_calculator(self, lines: str | Sequence[TexCalculatorLineInput] = (('', True, ''),), *, add: bool = True, label: str = '', align: str = 'left', font_size: float = 20.0, line_spacing: float = 1.65, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> TexCalculator:
+        """Add an interactive `TexCalculator` formula editor & live calculator at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -1653,6 +1688,9 @@ class Figure:
         ...
     def tex(self, content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Tex:
         """Add a `Tex` mathematical equation or multi-line LaTeX proof visual at `(row, col)`."""
+        ...
+    def tex_calculator(self, lines: str | Sequence[TexCalculatorLineInput] = (('', True, ''),), *, add: bool = True, label: str = '', align: str = 'left', font_size: float = 20.0, line_spacing: float = 1.65, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> TexCalculator:
+        """Add an interactive `TexCalculator` formula editor & live calculator at `(row, col)`."""
         ...
     def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, v_3d: Any = None, w_3d: Any = None, *, x: Any = None, y: Any = None, z: Any = None, w: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = 'Z', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, zlim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Any:
         """Add a 2D `Quiver` vector field (or auto-detect 3D `Quiver3D` for 6-arg `(x, y, z, u, v, w)` or 3D `(U, V, W)`)."""
@@ -1856,6 +1894,9 @@ def surface(z_or_x: Any, y: Any = None, z: Any = None, *, x: Sequence[float] | N
     ...
 def tex(content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, style: dict[str, Any] | None = None, description: str = '') -> Tex:
     """Create a standalone `Tex` mathematical equation or multi-line proof visual."""
+    ...
+def tex_calculator(lines: str | Sequence[TexCalculatorLineInput] = (('', True, ''),), *, add: bool = True, label: str = '', align: str = 'left', font_size: float = 20.0, line_spacing: float = 1.65, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, color: str | None = None, style: dict[str, Any] | None = None, description: str = '') -> TexCalculator:
+    """Create a standalone interactive `TexCalculator` formula editor & live calculator."""
     ...
 def tricontour(x: Any, y: Any = None, z: Any = None, triangles: Sequence[Sequence[int]] | None = None, *, levels: int | Sequence[float] = 10, fill: bool = False, lines: bool | None = None, clabel: bool = False, show_mesh: bool = False, show_points: bool = False, cmap: str = 'viridis', line_color: str | None = None, linewidth: float = 1.5, alpha: float = 0.92, vmin: float | None = None, vmax: float | None = None, colorbar: bool = True, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, show_grid: bool = True, card_title: str = '', card_subtitle: str = '', title: str = '', theme: str = 'dark', size: tuple[int, int] = (720, 440), fps: int = 20, no_bg: bool = False, frameless: bool = False) -> Tricontour:
     """Create a standalone 2D `Tricontour` isoline chart on unstructured triangular data."""
@@ -6040,6 +6081,43 @@ eq = fig[0, 0].tex(
 fig[0, 1].plot(eq, xlim=(-2, 6), card_title="Live Linked Curve", xlabel="x", ylabel="f(x)")
 fig.show()
 ```
+
+---
+
+<!-- source: docs/charts/tex_calculator.md -->
+
+# TexCalculator — `fx.tex_calculator()` & `fig.tex_calculator()`
+
+Interactive LaTeX formula editor & live calculator with a 3-state model (`default`, `edited`, `calculated`), optional line-addition (`add=True`), muted live preview while typing, solid ink on commit, and **60 FPS reactive linking to `Plot`**.
+
+## Quick Start
+
+```python
+import fluxio as fx
+
+fig = fx.Figure(rows=1, cols=2, title="Live TexCalculator <-> Plot", size=(940, 440))
+
+calc = fig[0, 0].tex_calculator(
+    [
+        (r"f(x) = ", True, "0.5x^2 - 2"),  # locked prefix `f(x) = `, user edits RHS
+        (r"f(0) = ", False),                # auto-calculated live from f(x)
+        (r"f(3) = ", False),                # auto-calculated live from f(x)
+        (r"\int_0^3 f(x)\,dx = ", False),   # live definite integral!
+    ],
+    add=True,                               # allow user to add/remove custom lines
+    label="Click f(x) to Edit Live",
+)
+
+fig[0, 1].plot(calc, xlim=(-4.5, 4.5), color="#38bdf8", card_title="Live Linked Curve", xlabel="x", ylabel="f(x)")
+fig.show()
+```
+
+## 3-State Line Model
+
+- **`default`**: developer-imposed minimum TeX prefix (cannot be erased by the user).
+- **`edited`**: user-typed suffix after `default`.
+- **`calculated`**: live-evaluated result (`f(5) =` → `27`, `5 + 2 =` → `7`, `\int_0^3 f(x)\,dx =` → `...`), shown in **muted gray** while actively typing and committed to **full solid ink** on `Enter` / validation.
+- **`add=True | False`**: controls whether the `+ Add line` button is displayed so users can append/delete their own lines.
 
 ---
 

@@ -43,6 +43,7 @@ import { renderStepChart } from "./step";
 import { renderStreamplotChart } from "./streamplot";
 import { renderSurface3DChart } from "./surface3d";
 import { renderTexChart } from "./tex";
+import { renderTexCalculatorChart } from "./tex_calculator";
 import { renderTricontourChart } from "./tricontour";
 import { renderTriplotChart } from "./triplot";
 import { renderViolinplotChart } from "./violinplot";
@@ -724,6 +725,11 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       if (!cell.frames || cell.frames.length === 0) return;
       const fr = cell.frames[Math.floor(elapsedSec * fps) % cell.frames.length]!;
       cell.lines = fr.lines;
+    },
+  },
+  tex_calculator: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
+      renderTexCalculatorChart(ctx, cell, rect, cs, rawHover, pointerWorld);
     },
   },
 };

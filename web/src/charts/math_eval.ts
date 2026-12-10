@@ -35,8 +35,39 @@ const BUILTIN_CONSTS: Record<string, number> = {
   tau: Math.PI * 2,
 };
 
+const SUPERSCRIPT_DIGITS: Record<string, string> = {
+  "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4",
+  "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+  "⁺": "+", "⁻": "-",
+};
+
+export function normalizeUnicodeMath(raw: string): string {
+  // Convert Unicode superscript runs like `x³` or `x⁻¹²` into `x^{3}` / `x^{-12}`
+  let out = "";
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i]!;
+    if (ch in SUPERSCRIPT_DIGITS) {
+      let sup = "";
+      while (i < raw.length && raw[i]! in SUPERSCRIPT_DIGITS) {
+        sup += SUPERSCRIPT_DIGITS[raw[i]!]!;
+        i++;
+      }
+      out += `^{${sup}}`;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out
+    .replace(/−/g, "-")
+    .replace(/·|×|∗/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/π/g, "\\pi ");
+}
+
 function tokenizeMath(src: string): Token[] {
-  const s = src.replace(/−/g, "-").replace(/·/g, "*").replace(/×/g, "*");
+  const s = normalizeUnicodeMath(src);
   const out: Token[] = [];
   let i = 0;
   const n = s.length;
@@ -61,7 +92,7 @@ function tokenizeMath(src: string): Token[] {
       if (cmd === "left" || cmd === "right" || cmd === "quad" || cmd === "qquad" || cmd === "displaystyle") {
         continue;
       }
-      if (cmd === "cdot" || cmd === "times") out.push({ kind: "OP", val: "*" });
+      if (cmd === "cdot" || cmd === "times" || cmd === "ast") out.push({ kind: "OP", val: "*" });
       else if (cmd === "div") out.push({ kind: "OP", val: "/" });
       else out.push({ kind: "CMD", val: cmd });
       continue;
@@ -91,7 +122,11 @@ function tokenizeMath(src: string): Token[] {
     }
     if ("+-*/^(){}[],|".includes(c)) {
       out.push({ kind: "OP", val: c });
+      i++;
+      continue;
     }
+    // Unknown stray character -> emit invalid token so parser rejects malformed input
+    out.push({ kind: "CMD", val: `__invalid_${c}` });
     i++;
   }
   return out;
@@ -131,7 +166,10 @@ class MathParser {
   }
 
   parse(): number {
-    return this.parseAdd();
+    if (this.tokens.length === 0) return NaN;
+    const v = this.parseAdd();
+    if (this.pos < this.tokens.length) return NaN;
+    return v;
   }
 
   private parseAdd(): number {
@@ -191,15 +229,21 @@ class MathParser {
     return base;
   }
 
+  private matchRequiredOp(op: string): boolean {
+    if (this.matchOp(op)) return true;
+    this.pos = this.tokens.length + 1;
+    return false;
+  }
+
   private parseGroupArg(): number {
     if (this.matchOp("{")) {
       const v = this.parseAdd();
-      this.matchOp("}");
+      if (!this.matchRequiredOp("}")) return NaN;
       return v;
     }
     if (this.matchOp("(")) {
       const v = this.parseAdd();
-      this.matchOp(")");
+      if (!this.matchRequiredOp(")")) return NaN;
       return v;
     }
     return this.parsePrimary();
@@ -215,19 +259,19 @@ class MathParser {
     if (t.kind === "OP" && t.val === "(") {
       this.consume();
       const v = this.parseAdd();
-      this.matchOp(")");
+      if (!this.matchOp(")")) return NaN;
       return v;
     }
     if (t.kind === "OP" && t.val === "{") {
       this.consume();
       const v = this.parseAdd();
-      this.matchOp("}");
+      if (!this.matchOp("}")) return NaN;
       return v;
     }
     if (t.kind === "OP" && t.val === "|") {
       this.consume();
       const v = Math.abs(this.parseAdd());
-      this.matchOp("|");
+      if (!this.matchOp("|")) return NaN;
       return v;
     }
     if (t.kind === "CMD") {
@@ -287,12 +331,35 @@ export function evalTexMath(
   }
 }
 
+export function checkTexMathSyntax(
+  expr: string,
+  allowedVars: string[] = [],
+  userFuncs: Record<string, (x: number) => number> = {},
+): boolean {
+  if (!expr.trim()) return false;
+  const probeEnv: Record<string, number> = {};
+  for (const v of allowedVars) probeEnv[v] = 1.37;
+  const tokens = tokenizeMath(expr);
+  if (tokens.length === 0) return false;
+  // Reject unknown commands or unbound variables (even if evaluation at 1.37 happened to divide by 0, Infinity is still syntactically valid!)
+  const p = new MathParser(expr, probeEnv, userFuncs);
+  const res = p.parse();
+  if (!Number.isNaN(res)) return true;
+  // Could be NaN due to domain at 1.37 (e.g. sqrt(-x)); try -1.37 and 0.5
+  for (const testVal of [-1.37, 0.5, 2.5]) {
+    for (const v of allowedVars) probeEnv[v] = testVal;
+    const r2 = new MathParser(expr, probeEnv, userFuncs).parse();
+    if (!Number.isNaN(r2)) return true;
+  }
+  return false;
+}
+
 export function sampleTexFunction(
   expr: string,
   varName: string,
   xMin: number,
   xMax: number,
-  nPoints = 220,
+  nPoints = 240,
 ): { x: number[]; y: number[] } {
   const xs: number[] = [];
   const ys: number[] = [];
@@ -301,14 +368,46 @@ export function sampleTexFunction(
   }
   const n = Math.max(16, nPoints);
   const env: Record<string, number> = {};
+  const rawPts: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < n; i++) {
     const xv = xMin + (xMax - xMin) * (i / (n - 1));
     env[varName] = xv;
     const yv = evalTexMath(expr, env);
-    if (Number.isFinite(yv)) {
-      xs.push(xv);
-      ys.push(yv);
+    rawPts.push({ x: xv, y: Number.isFinite(yv) && Math.abs(yv) < 1e12 ? yv : NaN });
+  }
+
+  // Estimate typical finite vertical scale so we can split vertical asymptotes (e.g. 5/x, tan(x)) cleanly with NaN breaks!
+  const finiteAbs = rawPts
+    .map((p) => Math.abs(p.y))
+    .filter((v) => Number.isFinite(v))
+    .sort((a, b) => a - b);
+  const p85 = finiteAbs.length > 0 ? finiteAbs[Math.floor(finiteAbs.length * 0.85)]! : 1;
+  const jumpThresh = Math.max(10, p85 * 6);
+
+  for (let i = 0; i < rawPts.length; i++) {
+    const cur = rawPts[i]!;
+    if (i > 0) {
+      const prev = rawPts[i - 1]!;
+      if (
+        Number.isFinite(prev.y) &&
+        Number.isFinite(cur.y) &&
+        prev.y * cur.y < 0 &&
+        Math.abs(cur.y - prev.y) > jumpThresh
+      ) {
+        // Verify pole by probing midpoint: if midpoint blows up or is non-finite, insert NaN break!
+        env[varName] = 0.5 * (prev.x + cur.x);
+        const midY = evalTexMath(expr, env);
+        if (
+          !Number.isFinite(midY) ||
+          Math.abs(midY) > Math.max(Math.abs(prev.y), Math.abs(cur.y)) * 1.5
+        ) {
+          xs.push(0.5 * (prev.x + cur.x));
+          ys.push(NaN);
+        }
+      }
     }
+    xs.push(cur.x);
+    ys.push(cur.y);
   }
   return { x: xs, y: ys };
 }

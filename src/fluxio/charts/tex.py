@@ -115,9 +115,34 @@ _MATRIX_DELIMS: dict[str, tuple[str, str]] = {
 }
 
 
+_SUPERSCRIPT_MAP: dict[str, str] = {
+    "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4",
+    "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+    "⁺": "+", "⁻": "-",
+}
+
+
+def _normalize_unicode_math_str(raw: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch in _SUPERSCRIPT_MAP:
+            sup: list[str] = []
+            while i < n and raw[i] in _SUPERSCRIPT_MAP:
+                sup.append(_SUPERSCRIPT_MAP[raw[i]])
+                i += 1
+            out.append(f"^{{{''.join(sup)}}}")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def strip_tex_delimiters(raw: str) -> str:
-    """Remove outer `$ ... $`, `$$ ... $$`, `\\[ ... \\]`, or `\\( ... \\)` wrappers."""
-    s = str(raw).strip()
+    """Remove outer `$ ... $`, `$$ ... $$`, `\\[ ... \\]`, or `\\( ... \\)` wrappers and normalize Unicode superscripts."""
+    s = _normalize_unicode_math_str(str(raw).strip())
     if s.startswith("$$") and s.endswith("$$") and len(s) >= 4:
         return s[2:-2].strip()
     if s.startswith("$") and s.endswith("$") and len(s) >= 2 and s.count("$") == 2:
@@ -589,7 +614,7 @@ class _TexMathEvaluator:
 
     @staticmethod
     def _tokenize(src: str) -> list[tuple[str, str]]:
-        s = src.replace("−", "-").replace("·", "*").replace("×", "*")
+        s = _normalize_unicode_math_str(src).replace("−", "-").replace("·", "*").replace("×", "*").replace("÷", "/")
         tokens: list[tuple[str, str]] = []
         i = 0
         n = len(s)
@@ -2046,13 +2071,13 @@ def _render_tex_pillow(
     math_avail_w = max(30.0, avail_w - num_w - max_note_w - 8.0 * s)
 
     # Measure all lines at base_sz and compute uniform fit scale
-    metrics = [_measure_ast_pillow(tdraw, ln["ast"], base_sz, load_font, is_mono) for ln in lines]
+    metrics = [_measure_ast_pillow(tdraw, ln.get("display_ast") or ln["ast"], base_sz, load_font, is_mono) for ln in lines]
     max_w = max((m[0] for m in metrics), default=1.0)
     total_h = sum((m[1] + m[2]) for m in metrics) + max(0, len(lines) - 1) * base_sz * (line_sp - 1.0)
     scale = min(1.0, math_avail_w / max(1.0, max_w), avail_h / max(1.0, total_h))
     eff_sz = max(9.0, base_sz * scale)
 
-    metrics = [_measure_ast_pillow(tdraw, ln["ast"], eff_sz, load_font, is_mono) for ln in lines]
+    metrics = [_measure_ast_pillow(tdraw, ln.get("display_ast") or ln["ast"], eff_sz, load_font, is_mono) for ln in lines]
     gap_y = eff_sz * max(0.25, line_sp - 1.0)
     total_h = sum((m[1] + m[2]) for m in metrics) + max(0, len(lines) - 1) * gap_y
     cur_y = top_y + max(0.0, (avail_h - total_h) * 0.5)
@@ -2090,7 +2115,7 @@ def _render_tex_pillow(
 
         _draw_ast_pillow(
             tdraw,
-            ln["ast"],
+            ln.get("display_ast") or ln["ast"],
             mx,
             baseline_y,
             eff_sz,
@@ -2373,13 +2398,13 @@ def _render_tex_svg(
     max_note_w = max((len(str(ln.get("note", ""))) * 6.5 * fscale + 16.0 if str(ln.get("note", "")).strip() else 0.0) for ln in lines)
     math_avail_w = max(30.0, avail_w - num_w - max_note_w - 8.0)
 
-    metrics = [_measure_ast_svg(ln["ast"], base_sz) for ln in lines]
+    metrics = [_measure_ast_svg(ln.get("display_ast") or ln["ast"], base_sz) for ln in lines]
     max_w = max((m[0] for m in metrics), default=1.0)
     total_h = sum((m[1] + m[2]) for m in metrics) + max(0, len(lines) - 1) * base_sz * (line_sp - 1.0)
     scale = min(1.0, math_avail_w / max(1.0, max_w), avail_h / max(1.0, total_h))
     eff_sz = max(9.0, base_sz * scale)
 
-    metrics = [_measure_ast_svg(ln["ast"], eff_sz) for ln in lines]
+    metrics = [_measure_ast_svg(ln.get("display_ast") or ln["ast"], eff_sz) for ln in lines]
     gap_y = eff_sz * max(0.25, line_sp - 1.0)
     total_h = sum((m[1] + m[2]) for m in metrics) + max(0, len(lines) - 1) * gap_y
     cur_y = top_y + max(0.0, (avail_h - total_h) * 0.5)
@@ -2406,7 +2431,7 @@ def _render_tex_svg(
             mx = math_left + math_avail_w - mw
         else:
             mx = math_left + (math_avail_w - mw) * 0.5
-        _draw_ast_svg(out, ln["ast"], mx, baseline_y, eff_sz, row_col, ink_op, cell_font)
+        _draw_ast_svg(out, ln.get("display_ast") or ln["ast"], mx, baseline_y, eff_sz, row_col, ink_op, cell_font)
         note = str(ln.get("note", "")).strip()
         if note:
             out.append(
@@ -2445,7 +2470,7 @@ def _render_tex_tui(
     for idx, ln in enumerate(cell.get("lines") or []):
         if len(out) >= inner_h:
             break
-        txt = ast_to_unicode_text(ln.get("ast") or {})
+        txt = ast_to_unicode_text(ln.get("display_ast") or ln.get("ast") or {})
         prefix = f"({idx + 1}) " if numbered else ""
         note = str(ln.get("note", "")).strip()
         suffix = f"   [{note}]" if note else ""

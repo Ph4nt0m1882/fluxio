@@ -866,7 +866,7 @@ class Plot(Axis2D):
 
         if (
             y is None
-            and getattr(x_or_y, "kind", None) == "tex"
+            and getattr(x_or_y, "kind", None) in ("tex", "tex_calculator")
             and hasattr(x_or_y, "fn_definitions")
         ):
             fn_defs = x_or_y.fn_definitions
