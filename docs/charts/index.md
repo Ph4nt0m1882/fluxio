@@ -378,6 +378,35 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
   </a>
 </div>
 
+## 9. Temporal States & Finance
+
+<div class="fx-gallery">
+  <a class="fx-gallery-card fx-amber" href="state_timeline/">
+    <img class="fx-gallery-thumb" src="../assets/charts/state_timeline.png" alt="StateTimeline — fig.state_timeline()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">StateTimeline — fig.state_timeline()</h3>
+      <p class="fx-gallery-desc">Continuous state-transition timelines with semantic state colors, fx.Icon, Grafana legend filtering, and translucent prediction= forecast blocks.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-amber" href="status_history/">
+    <img class="fx-gallery-thumb" src="../assets/charts/status_history.png" alt="StatusHistory — fig.status_history()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">StatusHistory — fig.status_history()</h3>
+      <p class="fx-gallery-desc">Periodic discrete health/status history grid with rounded colored cells, fx.Icon, legend filtering, and translucent prediction= forecast columns.</p>
+    </div>
+  </a>
+  <a class="fx-gallery-card fx-amber" href="candlestick/">
+    <img class="fx-gallery-thumb" src="../assets/charts/candlestick.png" alt="Candlestick — fig.candlestick()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">Candlestick — fig.candlestick()</h3>
+      <p class="fx-gallery-desc">Japanese OHLC financial candlesticks with volume bars, moving averages, crosshair tooltips, and translucent prediction= forecast candles.</p>
+    </div>
+  </a>
+</div>
+
 ## 10. Topology, Profiling & Cartography
 
 <div class="fx-gallery">

@@ -1965,6 +1965,9 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "broken_barh",
       "table",
       "gauge",
+      "state_timeline",
+      "status_history",
+      "candlestick",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3954,6 +3957,83 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cBar.bar_style).toBe("lcd");
       expect(cBar.segments).toBe(20);
       expect(cBar.items).toHaveLength(2);
+    }
+  });
+
+  it("parses Section 9 StateTimeline, StatusHistory, and Candlestick specs with prediction zones", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_sec9",
+      rows: 1,
+      cols: 3,
+      cells: [
+        {
+          id: "c_st",
+          kind: "state_timeline",
+          prediction_start: 10,
+          lanes: [
+            {
+              id: "l0",
+              label: "API",
+              segments: [
+                { start: 0, end: 10, state: "OK", color: "#22c55e", predicted: false },
+                { start: 10, end: 14, state: "WARN", color: "#f59e0b", predicted: true },
+              ],
+            },
+          ],
+          state_legend: [
+            { label: "OK", color: "#22c55e" },
+            { label: "WARN", color: "#f59e0b" },
+          ],
+        },
+        {
+          id: "c_sh",
+          kind: "status_history",
+          columns: ["T1", "T2", "T+1"],
+          prediction_start_col: 2,
+          rows: [
+            {
+              id: "r0",
+              label: "DB",
+              cells: [
+                { state: "OK", color: "#22c55e", predicted: false },
+                { state: "ERR", color: "#ef4444", predicted: false },
+                { state: "OK", color: "#22c55e", predicted: true },
+              ],
+            },
+          ],
+          state_legend: [
+            { label: "OK", color: "#22c55e" },
+            { label: "ERR", color: "#ef4444" },
+          ],
+        },
+        {
+          id: "c_cs",
+          kind: "candlestick",
+          prediction_start_idx: 1,
+          show_volume: true,
+          candles: [
+            { x: "D1", o: 100, h: 106, l: 98, c: 104, v: 500, predicted: false },
+            { x: "D2", o: 104, h: 112, l: 103, c: 110, v: 620, predicted: true },
+          ],
+          ma_lines: [{ label: "MA2", window: 2, color: "#38bdf8", values: [null, 107] }],
+        },
+      ],
+    });
+    expect(fig.cells[0]!.kind).toBe("state_timeline");
+    expect(fig.cells[1]!.kind).toBe("status_history");
+    expect(fig.cells[2]!.kind).toBe("candlestick");
+    if (fig.cells[0]!.kind === "state_timeline") {
+      expect(fig.cells[0]!.prediction_start).toBe(10);
+      expect(fig.cells[0]!.lanes[0]!.segments[1]!.predicted).toBe(true);
+    }
+    if (fig.cells[1]!.kind === "status_history") {
+      expect(fig.cells[1]!.prediction_start_col).toBe(2);
+      expect(fig.cells[1]!.rows[0]!.cells[2]!.predicted).toBe(true);
+    }
+    if (fig.cells[2]!.kind === "candlestick") {
+      expect(fig.cells[2]!.prediction_start_idx).toBe(1);
+      expect(fig.cells[2]!.candles[1]!.predicted).toBe(true);
     }
   });
 });

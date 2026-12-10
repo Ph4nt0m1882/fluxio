@@ -2334,6 +2334,104 @@ export interface BrokenBarhCellSpec extends Axis2DBaseFields {
   milestones: BrokenBarhMilestoneSpec[];
 }
 
+export interface StateTimelineSegmentSpec {
+  start: number;
+  end: number;
+  state: string;
+  color: string;
+  predicted: boolean;
+}
+
+export interface StateTimelineLaneSpec {
+  id: string;
+  label: string;
+  icon_id: string | null;
+  segments: StateTimelineSegmentSpec[];
+}
+
+export interface StateTimelineCellSpec extends BaseCellFields {
+  kind: "state_timeline";
+  xlabel: string;
+  ylabel: string;
+  grid: boolean;
+  legend: LegendPosition;
+  lanes: StateTimelineLaneSpec[];
+  state_legend: Array<{ label: string; color: string }>;
+  prediction_start: number | null;
+  prediction_alpha: number;
+  prediction_label: string;
+  show_labels: boolean;
+  row_height: number;
+  bar_radius: number;
+  unit: string;
+  icons?: Record<string, IconSpec>;
+}
+
+export interface StatusHistoryCellItemSpec {
+  state: string;
+  color: string;
+  predicted: boolean;
+}
+
+export interface StatusHistoryRowSpec {
+  id: string;
+  label: string;
+  icon_id: string | null;
+  cells: StatusHistoryCellItemSpec[];
+}
+
+export interface StatusHistoryCellSpec extends BaseCellFields {
+  kind: "status_history";
+  xlabel: string;
+  ylabel: string;
+  grid: boolean;
+  legend: LegendPosition;
+  columns: string[];
+  rows: StatusHistoryRowSpec[];
+  state_legend: Array<{ label: string; color: string }>;
+  prediction_start_col: number | null;
+  prediction_alpha: number;
+  prediction_label: string;
+  show_values: boolean;
+  cell_radius: number;
+  icons?: Record<string, IconSpec>;
+}
+
+export interface CandleItemSpec {
+  x: string;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number | null;
+  predicted: boolean;
+}
+
+export interface CandleMaSpec {
+  label: string;
+  window: number;
+  color: string;
+  values: Array<number | null>;
+}
+
+export interface CandlestickCellSpec extends BaseCellFields {
+  kind: "candlestick";
+  xlabel: string;
+  ylabel: string;
+  grid: boolean;
+  legend: LegendPosition;
+  candles: CandleItemSpec[];
+  ma_lines: CandleMaSpec[];
+  up_color: string;
+  down_color: string;
+  show_volume: boolean;
+  prediction_start_idx: number | null;
+  prediction_alpha: number;
+  prediction_label: string;
+  unit: string;
+  precision: number;
+}
+
 export interface GaugeThresholdSpec {
   value: number;
   color: string;
@@ -2391,6 +2489,9 @@ export interface TableCellSpec extends BaseCellFields {
 export type CellSpec =
   | NumberCellSpec
   | GaugeCellSpec
+  | StateTimelineCellSpec
+  | StatusHistoryCellSpec
+  | CandlestickCellSpec
   | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
@@ -6335,6 +6436,164 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         prefix: String(item.prefix ?? ""),
         precision: typeof item.precision === "number" ? item.precision : null,
         icons,
+      };
+    }
+
+    if (kind === "state_timeline") {
+      const icons = parseIconsRecord(item.icons);
+      const rawLanes = Array.isArray(item.lanes) ? item.lanes : [];
+      const lanes: StateTimelineLaneSpec[] = rawLanes
+        .filter((l) => l && typeof l === "object")
+        .map((l, li) => {
+          const o = l as Record<string, unknown>;
+          const segs = Array.isArray(o.segments)
+            ? o.segments
+                .filter((sg) => sg && typeof sg === "object")
+                .map((sg) => {
+                  const s = sg as Record<string, unknown>;
+                  return {
+                    start: Number(s.start ?? 0),
+                    end: Number(s.end ?? 1),
+                    state: String(s.state ?? ""),
+                    color: String(s.color ?? "#38bdf8"),
+                    predicted: Boolean(s.predicted),
+                  };
+                })
+            : [];
+          return {
+            id: String(o.id ?? `lane_${li}`),
+            label: String(o.label ?? ""),
+            icon_id: typeof o.icon_id === "string" ? o.icon_id : null,
+            segments: segs,
+          };
+        });
+      const rawLeg = Array.isArray(item.state_legend) ? item.state_legend : [];
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "state_timeline",
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        grid: item.grid !== false,
+        legend: normalizeLegendPosition(item.legend),
+        lanes,
+        state_legend: rawLeg
+          .filter((x) => x && typeof x === "object")
+          .map((x) => ({
+            label: String((x as Record<string, unknown>).label ?? ""),
+            color: String((x as Record<string, unknown>).color ?? "#38bdf8"),
+          })),
+        prediction_start:
+          typeof item.prediction_start === "number" ? item.prediction_start : null,
+        prediction_alpha: Math.max(0.15, Math.min(0.85, Number(item.prediction_alpha ?? 0.38))),
+        prediction_label: String(item.prediction_label ?? "Forecast"),
+        show_labels: item.show_labels !== false,
+        row_height: Math.max(0.3, Math.min(0.95, Number(item.row_height ?? 0.72))),
+        bar_radius: Math.max(0, Number(item.bar_radius ?? 5)),
+        unit: String(item.unit ?? ""),
+        icons,
+      };
+    }
+
+    if (kind === "status_history") {
+      const icons = parseIconsRecord(item.icons);
+      const rawRows = Array.isArray(item.rows) ? item.rows : [];
+      const rows: StatusHistoryRowSpec[] = rawRows
+        .filter((r) => r && typeof r === "object")
+        .map((r, ri) => {
+          const o = r as Record<string, unknown>;
+          const cells = Array.isArray(o.cells)
+            ? o.cells
+                .filter((c) => c && typeof c === "object")
+                .map((c) => {
+                  const co = c as Record<string, unknown>;
+                  return {
+                    state: String(co.state ?? ""),
+                    color: String(co.color ?? "#334155"),
+                    predicted: Boolean(co.predicted),
+                  };
+                })
+            : [];
+          return {
+            id: String(o.id ?? `row_${ri}`),
+            label: String(o.label ?? ""),
+            icon_id: typeof o.icon_id === "string" ? o.icon_id : null,
+            cells,
+          };
+        });
+      const rawLeg = Array.isArray(item.state_legend) ? item.state_legend : [];
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "status_history",
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        grid: Boolean(item.grid),
+        legend: normalizeLegendPosition(item.legend),
+        columns: Array.isArray(item.columns) ? item.columns.map((c) => String(c)) : [],
+        rows,
+        state_legend: rawLeg
+          .filter((x) => x && typeof x === "object")
+          .map((x) => ({
+            label: String((x as Record<string, unknown>).label ?? ""),
+            color: String((x as Record<string, unknown>).color ?? "#38bdf8"),
+          })),
+        prediction_start_col:
+          typeof item.prediction_start_col === "number" ? item.prediction_start_col : null,
+        prediction_alpha: Math.max(0.15, Math.min(0.85, Number(item.prediction_alpha ?? 0.36))),
+        prediction_label: String(item.prediction_label ?? "Forecast"),
+        show_values: Boolean(item.show_values),
+        cell_radius: Math.max(0, Number(item.cell_radius ?? 4)),
+        icons,
+      };
+    }
+
+    if (kind === "candlestick") {
+      const rawC = Array.isArray(item.candles) ? item.candles : [];
+      const candles: CandleItemSpec[] = rawC
+        .filter((c) => c && typeof c === "object")
+        .map((c, ci) => {
+          const o = c as Record<string, unknown>;
+          return {
+            x: String(o.x ?? ci),
+            o: Number(o.o ?? 0),
+            h: Number(o.h ?? 0),
+            l: Number(o.l ?? 0),
+            c: Number(o.c ?? 0),
+            v: typeof o.v === "number" ? o.v : null,
+            predicted: Boolean(o.predicted),
+          };
+        });
+      const rawMa = Array.isArray(item.ma_lines) ? item.ma_lines : [];
+      const ma_lines: CandleMaSpec[] = rawMa
+        .filter((m) => m && typeof m === "object")
+        .map((m) => {
+          const o = m as Record<string, unknown>;
+          return {
+            label: String(o.label ?? "MA"),
+            window: Number(o.window ?? 5),
+            color: String(o.color ?? "#38bdf8"),
+            values: Array.isArray(o.values)
+              ? o.values.map((v) => (typeof v === "number" && Number.isFinite(v) ? v : null))
+              : [],
+          };
+        });
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "candlestick",
+        xlabel: String(item.xlabel ?? ""),
+        ylabel: String(item.ylabel ?? ""),
+        grid: item.grid !== false,
+        legend: normalizeLegendPosition(item.legend),
+        candles,
+        ma_lines,
+        up_color: String(item.up_color ?? "#22c55e"),
+        down_color: String(item.down_color ?? "#ef4444"),
+        show_volume: Boolean(item.show_volume),
+        prediction_start_idx:
+          typeof item.prediction_start_idx === "number" ? item.prediction_start_idx : null,
+        prediction_alpha: Math.max(0.15, Math.min(0.85, Number(item.prediction_alpha ?? 0.36))),
+        prediction_label: String(item.prediction_label ?? "Forecast"),
+        unit: String(item.unit ?? ""),
+        precision: Math.max(0, Math.min(6, Number(item.precision ?? 2))),
       };
     }
 

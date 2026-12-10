@@ -10,7 +10,10 @@ import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
 import { renderBar3DChart } from "./bar3d";
 import { renderBoxplotChart } from "./boxplot";
 import { renderBrokenBarhChart } from "./broken_barh";
+import { renderCandlestickChart } from "./candlestick";
 import { isAnyGaugeAnimating, renderGaugeChart } from "./gauge";
+import { renderStateTimelineChart } from "./state_timeline";
+import { renderStatusHistoryChart } from "./status_history";
 import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -755,6 +758,21 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       cell.items = fr.items;
     },
     isAnimating: isAnyGaugeAnimating,
+  },
+  state_timeline: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap }) {
+      renderStateTimelineChart(ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap);
+    },
+  },
+  status_history: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap }) {
+      renderStatusHistoryChart(ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap);
+    },
+  },
+  candlestick: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
+      renderCandlestickChart(ctx, cell, rect, cs, rawHover, pointerWorld);
+    },
   },
 };
 

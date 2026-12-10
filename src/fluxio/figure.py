@@ -17,7 +17,10 @@ from .charts import (
     Bar3D,
     Boxplot,
     BrokenBarh,
+    Candlestick,
     Gauge,
+    StateTimeline,
+    StatusHistory,
     Table,
     bar_gauge as _bar_gauge_factory,
     Colormesh,
@@ -352,6 +355,9 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "table",
     "gauge",
     "bar_gauge",
+    "state_timeline",
+    "status_history",
+    "candlestick",
 )
 
 
@@ -2604,6 +2610,21 @@ class Figure:
         "bar_gauge",
         factory=_bar_gauge_factory,
         doc="Add a linear `Gauge(..., mode='bar')` (horizontal/vertical basic, gradient, or LCD bar gauge) at `(row, col)`.",
+    )
+    state_timeline = _make_figure_chart_method(
+        StateTimeline,
+        "state_timeline",
+        doc="Add a continuous `StateTimeline` chart with state transitions, `fx.Icon`, and translucent `prediction=` forecast at `(row, col)`.",
+    )
+    status_history = _make_figure_chart_method(
+        StatusHistory,
+        "status_history",
+        doc="Add a periodic `StatusHistory` discrete status grid with `fx.Icon` and translucent `prediction=` forecast at `(row, col)`.",
+    )
+    candlestick = _make_figure_chart_method(
+        Candlestick,
+        "candlestick",
+        doc="Add a Japanese OHLC `Candlestick` chart with volume bars, moving averages, and translucent `prediction=` forecast at `(row, col)`.",
     )
 
     def quiver(

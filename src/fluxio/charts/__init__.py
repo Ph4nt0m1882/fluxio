@@ -5,7 +5,10 @@ from .bar3d import Bar3D, bar3d
 from .base import Visual
 from .boxplot import Boxplot, boxplot
 from .broken_barh import BrokenBarh, broken_barh
+from .candlestick import Candlestick, candlestick
 from .gauge import Gauge, bar_gauge, gauge
+from .state_timeline import StateTimeline, state_timeline
+from .status_history import StatusHistory, status_history
 from .table import Table, TableColumnRef, table
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
@@ -78,7 +81,10 @@ __all__ = [
     "Bar3D",
     "Boxplot",
     "BrokenBarh",
+    "Candlestick",
     "Gauge",
+    "StateTimeline",
+    "StatusHistory",
     "Table",
     "TableColumnRef",
     "Colormesh",
@@ -139,7 +145,10 @@ __all__ = [
     "boxplot",
     "broken_barh",
     "bar_gauge",
+    "candlestick",
     "gauge",
+    "state_timeline",
+    "status_history",
     "table",
     "cohere",
     "colormesh",

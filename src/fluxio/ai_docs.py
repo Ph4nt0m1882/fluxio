@@ -2000,6 +2000,97 @@ def _build_axline_thumb() -> Any:
     return fig
 
 
+def _build_state_timeline_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(1, 1, title="StateTimeline — Continuous States + Translucent Forecast", size=(760, 428), theme="dark")
+    fig.style(accent="#38bdf8", accent_side="left").state_timeline(
+        {
+            "API": [(0, 5, "OK"), (5, 7, "WARN"), (7, 12, "OK")],
+            "Worker": [(0, 3, "IDLE"), (3, 9, "OK"), (9, 11, "ERR"), (11, 12, "WARN")],
+            "DB": [(0, 12, "OK")],
+            "Cache": [(0, 8, "OK"), (8, 10, "MAINT"), (10, 12, "OK")],
+        },
+        prediction={
+            "API": [(12, 16, "OK")],
+            "Worker": [(12, 14, "OK"), (14, 16, "IDLE")],
+            "DB": [(12, 16, "OK")],
+            "Cache": [(12, 15, "OK"), (15, 16, "WARN")],
+        },
+        icons=[
+            fx.Icon.lucide("globe", force_color="#38bdf8"),
+            fx.Icon.lucide("cpu", force_color="#a855f7"),
+            fx.Icon.lucide("database", force_color="#22c55e"),
+            fx.Icon.lucide("zap", force_color="#f59e0b"),
+        ],
+        unit="h",
+        label="Cluster State Timeline",
+    )
+    return fig
+
+
+def _build_status_history_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(1, 1, title="StatusHistory — Periodic Health Grid + Forecast", size=(760, 428), theme="dark")
+    fig.style(accent="#22c55e", accent_side="left").status_history(
+        {
+            "Gateway": ["OK", "OK", "OK", "WARN", "OK", "OK", "OK"],
+            "Auth": ["OK", "OK", "ERR", "WARN", "OK", "OK", "OK"],
+            "Inference": ["OK", "WARN", "WARN", "OK", "OK", "ERR", "WARN"],
+            "Storage": ["OK", "OK", "OK", "OK", "OK", "OK", "OK"],
+        },
+        prediction={
+            "Gateway": ["OK", "OK", "OK"],
+            "Auth": ["OK", "OK", "WARN"],
+            "Inference": ["OK", "OK", "OK"],
+            "Storage": ["OK", "OK", "OK"],
+        },
+        x=["09h", "10h", "11h", "12h", "13h", "14h", "15h"],
+        prediction_x=["16h", "17h", "18h"],
+        show_values=True,
+        icons=[
+            fx.Icon.lucide("globe", force_color="#38bdf8"),
+            fx.Icon.lucide("shield", force_color="#a855f7"),
+            fx.Icon.lucide("cpu", force_color="#f59e0b"),
+            fx.Icon.lucide("hard-drive", force_color="#22c55e"),
+        ],
+        label="Service Health Checks",
+    )
+    return fig
+
+
+def _build_candlestick_thumb() -> Any:
+    import fluxio as fx
+
+    hist = [
+        ("D1", 102, 106, 99, 105, 1120),
+        ("D2", 105, 110, 103, 108, 1480),
+        ("D3", 108, 111, 104, 106, 1050),
+        ("D4", 106, 109, 101, 102, 1340),
+        ("D5", 102, 108, 100, 107, 1620),
+        ("D6", 107, 114, 106, 113, 1950),
+        ("D7", 113, 117, 110, 115, 1740),
+        ("D8", 115, 116, 109, 111, 1280),
+        ("D9", 111, 118, 110, 117, 2100),
+    ]
+    pred = [
+        ("D10", 117, 122, 115, 120, 1850),
+        ("D11", 120, 124, 117, 122, 1680),
+        ("D12", 122, 126, 119, 125, 1790),
+    ]
+    fig = fx.Figure(1, 1, title="Candlestick — Japanese OHLC + Translucent Forecast", size=(760, 428), theme="dark")
+    fig.style(accent="#38bdf8", accent_side="left").candlestick(
+        hist,
+        prediction=pred,
+        ma=[3, 5],
+        show_volume=True,
+        unit="$",
+        label="NVDA · Daily OHLC",
+    )
+    return fig
+
+
 def _build_gauge_thumb() -> Any:
     import fluxio as fx
 
@@ -2678,6 +2769,33 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-emerald",
         summary="Unified radial arc/needle gauge (mode='radial') and horizontal/vertical basic, gradient, or segmented LCD bar gauge (mode='bar') with threshold coloring & fx.Icon.",
         builder=_build_gauge_thumb,
+    ),
+    GalleryEntry(
+        slug="state_timeline",
+        title="StateTimeline — fig.state_timeline()",
+        family="Axis2D",
+        category="9. Temporal States & Finance",
+        accent_class="fx-amber",
+        summary="Continuous state-transition timelines with semantic state colors, fx.Icon, Grafana legend filtering, and translucent prediction= forecast blocks.",
+        builder=_build_state_timeline_thumb,
+    ),
+    GalleryEntry(
+        slug="status_history",
+        title="StatusHistory — fig.status_history()",
+        family="Axis2D",
+        category="9. Temporal States & Finance",
+        accent_class="fx-amber",
+        summary="Periodic discrete health/status history grid with rounded colored cells, fx.Icon, legend filtering, and translucent prediction= forecast columns.",
+        builder=_build_status_history_thumb,
+    ),
+    GalleryEntry(
+        slug="candlestick",
+        title="Candlestick — fig.candlestick()",
+        family="Axis2D",
+        category="9. Temporal States & Finance",
+        accent_class="fx-amber",
+        summary="Japanese OHLC financial candlesticks with volume bars, moving averages, crosshair tooltips, and translucent prediction= forecast candles.",
+        builder=_build_candlestick_thumb,
     ),
     GalleryEntry(
         slug="node_graph",

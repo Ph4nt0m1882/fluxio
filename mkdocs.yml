@@ -104,6 +104,10 @@ nav:
       - 8. Indicators & KPIs:
           - Number: charts/number.md
           - Gauge (Radial & Bar/LCD): charts/gauge.md
+      - 9. Temporal States & Finance:
+          - StateTimeline: charts/state_timeline.md
+          - StatusHistory: charts/status_history.md
+          - Candlestick (OHLC): charts/candlestick.md
       - 10. Topology, Profiling & Cartography:
           - NodeGraph (Network Topologies): charts/node_graph.md
           - Geomap (Global & 2.5D Local): charts/geomap.md
