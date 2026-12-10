@@ -10,6 +10,8 @@ import {
   clearStickyHoverTarget,
   dataToCanvasX,
   dataToCanvasY,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   pickSeriesColor,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
@@ -211,8 +213,17 @@ export function renderSpectrumChart(
   const placedBoxes: Array<[number, number]> = [];
   for (let idx = 0; idx < cell.series.length; idx++) {
     const sr: SpectrumSeriesSpec = cell.series[idx]!;
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) continue;
     if (sr.freqs.length < 2 || sr.values.length !== sr.freqs.length) continue;
     const sCol = sr.color || pickSeriesColor(null, idx, cs.accent);
+    ctx.save();
+    if (vis < 0.995) {
+      ctx.beginPath();
+      ctx.rect(plotArea.x - 4, plotArea.y - 4, (plotArea.width + 8) * vis, plotArea.height + 8);
+      ctx.clip();
+      ctx.globalAlpha *= 0.25 + 0.75 * vis;
+    }
 
     if (cell.fill && cell.fill_alpha > 0 && cell.mode !== "angle") {
       const effAlpha = cell.fill_alpha * (cell.series.length > 1 ? 0.72 : 1.0);
@@ -298,6 +309,7 @@ export function renderSpectrumChart(
       ctx.textBaseline = "top";
       ctx.fillText(tag, lx, ly);
     }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -365,6 +377,7 @@ export function renderSpectrumChart(
 
   for (let idx = 0; idx < cell.series.length; idx++) {
     const sr = cell.series[idx]!;
+    if (isLegendItemHidden(cell.id, sr.label)) continue;
     if (sr.freqs.length === 0) continue;
     const bi = nearestFreqIndex(sr.freqs, target.freq);
     const val = sr.values[bi]!;

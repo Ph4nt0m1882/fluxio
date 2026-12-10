@@ -10,13 +10,17 @@ import {
   clearStickyHoverTarget,
   computeAxisTicks,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   lightenHex,
+  registerLegendHitBoxes,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
   renderKeyValueTooltip,
   resolveStickyHoverTarget,
   truncateCanvasText,
   type AxisBounds,
+  type LegendHitBox,
   type PlotArea,
 } from "./axis2d";
 import { addRoundedRectSubpath, computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
@@ -188,6 +192,7 @@ export function renderBrokenBarhChart(
       }
     }
   }
+  const localLegendHits: LegendHitBox[] = [];
   if (cell.legend !== "none" && legendEntries.length > 1) {
     ctx.save();
     ctx.font = `600 ${Math.max(9.5, Math.round(10.5 * s))}px ${font}`;
@@ -196,6 +201,17 @@ export function renderBrokenBarhChart(
     for (const it of legendEntries) {
       const tw = ctx.measureText(it.label).width;
       if (lx + tw + 24 * s > rect.x + rect.width - 14 * s) break;
+      const isHidden = isLegendItemHidden(cell.id, it.label);
+      localLegendHits.push({
+        cellId: cell.id,
+        label: it.label,
+        relX: lx - rect.x - 4 * s,
+        relY: ly - rect.y - 9 * s,
+        width: tw + 20 * s,
+        height: 18 * s,
+      });
+      ctx.save();
+      if (isHidden) ctx.globalAlpha *= 0.34;
       ctx.fillStyle = it.color;
       ctx.beginPath();
       addRoundedRectSubpath(ctx, lx, ly - 4 * s, 10 * s, 8 * s, 2.5 * s);
@@ -204,11 +220,21 @@ export function renderBrokenBarhChart(
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillText(it.label, lx + 14 * s, ly);
+      if (isHidden) {
+        ctx.beginPath();
+        ctx.strokeStyle = rgbaString(inkHex, 0.86);
+        ctx.lineWidth = 1.1;
+        ctx.moveTo(lx + 14 * s, ly);
+        ctx.lineTo(lx + 14 * s + tw, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
       lx += tw + 26 * s;
     }
     ctx.restore();
     topY += 20 * s;
   }
+  registerLegendHitBoxes(cell.id, localLegendHits);
 
   const bounds = computeBrokenBarhBounds(cell);
   const hasLaneIc = cell.lanes.some((ln) => Boolean(ln.icon_id));
@@ -294,15 +320,21 @@ export function renderBrokenBarhChart(
     }
 
     ln.segments.forEach((seg, sIdx) => {
+      const segGroup = (seg.group || ln.group || ln.label).trim();
+      const vis = getLegendItemVisibility(cell.id, segGroup);
+      if (vis <= 0.01) return;
       const sx0 = Math.max(area.x, toPx(seg.start));
-      const sx1 = Math.min(area.x + area.width, toPx(seg.start + seg.duration));
-      if (sx1 - sx0 < 2) return;
-      const sw = sx1 - sx0;
+      const sx1Full = Math.min(area.x + area.width, toPx(seg.start + seg.duration));
+      if (sx1Full - sx0 < 2) return;
+      // Retract Gantt task bars smoothly toward their start edge
+      const sw = Math.max(1.5, (sx1Full - sx0) * vis);
+      const sx1 = sx0 + sw;
       const scol = seg.color ?? ln.color ?? accentHex;
       const hasProg = seg.progress !== null && seg.progress !== undefined;
       const baseOp = cell.alpha * (hasProg ? 0.42 : 1.0);
 
       ctx.save();
+      if (vis < 0.995) ctx.globalAlpha *= 0.2 + 0.8 * vis;
       ctx.beginPath();
       addRoundedRectSubpath(ctx, sx0, topR, sw, hR, Math.min(barRad, sw * 0.4, hR * 0.4));
       ctx.fillStyle = rgbaString(scol, baseOp);

@@ -9,8 +9,12 @@ import {
   clearStickyHoverTarget,
   computeNiceTicks,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
+  registerLegendHitBoxes,
   renderKeyValueTooltip,
   resolveStickyHoverTarget,
+  type LegendHitBox,
   type PlotArea,
 } from "./axis2d";
 import { computeCardUiScale, renderCardSurfaceAndFrame } from "./base";
@@ -132,12 +136,27 @@ export function renderPolarChart(
   const legItems = cell.show_legend
     ? cell.layers.filter((ly) => Boolean(ly.label)).slice(0, 4)
     : [];
+  const localLegHits: LegendHitBox[] = [];
   if (legItems.length > 0) {
     ctx.font = `500 ${Math.max(8, Math.round(10 * fscale))}px ${cs.font}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     let lx = rect.x + 16;
+    const itemH = 16 * fscale;
     for (const ly of legItems) {
+      const hidden = isLegendItemHidden(cell.id, ly.label);
+      const tw = ctx.measureText(ly.label).width;
+      const startX = lx;
+      localLegHits.push({
+        cellId: cell.id,
+        label: ly.label,
+        relX: startX - rect.x - 4,
+        relY: topY - rect.y - 2,
+        width: 16 + tw + 8,
+        height: itemH,
+      });
+      ctx.save();
+      if (hidden) ctx.globalAlpha *= 0.34;
       ctx.fillStyle = rgbaString(ly.color || cs.accent, 0.95);
       ctx.beginPath();
       ctx.roundRect(lx, topY + 3, 12, 4.5, 2);
@@ -145,10 +164,21 @@ export function renderPolarChart(
       lx += 16;
       ctx.fillStyle = rgbaString(inkHex, 0.9);
       ctx.fillText(ly.label, lx, topY);
-      lx += ctx.measureText(ly.label).width + 14;
+      if (hidden) {
+        const strikeY = topY + 5 * fscale;
+        ctx.beginPath();
+        ctx.strokeStyle = rgbaString(inkHex, 0.75);
+        ctx.lineWidth = 1;
+        ctx.moveTo(lx, strikeY);
+        ctx.lineTo(lx + tw, strikeY);
+        ctx.stroke();
+      }
+      ctx.restore();
+      lx += tw + 14;
     }
     topY += 18 * fscale;
   }
+  registerLegendHitBoxes(cell.id, localLegHits);
 
   const cx = rect.x + rect.width * 0.5;
   const availH = Math.max(40, rect.y + rect.height - topY - 16);
@@ -220,9 +250,19 @@ export function renderPolarChart(
   // Render layers
   for (let lIdx = 0; lIdx < cell.layers.length; lIdx++) {
     const ly: PolarLayerSpec = cell.layers[lIdx]!;
+    const vis = ly.label ? getLegendItemVisibility(cell.id, ly.label) : 1;
+    if (vis <= 0.01) continue;
     const n = Math.min(ly.theta.length, ly.r.length);
     if (n === 0) continue;
     const col = ly.color || cs.accent;
+    ctx.save();
+    if (vis < 0.995) {
+      // Scale polar layer radially toward the origin (cx, cy)
+      ctx.translate(cx, cy);
+      ctx.scale(vis, vis);
+      ctx.translate(-cx, -cy);
+      ctx.globalAlpha *= 0.2 + 0.8 * vis;
+    }
 
     if (ly.type === "bar") {
       for (let i = 0; i < n; i++) {
@@ -318,6 +358,7 @@ export function renderPolarChart(
         ctx.restore();
       }
     }
+    ctx.restore();
   }
 
   // Radial thresholds

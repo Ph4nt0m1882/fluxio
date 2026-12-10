@@ -9,7 +9,12 @@ import {
   type ScatterMarkerShape,
   type ThresholdSpec,
 } from "../protocol";
-import { MONOSPACE_STACK, rgbaString, type ResolvedCellStyle } from "../themes";
+import {
+  MONOSPACE_STACK,
+  rgbaString,
+  smoothstep,
+  type ResolvedCellStyle,
+} from "../themes";
 import { addRoundedRectSubpath, computeCardUiScale } from "./base";
 import {
   computeScaleTicks,
@@ -626,6 +631,199 @@ export function computeAxis2DLayout(
   };
 }
 
+export interface LegendHitBox {
+  cellId: string;
+  label: string;
+  relX: number;
+  relY: number;
+  width: number;
+  height: number;
+}
+
+const hiddenLegendLabels = new Map<string, Set<string>>();
+const legendHitRegistry = new Map<string, LegendHitBox[]>();
+const legendVisibilityRaw = new Map<string, number>();
+const legendVisibilityTarget = new Map<string, number>();
+const LEGEND_TRANSITION_SPEED = 3.8; // ~260ms smoothstep transition
+let activeAxis2DCellId = "";
+
+function legendKey(cellId: string, label: string): string {
+  return `${cellId}\0${label.trim()}`;
+}
+
+export function isLegendItemHidden(cellId: string, label: string): boolean {
+  const lbl = label.trim();
+  if (!lbl) return false;
+  return hiddenLegendLabels.get(cellId)?.has(lbl) ?? false;
+}
+
+/**
+ * Smooth `0..1` visibility scalar for adaptive legend-filter choreography.
+ * Returns `1` when fully visible, `0` when fully hidden, and eases smoothly
+ * via `smoothstep` over ~260ms on legend click.
+ */
+export function getLegendItemVisibility(cellId: string, label: string): number {
+  const lbl = label.trim();
+  if (!lbl) return 1;
+  const key = legendKey(cellId, lbl);
+  const raw = legendVisibilityRaw.get(key);
+  if (raw !== undefined) {
+    return smoothstep(Math.max(0, Math.min(1, raw)));
+  }
+  return isLegendItemHidden(cellId, lbl) ? 0 : 1;
+}
+
+export function stepLegendTransitions(dtSec: number): boolean {
+  if (legendVisibilityTarget.size === 0) return false;
+  const step = Math.max(0.001, dtSec) * LEGEND_TRANSITION_SPEED;
+  let anyActive = false;
+  for (const [key, target] of Array.from(legendVisibilityTarget.entries())) {
+    const cur = legendVisibilityRaw.get(key) ?? (target === 1 ? 0 : 1);
+    const diff = target - cur;
+    if (Math.abs(diff) <= step + 1e-4) {
+      if (target >= 1) {
+        legendVisibilityRaw.delete(key);
+        legendVisibilityTarget.delete(key);
+      } else {
+        legendVisibilityRaw.set(key, 0);
+        legendVisibilityTarget.delete(key);
+      }
+    } else {
+      legendVisibilityRaw.set(key, cur + Math.sign(diff) * step);
+      anyActive = true;
+    }
+  }
+  return anyActive;
+}
+
+export function isAnyLegendTransitioning(): boolean {
+  return legendVisibilityTarget.size > 0;
+}
+
+export function hasActiveLegendFilter(cellId: string): boolean {
+  const set = hiddenLegendLabels.get(cellId);
+  return Boolean(set && set.size > 0);
+}
+
+export function registerLegendHitBoxes(cellId: string, boxes: LegendHitBox[]): void {
+  if (boxes.length === 0) {
+    legendHitRegistry.delete(cellId);
+  } else {
+    legendHitRegistry.set(cellId, boxes);
+  }
+}
+
+export function hitTestLegendItem(
+  worldX: number,
+  worldY: number,
+  rects: ReadonlyArray<GridRect>,
+): LegendHitBox | null {
+  for (const r of rects) {
+    const boxes = legendHitRegistry.get(r.id);
+    if (!boxes || boxes.length === 0) continue;
+    const lx = worldX - r.x;
+    const ly = worldY - r.y;
+    for (const b of boxes) {
+      if (
+        lx >= b.relX &&
+        lx <= b.relX + b.width &&
+        ly >= b.relY &&
+        ly <= b.relY + b.height
+      ) {
+        return b;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Grafana-style legend filtering:
+ * - Normal click: isolate `label` (hide all others); if `label` is already the only visible item, restore all.
+ * - Ctrl/Cmd/Shift + click (`multiToggle = true`): toggle `label` independently (restoring all if none would remain visible).
+ */
+export function clickLegendItem(
+  cellId: string,
+  label: string,
+  multiToggle = false,
+): boolean {
+  const boxes = legendHitRegistry.get(cellId);
+  if (!boxes || boxes.length === 0) return false;
+  const allLabels = Array.from(new Set(boxes.map((b) => b.label.trim()).filter(Boolean)));
+  if (allLabels.length <= 1) return false;
+  const target = label.trim();
+  if (!allLabels.includes(target)) return false;
+
+  const prev = hiddenLegendLabels.get(cellId) ?? new Set<string>();
+  const next = new Set<string>(prev);
+
+  if (multiToggle) {
+    if (next.has(target)) {
+      next.delete(target);
+    } else {
+      next.add(target);
+      // Never leave 0 visible series -> restore all
+      if (allLabels.every((l) => next.has(l))) {
+        next.clear();
+      }
+    }
+  } else {
+    const visible = allLabels.filter((l) => !prev.has(l));
+    if (visible.length === 1 && visible[0] === target) {
+      // Already isolated on this item -> restore all!
+      next.clear();
+    } else {
+      // Isolate this item (hide all others)
+      next.clear();
+      for (const l of allLabels) {
+        if (l !== target) next.add(l);
+      }
+    }
+  }
+
+  if (next.size === 0) {
+    hiddenLegendLabels.delete(cellId);
+  } else {
+    hiddenLegendLabels.set(cellId, next);
+  }
+
+  // Kick off smooth adaptive visibility transitions for all labels in this cell
+  for (const l of allLabels) {
+    const key = legendKey(cellId, l);
+    if (!legendVisibilityRaw.has(key)) {
+      legendVisibilityRaw.set(key, prev.has(l) ? 0 : 1);
+    }
+    const target = next.has(l) ? 0 : 1;
+    if (Math.abs((legendVisibilityRaw.get(key) ?? target) - target) > 1e-4) {
+      legendVisibilityTarget.set(key, target);
+    } else if (target === 1) {
+      legendVisibilityRaw.delete(key);
+      legendVisibilityTarget.delete(key);
+    }
+  }
+  return true;
+}
+
+export function resetAllLegendFilters(immediate = false): void {
+  if (immediate) {
+    hiddenLegendLabels.clear();
+    legendVisibilityRaw.clear();
+    legendVisibilityTarget.clear();
+    return;
+  }
+  for (const [cellId, hiddenSet] of hiddenLegendLabels.entries()) {
+    for (const l of hiddenSet) {
+      const key = legendKey(cellId, l);
+      if (!legendVisibilityRaw.has(key)) legendVisibilityRaw.set(key, 0);
+      legendVisibilityTarget.set(key, 1);
+    }
+  }
+  for (const key of legendVisibilityRaw.keys()) {
+    legendVisibilityTarget.set(key, 1);
+  }
+  hiddenLegendLabels.clear();
+}
+
 export function renderAxis2DHeaderAndLegend(
   ctx: CanvasRenderingContext2D,
   rect: GridRect,
@@ -635,6 +833,7 @@ export function renderAxis2DHeaderAndLegend(
   dynamic: boolean,
   playing: boolean,
 ): void {
+  activeAxis2DCellId = rect.id;
   const s = layout.effFontScale;
   const isRev = cs.variant === "reverse";
   const isMono = cs.variant === "text";
@@ -700,6 +899,7 @@ export function renderAxis2DHeaderAndLegend(
   }
 
   // Render wrapped multi-row legend (either below title or below xlabel)
+  const localLegendHits: LegendHitBox[] = [];
   if (layout.legendRows.length > 0) {
     const font = isMono ? MONOSPACE_STACK : cs.font;
     const fontPx = Math.max(10, Math.round(11.5 * s));
@@ -719,6 +919,18 @@ export function renderAxis2DHeaderAndLegend(
       const cy = layout.legendBaseY + (rIdx + 0.5) * layout.legendRowHeight;
       let curX = rect.x + padX;
       for (const item of row) {
+        const vis = getLegendItemVisibility(rect.id, item.label);
+        localLegendHits.push({
+          cellId: rect.id,
+          label: item.label,
+          relX: curX - rect.x - 4 * s,
+          relY: cy - rect.y - layout.legendRowHeight * 0.5,
+          width: item.width + 8 * s,
+          height: layout.legendRowHeight,
+        });
+
+        ctx.save();
+        ctx.globalAlpha *= 0.34 + 0.66 * vis;
         if (item.markerIcon) {
           drawIconCanvas(
             ctx,
@@ -754,10 +966,21 @@ export function renderAxis2DHeaderAndLegend(
 
         ctx.fillStyle = textCol;
         ctx.fillText(item.label, curX + swLen + swGap, cy);
+        if (vis < 0.99) {
+          const lblW = ctx.measureText(item.label).width;
+          ctx.beginPath();
+          ctx.strokeStyle = textCol;
+          ctx.lineWidth = 1.1;
+          ctx.moveTo(curX + swLen + swGap, cy);
+          ctx.lineTo(curX + swLen + swGap + lblW * (1 - vis), cy);
+          ctx.stroke();
+        }
+        ctx.restore();
         curX += item.width + itGap;
       }
     });
   }
+  registerLegendHitBoxes(rect.id, localLegendHits);
   ctx.restore();
 }
 
@@ -973,6 +1196,7 @@ export function findNearestPlotPoint(
   let bestScore = Infinity;
 
   cell.series.forEach((s, sIdx) => {
+    if (isLegendItemHidden(cell.id, s.label)) return;
     const n = Math.min(s.x.length, s.y.length);
     const col = pickSeriesColor(s.color, sIdx, cell.color ?? "#38bdf8");
     for (let i = 0; i < n; i++) {
@@ -1680,11 +1904,36 @@ export function renderAxis2DPanBadge(
   ctx.restore();
 }
 
+function getThresholdLegendVisibility(th: ThresholdSpec, cellId?: string): number {
+  if (!th.in_legend || !th.label.trim()) return 1;
+  const cid = cellId ?? activeAxis2DCellId;
+  return cid ? getLegendItemVisibility(cid, th.label) : 1;
+}
+
+function computeCanvasCentroid(
+  polys: Array<Array<[number, number]>>,
+  area: PlotArea,
+  bounds: AxisBounds,
+): { x: number; y: number } | null {
+  let sx = 0;
+  let sy = 0;
+  let cnt = 0;
+  for (const pts of polys) {
+    for (const p of pts) {
+      sx += dataToCanvasX(p[0], area, bounds);
+      sy += dataToCanvasY(p[1], area, bounds);
+      cnt++;
+    }
+  }
+  return cnt > 0 ? { x: sx / cnt, y: sy / cnt } : null;
+}
+
 export function renderAxis2DThresholdFills(
   ctx: CanvasRenderingContext2D,
   area: PlotArea,
   bounds: AxisBounds,
   thresholds: ThresholdSpec[] | undefined,
+  cellId?: string,
 ): void {
   if (!thresholds || thresholds.length === 0) return;
   ctx.save();
@@ -1698,8 +1947,20 @@ export function renderAxis2DThresholdFills(
   ctx.clip();
 
   for (const th of thresholds) {
+    const vis = getThresholdLegendVisibility(th, cellId);
+    if (vis <= 0.01) continue;
     const geom = resolveThresholdGeometry(th, bounds);
     if (geom.fillPolygons.length === 0 || th.fill_alpha <= 1e-4) continue;
+    ctx.save();
+    if (vis < 0.995) {
+      const c = computeCanvasCentroid(geom.fillPolygons, area, bounds);
+      if (c) {
+        ctx.translate(c.x, c.y);
+        ctx.scale(vis, vis);
+        ctx.translate(-c.x, -c.y);
+      }
+      ctx.globalAlpha *= vis;
+    }
     ctx.beginPath();
     for (const poly of geom.fillPolygons) {
       if (poly.length < 3) continue;
@@ -1717,6 +1978,7 @@ export function renderAxis2DThresholdFills(
     }
     ctx.fillStyle = rgbaString(th.color, th.fill_alpha);
     ctx.fill();
+    ctx.restore();
   }
 
   ctx.restore();
@@ -1729,6 +1991,7 @@ export function renderAxis2DThresholdOverlays(
   thresholds: ThresholdSpec[] | undefined,
   cs: ResolvedCellStyle,
   strokeScale = 1,
+  cellId?: string,
 ): void {
   if (!thresholds || thresholds.length === 0) return;
   const font = cs.variant === "text" ? MONOSPACE_STACK : cs.font;
@@ -1752,7 +2015,22 @@ export function renderAxis2DThresholdOverlays(
 
   // Pass 1: contours, vertex markers, and icons (registering icon bounding boxes in `placedBadges`)
   for (const th of thresholds) {
+    const vis = getThresholdLegendVisibility(th, cellId);
+    if (vis <= 0.01) continue;
     const geom = resolveThresholdGeometry(th, bounds);
+    ctx.save();
+    if (vis < 0.995) {
+      const c =
+        geom.fillPolygons.length > 0
+          ? computeCanvasCentroid(geom.fillPolygons, area, bounds)
+          : computeCanvasCentroid(geom.contourLines, area, bounds);
+      if (c) {
+        ctx.translate(c.x, c.y);
+        ctx.scale(vis, vis);
+        ctx.translate(-c.x, -c.y);
+      }
+      ctx.globalAlpha *= vis;
+    }
     if (th.linestyle !== "none" && th.alpha > 1e-4 && geom.contourLines.length > 0) {
       ctx.beginPath();
       if (th.linestyle === "dashed") {
@@ -1816,10 +2094,13 @@ export function renderAxis2DThresholdOverlays(
         placedBadges.push([ix - extR, iy + dy - extR, extR * 2, extR * 2]);
       }
     }
+    ctx.restore();
   }
 
   // Pass 2: inline threshold/polygon label pills (guaranteed zero overlap with icons & sibling pills)
   for (const th of thresholds) {
+    const vis = getThresholdLegendVisibility(th, cellId);
+    if (vis <= 0.01) continue;
     const geom = resolveThresholdGeometry(th, bounds);
     const lbl = th.label.trim();
     if (lbl && geom.labelAnchor) {
@@ -1863,6 +2144,8 @@ export function renderAxis2DThresholdOverlays(
       }
       placedBadges.push([bx, by, bw, bh]);
 
+      ctx.save();
+      if (vis < 0.995) ctx.globalAlpha *= vis;
       ctx.beginPath();
       addRoundedRectSubpath(ctx, bx, by, bw, bh, 5);
       ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
@@ -1875,6 +2158,7 @@ export function renderAxis2DThresholdOverlays(
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(lbl, bx + bw * 0.5, by + bh * 0.5);
+      ctx.restore();
     }
   }
 

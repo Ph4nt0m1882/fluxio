@@ -33,6 +33,15 @@ import {
 import { renderBlockDigits } from "../src/text_digits";
 import {
   clearStickyHoverTarget,
+  clickLegendItem,
+  getLegendItemVisibility,
+  hasActiveLegendFilter,
+  hitTestLegendItem,
+  isAnyLegendTransitioning,
+  isLegendItemHidden,
+  registerLegendHitBoxes,
+  resetAllLegendFilters,
+  stepLegendTransitions,
   computeAxis2DBounds,
   computeAxisTicks,
   computeNiceTicks,
@@ -3739,5 +3748,75 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.milestones[0]!.symbol).toBe("diamond");
       expect(cell.milestones[0]!.vline).toBe(true);
     }
+  });
+
+  it("supports Grafana-style legend filtering (isolate, restore, multi-toggle, reset)", () => {
+    resetAllLegendFilters();
+    const cellId = "cell_leg_grafana";
+    const rects = [
+      { id: cellId, row: 0, col: 0, rowSpan: 1, colSpan: 1, x: 40, y: 20, width: 400, height: 260 },
+    ];
+    registerLegendHitBoxes(cellId, [
+      { cellId, label: "Train", relX: 16, relY: 30, width: 60, height: 18 },
+      { cellId, label: "Val", relX: 90, relY: 30, width: 50, height: 18 },
+      { cellId, label: "Test", relX: 154, relY: 30, width: 55, height: 18 },
+    ]);
+
+    // Hit-testing translates cell-local coordinates using live GridRect
+    const hitTrain = hitTestLegendItem(40 + 25, 20 + 38, rects);
+    expect(hitTrain?.label).toBe("Train");
+    expect(hitTestLegendItem(10, 10, rects)).toBeNull();
+
+    // 1. Plain click isolates clicked series (Grafana behavior)
+    clickLegendItem(cellId, "Train", false);
+    expect(hasActiveLegendFilter(cellId)).toBe(true);
+    expect(isLegendItemHidden(cellId, "Train")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Val")).toBe(true);
+    expect(isLegendItemHidden(cellId, "Test")).toBe(true);
+
+    // 2. Plain click on the already-isolated series restores all
+    clickLegendItem(cellId, "Train", false);
+    expect(hasActiveLegendFilter(cellId)).toBe(false);
+    expect(isLegendItemHidden(cellId, "Train")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Val")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Test")).toBe(false);
+
+    // 3. Ctrl/Cmd/Shift + click toggles individual items
+    clickLegendItem(cellId, "Val", true);
+    expect(isLegendItemHidden(cellId, "Train")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Val")).toBe(true);
+    expect(isLegendItemHidden(cellId, "Test")).toBe(false);
+
+    clickLegendItem(cellId, "Test", true);
+    expect(isLegendItemHidden(cellId, "Train")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Val")).toBe(true);
+    expect(isLegendItemHidden(cellId, "Test")).toBe(true);
+
+    // 4. Multi-toggling off the last remaining visible item restores all
+    clickLegendItem(cellId, "Train", true);
+    expect(hasActiveLegendFilter(cellId)).toBe(false);
+    expect(isLegendItemHidden(cellId, "Train")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Val")).toBe(false);
+    expect(isLegendItemHidden(cellId, "Test")).toBe(false);
+
+    // 5. Smooth adaptive visibility transition settles cleanly to 0 and 1 (0% idle CPU)
+    clickLegendItem(cellId, "Test", false);
+    expect(hasActiveLegendFilter(cellId)).toBe(true);
+    expect(isAnyLegendTransitioning()).toBe(true);
+    // Mid-transition (~130ms): Train is smoothly dropping between 0 and 1
+    expect(stepLegendTransitions(0.13)).toBe(true);
+    const midVis = getLegendItemVisibility(cellId, "Train");
+    expect(midVis).toBeGreaterThan(0.05);
+    expect(midVis).toBeLessThan(0.95);
+    // After settling (~300ms more): reaches 0 and stops animation loop
+    expect(stepLegendTransitions(0.35)).toBe(false);
+    expect(getLegendItemVisibility(cellId, "Train")).toBe(0);
+    expect(getLegendItemVisibility(cellId, "Test")).toBe(1);
+    expect(isAnyLegendTransitioning()).toBe(false);
+
+    // 6. Global reset clears active filters
+    resetAllLegendFilters(true);
+    expect(hasActiveLegendFilter(cellId)).toBe(false);
+    expect(getLegendItemVisibility(cellId, "Train")).toBe(1);
   });
 });

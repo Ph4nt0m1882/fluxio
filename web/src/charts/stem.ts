@@ -20,6 +20,7 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
   packLegendRows,
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
@@ -513,6 +514,8 @@ function drawStemsIntoArea(
   ctx.stroke();
 
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     const fallbackCol =
       isRev && sIdx === 0 && !sr.color
         ? cs.reverse_ink
@@ -531,11 +534,13 @@ function drawStemsIntoArea(
     }
 
     for (let i = 0; i < sr.y.length; i++) {
-      const yv = sr.y[i]!;
+      const rawYv = sr.y[i]!;
       const xv = sr.x[i] ?? i;
-      if (!Number.isFinite(yv) || !Number.isFinite(xv)) continue;
+      if (!Number.isFinite(rawYv) || !Number.isFinite(xv)) continue;
+      // Retract stems smoothly toward baseline
+      const yv = cell.baseline + (rawYv - cell.baseline) * vis;
       const col = sr.colors[i] ?? fallbackCol;
-      ctx.strokeStyle = rgbaString(col, sr.alpha * 0.9);
+      ctx.strokeStyle = rgbaString(col, sr.alpha * 0.9 * (0.2 + 0.8 * vis));
       ctx.beginPath();
       if (cell.orientation === "v") {
         const slotX =
@@ -560,11 +565,12 @@ function drawStemsIntoArea(
 
     // Pass 2: Marker / Icon heads + value labels
     for (let i = 0; i < sr.y.length; i++) {
-      const yv = sr.y[i]!;
+      const rawYv = sr.y[i]!;
       const xv = sr.x[i] ?? i;
-      if (!Number.isFinite(yv) || !Number.isFinite(xv)) continue;
+      if (!Number.isFinite(rawYv) || !Number.isFinite(xv)) continue;
+      const yv = cell.baseline + (rawYv - cell.baseline) * vis;
       const col = sr.colors[i] ?? fallbackCol;
-      const rad = Math.max(2.5, (sr.sizes[i] ?? 7) * rScale);
+      const rad = Math.max(0.5, (sr.sizes[i] ?? 7) * rScale * vis);
       const mk = sr.markers[i] ?? sr.marker;
 
       let cx: number;

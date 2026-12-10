@@ -13,6 +13,8 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
   renderAxis2DScaffold,
@@ -227,11 +229,14 @@ export function renderHistChart(
   ctx.clip();
 
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     const col = pickSeriesColor(sr.color, sIdx, cs.accent);
     const nb = Math.min(sr.values.length, Math.max(0, sr.edges.length - 1));
 
     if (cell.histtype === "step" || cell.histtype === "stepfilled") {
-      const pts = buildStepSilhouette(sr.edges, sr.values, cell.orientation);
+      const scaledVals = vis < 0.995 ? sr.values.map((val) => val * vis) : sr.values;
+      const pts = buildStepSilhouette(sr.edges, scaledVals, cell.orientation);
       if (pts.length >= 4) {
         ctx.beginPath();
         ctx.moveTo(
@@ -255,7 +260,7 @@ export function renderHistChart(
         ctx.stroke();
       }
       for (let ib = 0; ib < nb; ib++) {
-        const v = sr.values[ib]!;
+        const v = sr.values[ib]! * vis;
         if (Math.abs(v) <= 1e-12) continue;
         const e0 = sr.edges[ib]!;
         const e1 = sr.edges[ib + 1]!;
@@ -290,7 +295,7 @@ export function renderHistChart(
             Math.max(1, sr.edges.length - 1)
           : 1;
       for (let ib = 0; ib < nb; ib++) {
-        const v = sr.values[ib]!;
+        const v = sr.values[ib]! * vis;
         if (Math.abs(v) <= 1e-12) continue;
         const binCol = sr.colors?.[ib] ?? col;
         const slotF = sr.slots?.[ib];
@@ -359,8 +364,17 @@ export function renderHistChart(
 
   // Smooth Silverman Gaussian KDE curves overlaid on top
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     const nK = Math.min(sr.kde_x.length, sr.kde_y.length);
     if (nK < 2) return;
+    ctx.save();
+    if (vis < 0.995) {
+      ctx.beginPath();
+      ctx.rect(area.x - 4, area.y - 4, (area.width + 8) * vis, area.height + 8);
+      ctx.clip();
+      ctx.globalAlpha *= Math.min(1, 0.25 + 0.75 * vis);
+    }
     const col = pickSeriesColor(sr.color, sIdx, cs.accent);
     ctx.beginPath();
     for (let i = 0; i < nK; i++) {
@@ -376,6 +390,7 @@ export function renderHistChart(
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.stroke();
+    ctx.restore();
   });
 
   ctx.restore();

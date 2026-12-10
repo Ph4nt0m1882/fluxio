@@ -19,6 +19,7 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
   pickSeriesColor,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
@@ -208,9 +209,18 @@ export function renderErrorbarChart(
   ctx.clip();
 
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     const sCol = pickSeriesColor(sr.color, sIdx, cs.accent);
     const n = Math.min(sr.x.length, sr.y.length);
     if (n === 0) return;
+    ctx.save();
+    if (vis < 0.995) {
+      ctx.beginPath();
+      ctx.rect(area.x - 4, area.y - 6, (area.width + 8) * vis, area.height + 12);
+      ctx.clip();
+      ctx.globalAlpha *= 0.25 + 0.75 * vis;
+    }
 
     // 1. Optional translucent confidence ribbon
     if (sr.band && n >= 2) {
@@ -334,6 +344,7 @@ export function renderErrorbarChart(
         color: pCol,
       });
     }
+    ctx.restore();
   });
 
   ctx.restore();

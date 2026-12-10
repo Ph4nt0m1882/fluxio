@@ -21,7 +21,9 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
   hasInfiniteAnalyticThresholds,
+  isLegendItemHidden,
   pickSeriesColor,
   registerAxis2DPanZoomArea,
   renderAxis2DHeaderAndLegend,
@@ -415,15 +417,34 @@ function drawPlotCurvesIntoArea(
 
   // Render fill_between & fill_betweenx bands underneath curves
   cell.bands.forEach((bs, bIdx) => {
+    const vis = getLegendItemVisibility(cell.id, bs.label);
+    if (vis <= 0.01) return;
     const bColor = pickSeriesColor(bs.color, cell.series.length + bIdx, cs.accent);
+    // Smoothly collapse envelope onto its centerline on hide / breathe outward on show
+    let effV1 = bs.v1;
+    let effV2 = bs.v2;
+    if (vis < 0.995) {
+      const nB = Math.min(bs.v1.length, bs.v2.length);
+      effV1 = new Array<number>(nB);
+      effV2 = new Array<number>(nB);
+      for (let i = 0; i < nB; i++) {
+        const a = bs.v1[i]!;
+        const b = bs.v2[i]!;
+        const mid = 0.5 * (a + b);
+        effV1[i] = mid + (a - mid) * vis;
+        effV2[i] = mid + (b - mid) * vis;
+      }
+    }
     const polys = buildFillBetweenPolygons(
       bs.axis,
       bs.c,
-      bs.v1,
-      bs.v2,
+      effV1,
+      effV2,
       bs.where,
       bs.interpolate,
     );
+    ctx.save();
+    if (vis < 0.995) ctx.globalAlpha *= 0.22 + 0.78 * vis;
     if (bs.alpha > 0 && polys.length > 0) {
       ctx.fillStyle = rgbaString(bColor, bs.alpha);
       for (const loop of polys) {
@@ -455,7 +476,7 @@ function drawPlotCurvesIntoArea(
       ctx.lineWidth = Math.max(1, bs.linewidth * strokeScale);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      for (const boundArr of [bs.v1, bs.v2]) {
+      for (const boundArr of [effV1, effV2]) {
         const nE = Math.min(bs.c.length, boundArr.length);
         if (nE < 2) continue;
         ctx.beginPath();
@@ -471,17 +492,35 @@ function drawPlotCurvesIntoArea(
       }
       ctx.setLineDash([]);
     }
+    ctx.restore();
   });
 
   if (cell.stack) {
-    const bands = computeStackedBands(cell.series, cell.stack);
-    cell.series.forEach((s, idx) => {
+    const scaledItems = cell.series
+      .map((s, origIdx) => {
+        const vis = getLegendItemVisibility(cell.id, s.label);
+        return {
+          origIdx,
+          vis,
+          series:
+            vis < 0.995
+              ? { ...s, y: s.y.map((v) => v * vis) }
+              : s,
+        };
+      })
+      .filter((item) => item.vis > 0.01);
+    const bands = computeStackedBands(
+      scaledItems.map((it) => it.series),
+      cell.stack,
+    );
+    scaledItems.forEach((item, idx) => {
+      const s = item.series;
       const band = bands[idx];
       if (!band || band.x.length === 0) return;
       const baseColor =
-        cs.variant === "reverse" && idx === 0 && !s.color
+        cs.variant === "reverse" && item.origIdx === 0 && !s.color
           ? cs.reverse_ink
-          : pickSeriesColor(s.color, idx, cs.accent);
+          : pickSeriesColor(s.color, item.origIdx, cs.accent);
 
       const upperPts = band.x.map((xv, j) => ({
         x: dataToCanvasX(xv, area, bounds),
@@ -556,6 +595,8 @@ function drawPlotCurvesIntoArea(
     );
 
   cell.series.forEach((s, idx) => {
+    const vis = getLegendItemVisibility(cell.id, s.label);
+    if (vis <= 0.01) return;
     let rawX = s.x;
     let rawY = s.y;
     const liveFn =
@@ -607,6 +648,13 @@ function drawPlotCurvesIntoArea(
 
     ctx.save();
     if (dimAlpha < 0.99) ctx.globalAlpha *= dimAlpha;
+    if (vis < 0.995) {
+      // Wipe curve smoothly right-to-left on hide and reveal left-to-right on show
+      ctx.beginPath();
+      ctx.rect(area.x - 4, area.y - 8, (area.width + 8) * vis, area.height + 16);
+      ctx.clip();
+      ctx.globalAlpha *= Math.min(1, 0.25 + 0.75 * vis);
+    }
 
     for (const pts of runs) {
       if (s.fill_alpha > 0 && pts.length >= 2) {

@@ -1,13 +1,18 @@
 import {
+  clickLegendItem,
+  hitTestLegendItem,
   isAnyAxis2DAutoScrolling,
+  isAnyLegendTransitioning,
   isAxis2DPannedOrZoomed,
   isAxis2DPanZoomEnabled,
   isAxis2DPointInPlotArea,
   panAxis2DData,
   resetAllAxis2DPanZooms,
+  resetAllLegendFilters,
   resetAxis2DPanZoom,
   scrollAxis2DDataByWheel,
   stepAxis2DAutoScrolls,
+  stepLegendTransitions,
 } from "./charts/axis2d";
 import { consumeTexHoverChanged, setActiveTexHoverLink } from "./charts/tex";
 import {
@@ -628,6 +633,16 @@ export class FluxioViewer {
           this.scheduleDraw(true);
           return;
         }
+        const legHit = hitTestLegendItem(worldPt.x, worldPt.y, this.rects);
+        if (legHit) {
+          e.preventDefault();
+          const multi = e.ctrlKey || e.metaKey || e.shiftKey;
+          if (clickLegendItem(legHit.cellId, legHit.label, multi)) {
+            this.cellCache.clear();
+            this.scheduleDraw(true);
+          }
+          return;
+        }
         const calcHit = hitTestTexCalculatorTarget(worldPt.x, worldPt.y);
         if (calcHit) {
           e.preventDefault();
@@ -847,11 +862,14 @@ export class FluxioViewer {
         const overCalc = Boolean(
           hitTestTexCalculatorTarget(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overLegend = Boolean(
+          hitTestLegendItem(this.pointerWorld.x, this.pointerWorld.y, this.rects),
+        );
         this.canvas.style.cursor = overCompare
           ? "ew-resize"
           : overGraphNode
             ? "grab"
-            : overToggle || overCalc
+            : overToggle || overCalc || overLegend
               ? "pointer"
               : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
@@ -1039,6 +1057,8 @@ export class FluxioViewer {
   private resetViewport(): void {
     this.viewport = createInitialViewport();
     resetAllAxis2DPanZooms();
+    resetAllLegendFilters();
+    this.cellCache.clear();
     this.updateZoomLabel();
     this.scheduleDraw(true);
   }
@@ -1305,10 +1325,15 @@ export class FluxioViewer {
       }
 
       const autoScrolling = stepAxis2DAutoScrolls();
+      const legendAnim = stepLegendTransitions(dt);
+      if (legendAnim) {
+        this.cellCache.clear();
+      }
       const camAnim =
         isAnyField2DCameraAnimating() ||
         isAnyHexIconZoomAnimating() ||
-        autoScrolling;
+        autoScrolling ||
+        legendAnim;
       if (camAnim) {
         this.fullPaintNeeded = true;
       }
@@ -1330,6 +1355,8 @@ export class FluxioViewer {
         offlineAnimating ||
         this.dirty ||
         texLinkUpdated ||
+        legendAnim ||
+        isAnyLegendTransitioning() ||
         isAnyAxis2DAutoScrolling() ||
         isAnyChartAnimating()
       ) {

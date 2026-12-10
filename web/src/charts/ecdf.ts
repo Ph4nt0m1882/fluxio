@@ -17,6 +17,7 @@ import {
   clearStickyHoverTarget,
   dataToCanvasX,
   dataToCanvasY,
+  getLegendItemVisibility,
   pickSeriesColor,
   renderAxis2DThresholdFills,
   renderAxis2DThresholdOverlays,
@@ -207,8 +208,17 @@ export function renderEcdfChart(
   ctx.clip();
 
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     if (sr.x.length === 0) return;
     const col = sr.color ?? pickSeriesColor(null, sIdx, cs.accent);
+    ctx.save();
+    if (vis < 0.995) {
+      ctx.beginPath();
+      ctx.rect(area.x - 4, area.y - 6, (area.width + 8) * vis, area.height + 12);
+      ctx.clip();
+      ctx.globalAlpha *= 0.25 + 0.75 * vis;
+    }
 
     // 1. Optional Simultaneous DKW Confidence Band
     if (sr.ci_lo && sr.ci_hi && sr.ci_lo.length === sr.x.length) {
@@ -357,6 +367,7 @@ export function renderEcdfChart(
       }
     }
     ctx.restore();
+    ctx.restore();
 
     // Record hover hit targets for each plateau [x_k, x_{k+1}]
     for (let k = 0; k < sr.x.length; k++) {
@@ -383,6 +394,8 @@ export function renderEcdfChart(
 
   // 4. Top-pass fx.Icon Badges at Empirical Median (p50) so later ribbons never occlude icons
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.35) return;
     if (sr.x.length === 0 || !sr.icon_id || !icLookup[sr.icon_id]) return;
     const col = sr.color ?? pickSeriesColor(null, sIdx, cs.accent);
     const medP = cell.stat === "count" ? 0.5 * sr.n : 0.5 * scaleY;

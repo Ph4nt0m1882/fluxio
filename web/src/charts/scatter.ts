@@ -11,6 +11,7 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
   hasInfiniteAnalyticThresholds,
   pickSeriesColor,
   registerAxis2DPanZoomArea,
@@ -155,6 +156,8 @@ export function clusterScatterPoints(
   };
 
   cell.series.forEach((sr, sIdx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     const n = Math.min(sr.x.length, sr.y.length);
     if (n === 0) return;
     const fallbackCol =
@@ -166,7 +169,8 @@ export function clusterScatterPoints(
       const xv = sr.x[i]!;
       const yv = sr.y[i]!;
       if (!Number.isFinite(xv) || !Number.isFinite(yv)) continue;
-      const r = Math.max(2, (sr.sizes[i] ?? 8) * radiusScale);
+      // Balloon-deflate shrink effect on hide / inflate on show
+      const r = Math.max(0.4, (sr.sizes[i] ?? 8) * radiusScale * vis);
       const rawCol = sr.colors[i] ?? fallbackCol;
       const rawM = sr.markers[i] ?? sr.marker;
       const ic = rawM.startsWith("icon_") ? (icLookup[rawM] ?? null) : null;

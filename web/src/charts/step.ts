@@ -22,6 +22,8 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
   renderAxis2DScaffold,
@@ -362,6 +364,7 @@ function collectPlateauTargets(
       : { x: dataToCanvasX(c, area, bounds), y: dataToCanvasY(v, area, bounds) };
 
   cell.series.forEach((sr, sIdx) => {
+    if (isLegendItemHidden(cell.id, sr.label)) return;
     const color =
       cs.variant === "reverse" && sIdx === 0 && !sr.color
         ? cs.reverse_ink
@@ -536,8 +539,18 @@ function drawStepsIntoArea(
   ctx.clip();
 
   cell.series.forEach((sr, idx) => {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) return;
     const geom = buildStepGeometry(sr.mode, sr.where, sr.x, sr.y, sr.baseline);
     if (geom.plateaus.length === 0 && geom.polyline.length === 0) return;
+
+    ctx.save();
+    if (vis < 0.995) {
+      ctx.beginPath();
+      ctx.rect(area.x - 4, area.y - 6, (area.width + 8) * vis, area.height + 12);
+      ctx.clip();
+      ctx.globalAlpha *= 0.25 + 0.75 * vis;
+    }
 
     const baseColor =
       cs.variant === "reverse" && idx === 0 && !sr.color
@@ -662,6 +675,7 @@ function drawStepsIntoArea(
         }
       }
     }
+    ctx.restore();
   });
 
   ctx.restore();

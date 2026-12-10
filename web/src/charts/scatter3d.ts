@@ -5,8 +5,12 @@ import { rgbaString, type ResolvedCellStyle } from "../themes";
 import {
   clearStickyHoverTarget,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
+  registerLegendHitBoxes,
   renderKeyValueTooltip,
   resolveStickyHoverTarget,
+  type LegendHitBox,
 } from "./axis2d";
 import { sampleFieldColormap as sampleFieldColormapHex } from "./field2d";
 import { renderSpace3DScaffold, shadeHexColor } from "./space3d";
@@ -45,6 +49,8 @@ export function renderScatter3DChart(
 
     for (let sIdx = 0; sIdx < cell.series.length; sIdx++) {
       const s = cell.series[sIdx]!;
+      const vis = s.label ? getLegendItemVisibility(cell.id, s.label) : 1;
+      if (vis <= 0.01) continue;
       const n = Math.min(s.x.length, s.y.length, s.z.length);
       for (let i = 0; i < n; i++) {
         const xv = s.x[i]!;
@@ -78,14 +84,14 @@ export function renderScatter3DChart(
           }
         }
 
-        const baseRad = (s.sizes[i] ?? 6.5) * 0.62;
+        const baseRad = (s.sizes[i] ?? 6.5) * 0.62 * vis;
         const perspScale = Math.max(0.72, Math.min(1.3, 1 - 0.25 * p.z));
         drawnPts.push({
           uid: `${sIdx}:${i}`,
           depth: p.z,
           px: p.x,
           py: p.y,
-          rad: Math.max(2, baseRad * perspScale),
+          rad: Math.max(0.4, baseRad * perspScale),
           col,
           xv,
           yv,
@@ -120,22 +126,48 @@ export function renderScatter3DChart(
       }
     }
 
+    const legHits: LegendHitBox[] = [];
     if (cell.series.length > 1) {
       let ly = v.axY + 10;
       const lx = v.axX + 8;
+      const rowH = 15 * v.fscale;
       ctx.font = `600 ${Math.round(9.5 * v.fscale)}px ${v.fontFam}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       for (const s of cell.series.slice(0, 5)) {
+        const isHidden = Boolean(s.label) && isLegendItemHidden(cell.id, s.label);
+        const tw = ctx.measureText(s.label).width;
+        if (s.label) {
+          legHits.push({
+            cellId: cell.id,
+            label: s.label,
+            relX: lx - rect.x - 4,
+            relY: ly - rowH * 0.5 - rect.y,
+            width: 12 + tw + 8,
+            height: rowH,
+          });
+        }
+        ctx.save();
+        if (isHidden) ctx.globalAlpha *= 0.34;
         ctx.fillStyle = s.color;
         ctx.beginPath();
         ctx.arc(lx + 4, ly, 3.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = rgbaString(v.txtHex, 0.88);
         ctx.fillText(s.label, lx + 12, ly);
-        ly += 15 * v.fscale;
+        if (isHidden) {
+          ctx.beginPath();
+          ctx.strokeStyle = rgbaString(v.txtHex, 0.78);
+          ctx.lineWidth = 1;
+          ctx.moveTo(lx + 12, ly);
+          ctx.lineTo(lx + 12 + tw, ly);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ly += rowH;
       }
     }
+    registerLegendHitBoxes(cell.id, legHits);
   });
 
   if (!pointerWorld) {

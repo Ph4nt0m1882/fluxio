@@ -16,10 +16,14 @@ import {
 } from "../themes";
 import {
   clearStickyHoverTarget,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   lightenHex,
   pickSeriesColor,
+  registerLegendHitBoxes,
   resolveStickyHoverTarget,
   truncateCanvasText,
+  type LegendHitBox,
 } from "./axis2d";
 import {
   addRoundedRectSubpath,
@@ -550,12 +554,15 @@ export function renderPieChart(
   // 1. Render Wedges with Grafana Radial Gradient Sheen & Rim Highlight
   ctx.save();
   for (const p of placed) {
+    const vis = getLegendItemVisibility(cell.id, p.slice.label);
+    if (vis <= 0.01) continue;
+    const effROut = p.rIn + (p.rOut - p.rIn) * vis;
     const arcAngles = traceSectorPath(
       ctx,
       p.scx,
       p.scy,
       p.rIn,
-      p.rOut,
+      effROut,
       p.a0,
       p.a1,
       padDeg,
@@ -754,6 +761,7 @@ export function renderPieChart(
   }
 
   // 4. Grafana Live Legend Table
+  const pieLegHits: LegendHitBox[] = [];
   if (legBox && placed.length > 0) {
     ctx.save();
     const legFontPx = Math.max(10, Math.round(11.5 * s));
@@ -764,6 +772,17 @@ export function renderPieChart(
       placed.forEach((p, idx) => {
         if (idx * rowH > legBox.h - 8 * s) return;
         const ryC = startLy + (idx + 0.5) * rowH;
+        const isHidden = isLegendItemHidden(cell.id, p.slice.label);
+        pieLegHits.push({
+          cellId: cell.id,
+          label: p.slice.label,
+          relX: legBox.x - rect.x - 4 * s,
+          relY: ryC - rowH * 0.5 - rect.y,
+          width: legBox.w + 8 * s,
+          height: rowH,
+        });
+        ctx.save();
+        if (isHidden) ctx.globalAlpha *= 0.34;
         const icId = p.slice.icon_id;
         if (icId && icLookup[icId]) {
           drawIconCanvas(ctx, icLookup[icId]!, legBox.x + 7 * s, ryC, 6.2 * s, p.color, 1, true);
@@ -791,6 +810,16 @@ export function renderPieChart(
           Math.max(28 * s, legBox.w - 22 * s - pctW),
         );
         ctx.fillText(fitL, legBox.x + 16 * s, ryC);
+        if (isHidden) {
+          const tw = ctx.measureText(fitL).width;
+          ctx.beginPath();
+          ctx.strokeStyle = rgbaString(txtBase, 0.8);
+          ctx.lineWidth = 1;
+          ctx.moveTo(legBox.x + 16 * s, ryC);
+          ctx.lineTo(legBox.x + 16 * s + tw, ryC);
+          ctx.stroke();
+        }
+        ctx.restore();
       });
     } else {
       const colsMax = legBox.w < 420 * s ? 2 : 3;
@@ -802,6 +831,17 @@ export function renderPieChart(
         const cI = idx % colsN;
         const ix = legBox.x + cI * colW + 4 * s;
         const iy = legBox.y + (rI + 0.5) * rowH;
+        const isHidden = isLegendItemHidden(cell.id, p.slice.label);
+        pieLegHits.push({
+          cellId: cell.id,
+          label: p.slice.label,
+          relX: ix - rect.x - 4 * s,
+          relY: iy - rowH * 0.5 - rect.y,
+          width: colW,
+          height: rowH,
+        });
+        ctx.save();
+        if (isHidden) ctx.globalAlpha *= 0.34;
         ctx.beginPath();
         ctx.arc(ix + 4.2 * s, iy, 4.2 * s, 0, Math.PI * 2);
         ctx.fillStyle = p.color;
@@ -812,15 +852,23 @@ export function renderPieChart(
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const txtItem = `${p.slice.label} (${(p.share * 100).toFixed(0)}%)`;
-        ctx.fillText(
-          truncateCanvasText(ctx, txtItem, colW - 18 * s),
-          ix + 13 * s,
-          iy,
-        );
+        const fitT = truncateCanvasText(ctx, txtItem, colW - 18 * s);
+        ctx.fillText(fitT, ix + 13 * s, iy);
+        if (isHidden) {
+          const tw = ctx.measureText(fitT).width;
+          ctx.beginPath();
+          ctx.strokeStyle = rgbaString(txtBase, 0.8);
+          ctx.lineWidth = 1;
+          ctx.moveTo(ix + 13 * s, iy);
+          ctx.lineTo(ix + 13 * s + tw, iy);
+          ctx.stroke();
+        }
+        ctx.restore();
       });
     }
     ctx.restore();
   }
+  registerLegendHitBoxes(cell.id, pieLegHits);
 
   // 5. Sticky Hover Tooltip
   if (hoveredTarget && rawHover > 0.01) {

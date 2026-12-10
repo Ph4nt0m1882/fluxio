@@ -11,10 +11,14 @@ import { MONOSPACE_STACK, rgbaString, type ResolvedCellStyle } from "../themes";
 import {
   clearStickyHoverTarget,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   lightenHex,
+  registerLegendHitBoxes,
   renderKeyValueTooltip,
   resolveStickyHoverTarget,
   truncateCanvasText,
+  type LegendHitBox as GlobalLegendHitBox,
 } from "./axis2d";
 import {
   computeCardUiScale,
@@ -208,6 +212,7 @@ export function renderRadarChart(
   const leftX = rect.x + padX;
   let rightX = rect.x + rect.width - padX;
   const legHitBoxes: LegendHitBox[] = [];
+  const globalLegHits: GlobalLegendHitBox[] = [];
 
   ctx.save();
   const legFontPx = Math.max(9.5, Math.round(10.8 * s));
@@ -230,6 +235,7 @@ export function renderRadarChart(
 
     legEntries.forEach((entry, idx) => {
       const iw = itemWidths[idx]!;
+      const isHidden = isLegendItemHidden(cell.id, entry.label);
       legHitBoxes.push({
         seriesUid: entry.uid,
         x: curX - 3 * s,
@@ -237,6 +243,16 @@ export function renderRadarChart(
         w: iw + 6 * s,
         h: 18 * s,
       });
+      globalLegHits.push({
+        cellId: cell.id,
+        label: entry.label,
+        relX: curX - 3 * s - rect.x,
+        relY: ly - 9 * s - rect.y,
+        width: iw + 6 * s,
+        height: 18 * s,
+      });
+      ctx.save();
+      if (isHidden) ctx.globalAlpha *= 0.34;
       if (entry.dashed) {
         ctx.beginPath();
         ctx.setLineDash([4 * s, 3 * s]);
@@ -256,6 +272,16 @@ export function renderRadarChart(
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillText(entry.label, curX + 14 * s, ly + 0.5);
+      if (isHidden) {
+        const tw = ctx.measureText(entry.label).width;
+        ctx.beginPath();
+        ctx.strokeStyle = rgbaString(txtBase, 0.78);
+        ctx.lineWidth = 1;
+        ctx.moveTo(curX + 14 * s, ly);
+        ctx.lineTo(curX + 14 * s + tw, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
       curX += iw + 14 * s;
     });
   } else if (legEntries.length > 0 && cell.legend === "right") {
@@ -269,6 +295,7 @@ export function renderRadarChart(
     const startLy = (topY + botY) * 0.5 - (legEntries.length * rowH) * 0.5;
     legEntries.forEach((entry, idx) => {
       const ly = startLy + (idx + 0.5) * rowH;
+      const isHidden = isLegendItemHidden(cell.id, entry.label);
       legHitBoxes.push({
         seriesUid: entry.uid,
         x: rightX + 4 * s,
@@ -276,6 +303,16 @@ export function renderRadarChart(
         w: colW,
         h: rowH * 0.9,
       });
+      globalLegHits.push({
+        cellId: cell.id,
+        label: entry.label,
+        relX: rightX + 4 * s - rect.x,
+        relY: ly - rowH * 0.45 - rect.y,
+        width: colW,
+        height: rowH * 0.9,
+      });
+      ctx.save();
+      if (isHidden) ctx.globalAlpha *= 0.34;
       ctx.beginPath();
       ctx.arc(rightX + 11 * s, ly, 4.4 * s, 0, Math.PI * 2);
       ctx.fillStyle = entry.color;
@@ -285,9 +322,20 @@ export function renderRadarChart(
       ctx.textBaseline = "middle";
       const fit = truncateCanvasText(ctx, entry.label, colW - 22 * s);
       ctx.fillText(fit, rightX + 20 * s, ly + 0.5);
+      if (isHidden) {
+        const tw = ctx.measureText(fit).width;
+        ctx.beginPath();
+        ctx.strokeStyle = rgbaString(txtBase, 0.78);
+        ctx.lineWidth = 1;
+        ctx.moveTo(rightX + 20 * s, ly);
+        ctx.lineTo(rightX + 20 * s + tw, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
     });
   }
   ctx.restore();
+  registerLegendHitBoxes(cell.id, globalLegHits);
 
   // Check if pointer hovers a legend item
   let hoveredSeriesUid: string | null = null;
@@ -447,12 +495,15 @@ export function renderRadarChart(
 
   // 3. Data series polygons + radial gradient fills + vertex markers
   for (const sr of cell.series) {
+    const vis = getLegendItemVisibility(cell.id, sr.label);
+    if (vis <= 0.01) continue;
     const isDimmed = hoveredSeriesUid !== null && hoveredSeriesUid !== sr.uid;
     const isHighlighted = hoveredSeriesUid === sr.uid;
-    const dimMul = isDimmed ? 0.3 : 1;
+    const dimMul = (isDimmed ? 0.3 : 1) * (0.2 + 0.8 * vis);
 
+    // Deflate radar polygon radially toward center on hide / expand on show
     const sPts = orderedIndices.map((idx) =>
-      radarPolarXY(cx, cy, rOut * (sr.norms[idx] ?? 0), degsByIdx[idx]!),
+      radarPolarXY(cx, cy, rOut * (sr.norms[idx] ?? 0) * vis, degsByIdx[idx]!),
     );
 
     ctx.beginPath();

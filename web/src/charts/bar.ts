@@ -20,6 +20,8 @@ import {
   dataToCanvasX,
   dataToCanvasY,
   formatTickNumber,
+  getLegendItemVisibility,
+  isLegendItemHidden,
   packLegendRows,
   pickSeriesColor,
   renderAxis2DHeaderAndLegend,
@@ -320,13 +322,15 @@ export function computePlacedCanvasBars(
     const sw = (bw - gap * (kSer - 1)) / kSer;
     for (let c = 0; c < nCats; c++) {
       cell.series.forEach((sr, sIdx) => {
+        const vis = getLegendItemVisibility(cell.id, sr.label);
+        if (vis <= 0.01) return;
         const sc = slotCenter(c, sr.slots);
         const startC = sc - bw * 0.5;
         const rawV = Number.isFinite(sr.values[c]) ? sr.values[c]! : 0;
         const baseV = Number.isFinite(sr.bases[c]) ? sr.bases[c]! : 0;
         const v0 = baseV;
-        const v1 = baseV + rawV;
-        const dispV = Math.abs(baseV) > 1e-9 ? v1 : rawV;
+        const v1 = baseV + rawV * vis;
+        const dispV = Math.abs(baseV) > 1e-9 ? baseV + rawV : rawV;
         const fallbackCol =
           isRev && sIdx === 0 && !sr.color
             ? cs.reverse_ink
@@ -347,8 +351,8 @@ export function computePlacedCanvasBars(
           valV0: v0,
           valV1: v1,
           color: col,
-          alpha: sr.alpha,
-          icon: ic,
+          alpha: sr.alpha * (0.18 + 0.82 * vis),
+          icon: vis > 0.35 ? ic : null,
           isOuterTip: true,
           isWaterfallDelta: false,
         });
@@ -363,8 +367,11 @@ export function computePlacedCanvasBars(
     const sc = slotCenter(c, primarySlots);
     const c0 = sc - swStack * 0.5;
     const c1 = sc + swStack * 0.5;
-    const colRaw = cell.series.map((sr) =>
-      Number.isFinite(sr.values[c]) ? sr.values[c]! : 0,
+    const colVis = cell.series.map((sr) => getLegendItemVisibility(cell.id, sr.label));
+    const colRaw = cell.series.map((sr, idx) =>
+      colVis[idx]! > 0.01 && Number.isFinite(sr.values[c])
+        ? sr.values[c]! * colVis[idx]!
+        : 0,
     );
     const totAbs = colRaw.reduce((acc, v) => acc + Math.abs(v), 0) || 1;
     let posAcc = 0;
@@ -372,11 +379,13 @@ export function computePlacedCanvasBars(
     let lastPos = -1;
     let lastNeg = -1;
     colRaw.forEach((v, idx) => {
+      if (colVis[idx]! <= 0.01) return;
       if (v >= 0) lastPos = idx;
       else lastNeg = idx;
     });
 
     cell.series.forEach((sr, sIdx) => {
+      if (colVis[sIdx]! <= 0.01) return;
       const rawV = colRaw[sIdx]!;
       const dispV = mode === "percent" ? (rawV / totAbs) * 100 : rawV;
       let v0: number;
