@@ -58,6 +58,21 @@ def get_tui_renderer(kind: str) -> TuiCellRenderer | None:
     return _TUI_RENDERERS.get(kind)
 
 
+def sanitize_link_url(link: str | None) -> str | None:
+    """Validate and normalize a clickable URL or protocol URI (`https://`, `ssh://`, `vscode://`, `mailto:`, `/`, `#`)."""
+    if not link:
+        return None
+    s = str(link).strip()
+    if not s:
+        return None
+    low = s.lower()
+    if low.startswith(("javascript:", "vbscript:", "data:")):
+        return None
+    if low.startswith(("/", "#")) or "://" in low or low.startswith("mailto:"):
+        return s
+    return None
+
+
 class Visual:
     """Level-1 root base class for all Fluxio visualizations.
 
@@ -72,6 +87,8 @@ class Visual:
         *,
         label: str = "",
         description: str = "",
+        link: str | None = None,
+        link_label: str = "",
         color: str | None = None,
         title: str = "",
         subtitle: str = "",
@@ -92,6 +109,8 @@ class Visual:
         self.col_span = max(1, int(col_span))
         self.label = label
         self.description = description
+        self.link: str | None = sanitize_link_url(link)
+        self.link_label: str = str(link_label or "").strip()
         self.color = color
 
         # Standalone container metadata

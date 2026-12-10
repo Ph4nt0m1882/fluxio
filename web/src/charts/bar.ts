@@ -35,7 +35,9 @@ import {
 } from "./axis2d";
 import {
   addRoundedRectSubpath,
+  clearCellDataLinkHitBoxes,
   computeCardUiScale,
+  registerDataLinkHitBox,
   renderCardSurfaceAndFrame,
 } from "./base";
 import { getLiveTableColumn } from "./table";
@@ -1170,7 +1172,11 @@ function renderBarHoverTooltip(
         ? ` (${formatNumberValue(b.rawValue, cell.precision)})`
         : "";
     const pref = b.seriesLabel ? `${b.seriesLabel}: ` : "";
-    return { color: b.color, text: `${pref}${disp}${rawSuffix}` };
+    const srLink = cell.series[b.seriesIndex]?.links?.[b.catIndex];
+    const linkHint = srLink
+      ? ` · ${srLink.length > 28 ? srLink.slice(0, 25) + "..." : srLink}`
+      : "";
+    return { color: b.color, text: `${pref}${disp}${rawSuffix}${linkHint}` };
   });
 
   ctx.font = `600 11.5px ${font}`;
@@ -1220,6 +1226,44 @@ function renderBarHoverTooltip(
 /**
  * Level-3 unified `Bar` chart renderer (`orientation='v' | 'h'`, `grouped | stacked | percent`) with offscreen caching.
  */
+function registerBarDataLinks(
+  cell: BarCellSpec,
+  placed: PlacedCanvasBar[],
+  layout: Axis2DLayout,
+): void {
+  clearCellDataLinkHitBoxes(cell.id);
+  const { area, bounds } = layout;
+  for (const b of placed) {
+    const sr = cell.series[b.seriesIndex];
+    const url = sr?.links?.[b.catIndex];
+    if (!url) continue;
+    let x0: number;
+    let x1: number;
+    let y0: number;
+    let y1: number;
+    if (cell.orientation === "v") {
+      x0 = dataToCanvasX(b.catC0, area, bounds);
+      x1 = dataToCanvasX(b.catC1, area, bounds);
+      y0 = dataToCanvasY(Math.max(b.valV0, b.valV1), area, bounds);
+      y1 = dataToCanvasY(Math.min(b.valV0, b.valV1), area, bounds);
+    } else {
+      x0 = dataToCanvasX(Math.min(b.valV0, b.valV1), area, bounds);
+      x1 = dataToCanvasX(Math.max(b.valV0, b.valV1), area, bounds);
+      y0 = dataToCanvasY(b.catC1, area, bounds);
+      y1 = dataToCanvasY(b.catC0, area, bounds);
+    }
+    registerDataLinkHitBox(
+      cell.id,
+      `bar:${b.seriesIndex}:${b.catIndex}`,
+      url,
+      Math.min(x0, x1),
+      Math.min(y0, y1),
+      Math.max(6, Math.abs(x1 - x0)),
+      Math.max(6, Math.abs(y1 - y0)),
+    );
+  }
+}
+
 export function renderBarChart(
   ctx: CanvasRenderingContext2D,
   cell: BarCellSpec,
@@ -1347,18 +1391,23 @@ export function renderBarChart(
         pw / dpr,
         ph / dpr,
       );
-      if (eased > 0.01 && pointerWorld && cacheEntry.plotMeta) {
+      if (cacheEntry.plotMeta) {
         const wLayout = cacheEntry.plotMeta.layout;
         const placedWorld = computePlacedCanvasBars(cell, cs, icLookup);
-        renderBarHoverTooltip(
-          ctx,
-          cell,
-          placedWorld,
-          wLayout,
-          pointerWorld,
-          cs,
-          eased,
-        );
+        registerBarDataLinks(cell, placedWorld, wLayout);
+        if (eased > 0.01 && pointerWorld) {
+          renderBarHoverTooltip(
+            ctx,
+            cell,
+            placedWorld,
+            wLayout,
+            pointerWorld,
+            cs,
+            eased,
+          );
+        } else {
+          clearStickyHoverTarget(cell.id);
+        }
       } else {
         clearStickyHoverTarget(cell.id);
       }

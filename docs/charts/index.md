@@ -418,6 +418,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Network topology & architecture graphs ('layered', 'force', 'circular') with VLAN/DMZ zones, 'card'/'circle' nodes, fx.Icon, animated packets, and live drag.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="traces/">
+    <img class="fx-gallery-thumb" src="../assets/charts/traces.png" alt="Traces & Waterfall — fig.traces() / fig.waterfall()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">Traces & Waterfall — fig.traces() / fig.waterfall()</h3>
+      <p class="fx-gallery-desc">Hierarchical span waterfall with collapsible tree, descriptions, clickable external links, critical-path highlighting, service legend filter, and with tr.record() profiling.</p>
+    </div>
+  </a>
   <a class="fx-gallery-card fx-cyan" href="geomap/">
     <img class="fx-gallery-thumb" src="../assets/charts/geomap.png" alt="Geomap — fig.geomap()" />
     <div class="fx-gallery-body">

@@ -23,7 +23,7 @@ from PIL import Image as PILImage, ImageDraw
 from ..icon import Icon, draw_icon_on_pillow, render_icon_svg_markup
 from ..theme import MONOSPACE_STACK, resolve_cell_style
 from ._common import DynamicSourceBuffer
-from .base import register_chart_renderers
+from .base import register_chart_renderers, sanitize_link_url
 from .braille import BrailleCanvas, _ansi_fg
 from .families import Scene, pick_series_color
 from .plot import _truncate_text_pillow
@@ -516,6 +516,7 @@ class NodeGraph(Scene):
         shape: str | None = None,
         pos: Sequence[float] | None = None,
         layer: int | None = None,
+        link: str | None = None,
         details: Mapping[str, Any] | None = None,
     ) -> NodeGraph:
         """Add or update a topology node (`id`, `label`, `subtitle`, `icon`, `status`, `zone`)."""
@@ -551,6 +552,7 @@ class NodeGraph(Scene):
             "shape": _normalize_node_shape(shape) if shape is not None else existing.get("shape"),
             "pos": norm_pos,
             "layer": int(layer) if layer is not None else existing.get("layer"),
+            "link": sanitize_link_url(link) if link is not None else existing.get("link"),
             "details": {str(k): str(v) for k, v in details.items()} if details else existing.get("details", {}),
         }
         return self
@@ -687,6 +689,7 @@ class NodeGraph(Scene):
                     "zone": nd.get("zone"),
                     "color": n_col,
                     "icon_id": nd.get("icon_id"),
+                    "link": nd.get("link"),
                     "details": dict(nd.get("details") or {}),
                 }
             )

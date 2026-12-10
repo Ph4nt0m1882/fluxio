@@ -293,3 +293,131 @@ export function renderTuiHeaderAndBadge(
     ctx.fillText(statusTxt, rect.x + rect.width - padX, rect.y + padY + 1);
   }
 }
+
+export interface UniversalLinkHitBox {
+  id: string;
+  url: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const universalLinkBoxes = new Map<string, UniversalLinkHitBox>();
+const dataLinkBoxesByCell = new Map<string, UniversalLinkHitBox[]>();
+
+export function openFluxioLink(url: string): void {
+  if (typeof window === "undefined") return;
+  const trimmed = url.trim();
+  if (!trimmed) return;
+  const low = trimmed.toLowerCase();
+  if (low.startsWith("javascript:") || low.startsWith("vbscript:") || low.startsWith("data:")) {
+    return;
+  }
+  // Open http(s) in a new tab; trigger OS protocol handlers (ssh://, vscode://, mailto:) directly
+  if (low.startsWith("http://") || low.startsWith("https://") || low.startsWith("/") || low.startsWith("#")) {
+    window.open(trimmed, "_blank", "noopener,noreferrer");
+  } else {
+    window.location.assign(trimmed);
+  }
+}
+
+export function clearUniversalLinkHitBoxes(): void {
+  universalLinkBoxes.clear();
+}
+
+export function clearCellDataLinkHitBoxes(cellId: string): void {
+  dataLinkBoxesByCell.delete(cellId);
+}
+
+export function registerDataLinkHitBox(
+  cellId: string,
+  id: string,
+  url: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  let list = dataLinkBoxesByCell.get(cellId);
+  if (!list) {
+    list = [];
+    dataLinkBoxesByCell.set(cellId, list);
+  }
+  list.push({ id, url, x, y, w, h });
+}
+
+export function hitTestDataLink(
+  wx: number,
+  wy: number,
+): UniversalLinkHitBox | null {
+  for (const list of dataLinkBoxesByCell.values()) {
+    for (const box of list) {
+      if (wx >= box.x && wx <= box.x + box.w && wy >= box.y && wy <= box.y + box.h) {
+        return box;
+      }
+    }
+  }
+  return null;
+}
+
+export function hitTestUniversalLink(
+  wx: number,
+  wy: number,
+): UniversalLinkHitBox | null {
+  for (const box of universalLinkBoxes.values()) {
+    if (wx >= box.x && wx <= box.x + box.w && wy >= box.y && wy <= box.y + box.h) {
+      return box;
+    }
+  }
+  return null;
+}
+
+export function renderUniversalLinkPill(
+  ctx: CanvasRenderingContext2D,
+  id: string,
+  url: string,
+  label: string,
+  rightX: number,
+  topY: number,
+  accentColor: string,
+  font: string,
+  scale: number,
+  pointerWorld: { x: number; y: number } | null,
+  align: "right" | "left" = "right",
+): void {
+  const displayLbl = (label.trim() || "Source") + " ↗";
+  const fontPx = Math.max(8.5, Math.round(9.5 * scale));
+  ctx.save();
+  ctx.font = `600 ${fontPx}px ${font}`;
+  const tw = ctx.measureText(displayLbl).width;
+  const pw = tw + 12 * scale;
+  const ph = 17 * scale;
+  const px = align === "right" ? rightX - pw : rightX;
+  const py = topY;
+
+  const isHov =
+    pointerWorld !== null &&
+    pointerWorld.x >= px &&
+    pointerWorld.x <= px + pw &&
+    pointerWorld.y >= py &&
+    pointerWorld.y <= py + ph;
+
+  ctx.beginPath();
+  addRoundedRectSubpath(ctx, px, py, pw, ph, 5 * scale);
+  ctx.fillStyle = isHov
+    ? rgbaString(accentColor, 0.28)
+    : "rgba(9, 13, 22, 0.72)";
+  ctx.fill();
+  ctx.strokeStyle = rgbaString(accentColor, isHov ? 0.95 : 0.62);
+  ctx.lineWidth = isHov ? 1.3 : 1;
+  ctx.stroke();
+
+  ctx.fillStyle = isHov ? "#ffffff" : accentColor;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(displayLbl, px + pw * 0.5, py + ph * 0.5 + 0.5);
+  ctx.restore();
+
+  universalLinkBoxes.set(id, { id, url, x: px, y: py, w: pw, h: ph });
+}

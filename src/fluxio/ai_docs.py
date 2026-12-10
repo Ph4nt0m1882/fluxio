@@ -2321,6 +2321,50 @@ def _build_radar_thumb() -> Any:
     return fig
 
 
+def _build_traces_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=1,
+        title="Traces & Waterfall — Hierarchical Spans, Links & Critical Path",
+        size=(960, 520),
+        theme="dark",
+    )
+    tr = fig[0, 0].style(accent="#38bdf8", accent_side="left").traces(
+        unit="ms",
+        card_title="RAG Inference Request (POST /chat)",
+    )
+    tr.span(
+        "req",
+        "POST /chat",
+        start=0,
+        duration=420,
+        service="gateway",
+        description="Incoming user chat completion request",
+        link="https://grafana.com",
+        icon=fx.Icon.lucide("globe", force_color=True),
+    )
+    tr.span("auth", "auth.verify", start=4, duration=42, parent="req", service="auth", description="JWT verification")
+    tr.span("rag", "rag.search", start=48, duration=178, parent="req", service="retrieval", description="Hybrid dense + BM25 search")
+    tr.span("emb", "embed.query", start=52, duration=58, parent="rag", service="gpu", description="BGE-M3 embedding on GPU")
+    tr.span(
+        "db",
+        "qdrant.knn",
+        start=112,
+        duration=112,
+        parent="rag",
+        service="vector-db",
+        status="warn",
+        description="High p99 latency on shard-3",
+        link="https://qdrant.tech",
+    )
+    tr.span("llm", "llm.generate", start=230, duration=190, parent="req", service="inference", description="vLLM streaming generation")
+    tr.span("prefill", "vllm.prefill", start=232, duration=38, parent="llm", service="inference")
+    tr.span("decode", "vllm.decode", start=270, duration=148, parent="llm", service="inference")
+    return fig
+
+
 def _build_node_graph_thumb() -> Any:
     import fluxio as fx
 
@@ -2805,6 +2849,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-purple",
         summary="Network topology & architecture graphs ('layered', 'force', 'circular') with VLAN/DMZ zones, 'card'/'circle' nodes, fx.Icon, animated packets, and live drag.",
         builder=_build_node_graph_thumb,
+    ),
+    GalleryEntry(
+        slug="traces",
+        title="Traces & Waterfall — fig.traces() / fig.waterfall()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-cyan",
+        summary="Hierarchical span waterfall with collapsible tree, descriptions, clickable external links, critical-path highlighting, service legend filter, and with tr.record() profiling.",
+        builder=_build_traces_thumb,
     ),
     GalleryEntry(
         slug="geomap",

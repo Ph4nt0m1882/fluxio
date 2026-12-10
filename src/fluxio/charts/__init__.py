@@ -10,6 +10,7 @@ from .gauge import Gauge, bar_gauge, gauge
 from .state_timeline import StateTimeline, state_timeline
 from .status_history import StatusHistory, status_history
 from .table import Table, TableColumnRef, table
+from .traces import Traces, traces, waterfall
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
 from .correlogram import Correlogram, acorr, xcorr
@@ -87,6 +88,7 @@ __all__ = [
     "StatusHistory",
     "Table",
     "TableColumnRef",
+    "Traces",
     "Colormesh",
     "Contour",
     "Correlogram",
@@ -150,6 +152,8 @@ __all__ = [
     "state_timeline",
     "status_history",
     "table",
+    "traces",
+    "waterfall",
     "cohere",
     "colormesh",
     "contour",

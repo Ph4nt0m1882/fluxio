@@ -1,7 +1,12 @@
 import { computeGridRects, type GridRect, type Viewport } from "./layout";
 import type { CellSpec, FigureSpec, IconSpec } from "./protocol";
 import { resolveCellStyle, rgbaString, type ThemeSpec } from "./themes";
-import { buildTaperedAccentSvgPath } from "./charts/base";
+import {
+  buildTaperedAccentSvgPath,
+  clearUniversalLinkHitBoxes,
+  computeCardUiScale,
+  renderUniversalLinkPill,
+} from "./charts/base";
 import { type PlotCacheMeta } from "./charts/plot";
 import { CHART_REGISTRY, type ChartRegistryEntry } from "./charts/registry";
 
@@ -303,17 +308,36 @@ export function renderFigureToCanvas(
 
   ctx.translate(viewport.offsetX, viewport.offsetY);
   ctx.scale(viewport.scale, viewport.scale);
+  clearUniversalLinkHitBoxes();
 
   const titlePx = Math.round(18 * theme.font_scale * uiScale);
   const subPx = Math.round(13 * theme.font_scale * uiScale);
   const titlePrefix = theme.variant === "text" ? "▸ " : "";
 
+  let titleEndX = theme.padding;
   if (spec.title) {
     ctx.fillStyle = theme.variant === "text" ? theme.accent : theme.title_color;
     ctx.font = `700 ${titlePx}px ${theme.font}`;
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
-    ctx.fillText(`${titlePrefix}${spec.title}`, theme.padding, theme.padding);
+    const fullTitle = `${titlePrefix}${spec.title}`;
+    ctx.fillText(fullTitle, theme.padding, theme.padding);
+    titleEndX = theme.padding + ctx.measureText(fullTitle).width + 12 * uiScale;
+  }
+  if (spec.link) {
+    renderUniversalLinkPill(
+      ctx,
+      `fig:${spec.id}`,
+      spec.link,
+      spec.link_label || "",
+      titleEndX,
+      theme.padding + Math.max(0, (titlePx - 17 * uiScale) * 0.5),
+      theme.accent,
+      theme.font,
+      theme.font_scale * uiScale,
+      pointerWorld ?? null,
+      "left",
+    );
   }
   if (spec.subtitle) {
     ctx.fillStyle = theme.subtitle_color;
@@ -359,6 +383,27 @@ export function renderFigureToCanvas(
       cacheEntry,
       spec.icons,
     );
+
+    const cellLink = (cell as { link?: string | null; link_label?: string }).link;
+    if (cellLink) {
+      const cellLinkLabel =
+        (cell as { link_label?: string }).link_label || "";
+      const cardS = cs.font_scale * computeCardUiScale(rect.width, rect.height);
+      const rightPad = (cell.dynamic && cs.variant === "text" ? 76 : 14) * cardS;
+      renderUniversalLinkPill(
+        ctx,
+        `cell:${cell.id}`,
+        cellLink,
+        cellLinkLabel,
+        rect.x + rect.width - rightPad,
+        rect.y + 11 * cardS,
+        cs.variant === "reverse" ? cs.reverse_ink : cs.accent,
+        cs.font,
+        cardS,
+        pointerWorld ?? null,
+        "right",
+      );
+    }
   }
 
   ctx.restore();

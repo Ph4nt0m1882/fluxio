@@ -492,6 +492,29 @@ def render_spec_to_image(spec: dict[str, Any], scale: float = 1.0) -> Image.Imag
                 s,
                 helpers,
             )
+            if cell.get("link"):
+                link_lbl = (str(cell.get("link_label") or "").strip() or "Source") + " ->"
+                f_lnk = _load_font(int(round(9.5 * float(cs["font_scale"]) * s)), bold=True)
+                tb = tdraw.textbbox((0, 0), link_lbl, font=f_lnk)
+                pw = (tb[2] - tb[0]) + 12 * s
+                ph = 17 * s
+                px = cw_i - 14 * s - pw
+                py = 11 * s
+                lnk_col = cs["reverse_ink"] if variant == "reverse" else cs["accent"]
+                tdraw.rounded_rectangle(
+                    [px, py, px + pw, py + ph],
+                    radius=5 * s,
+                    fill=(9, 13, 22, 185),
+                    outline=_rgba(lnk_col, 0.72),
+                    width=max(1, int(round(s))),
+                )
+                tdraw.text(
+                    (px + pw * 0.5, py + ph * 0.5),
+                    link_lbl,
+                    fill=_rgba(lnk_col, 0.98),
+                    font=f_lnk,
+                    anchor="mm",
+                )
             card_layer = Image.alpha_composite(card_layer, txt_layer)
 
         overlay.alpha_composite(card_layer, dest=(ix0, iy0))
@@ -659,6 +682,40 @@ def render_spec_to_svg(spec: dict[str, Any]) -> str:
         svg_fn = get_svg_renderer(str(cell.get("kind", "number")))
         if svg_fn is not None:
             parts.extend(svg_fn(cell, cs, rx, ry, rw, rh))
+
+        if cell.get("link"):
+            c_url = html.escape(str(cell["link"]), quote=True)
+            c_lbl = (str(cell.get("link_label") or "").strip() or "Source") + " ↗"
+            pw = max(48.0, len(c_lbl) * 6.0 + 12.0)
+            ph = 17.0
+            px = rx + rw - 14.0 - pw
+            py = ry + 11.0
+            lnk_col = html.escape(cs["reverse_ink"] if is_rev else cs["accent"])
+            parts.append(
+                f'  <a href="{c_url}" target="_blank" rel="noopener noreferrer">'
+                f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" rx="5" '
+                f'fill="#090d16" fill-opacity="0.78" stroke="{lnk_col}" stroke-opacity="0.72" stroke-width="1"/>'
+                f'<text x="{px + pw * 0.5:.1f}" y="{py + ph * 0.5 + 3.2:.1f}" text-anchor="middle" '
+                f'fill="{lnk_col}" font-family="{font_family}" font-size="9.5" font-weight="600">'
+                f'{html.escape(c_lbl)}</text></a>'
+            )
+
+    if spec.get("link"):
+        f_url = html.escape(str(spec["link"]), quote=True)
+        f_lbl = (str(spec.get("link_label") or "").strip() or "Source") + " ↗"
+        pw = max(50.0, len(f_lbl) * 6.0 + 14.0)
+        ph = 18.0
+        px = width - float(theme["padding"]) - pw
+        py = float(theme["padding"])
+        acc = html.escape(str(theme["accent"]))
+        parts.append(
+            f'  <a href="{f_url}" target="_blank" rel="noopener noreferrer">'
+            f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" rx="5" '
+            f'fill="#090d16" fill-opacity="0.78" stroke="{acc}" stroke-opacity="0.75" stroke-width="1"/>'
+            f'<text x="{px + pw * 0.5:.1f}" y="{py + ph * 0.5 + 3.2:.1f}" text-anchor="middle" '
+            f'fill="{acc}" font-family="{font_family}" font-size="9.5" font-weight="600">'
+            f'{html.escape(f_lbl)}</text></a>'
+        )
 
     parts.append("</svg>")
     return "\n".join(parts)

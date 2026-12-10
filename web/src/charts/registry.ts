@@ -14,6 +14,7 @@ import { renderCandlestickChart } from "./candlestick";
 import { isAnyGaugeAnimating, renderGaugeChart } from "./gauge";
 import { renderStateTimelineChart } from "./state_timeline";
 import { renderStatusHistoryChart } from "./status_history";
+import { renderTracesChart } from "./traces";
 import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -775,6 +776,11 @@ export const CHART_REGISTRY: ChartRegistryMap = {
   candlestick: {
     render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
       renderCandlestickChart(ctx, cell, rect, cs, rawHover, pointerWorld);
+    },
+  },
+  traces: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap }) {
+      renderTracesChart(ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap);
     },
   },
 };

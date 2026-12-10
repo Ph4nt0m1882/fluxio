@@ -1968,6 +1968,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "state_timeline",
       "status_history",
       "candlestick",
+      "traces",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -4092,6 +4093,74 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.walk?.steps[1]!.distances["B"]).toBe(3);
       expect(cell.walk?.path).toEqual(["A", "B"]);
       expect(cell.walk_time).toBe(0.5);
+    }
+  });
+
+  it("parses Traces / Waterfall specs with hierarchy, description, clickable links, and critical path", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_traces",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_tr",
+          kind: "traces",
+          unit: "ms",
+          critical_path: true,
+          t_min: 0,
+          t_max: 420,
+          service_legend: [
+            { label: "gateway", color: "#38bdf8" },
+            { label: "inference", color: "#a855f7" },
+          ],
+          spans: [
+            {
+              id: "req",
+              name: "POST /chat",
+              parent: null,
+              depth: 0,
+              has_children: true,
+              start: 0,
+              duration: 420,
+              self_time: 230,
+              service: "gateway",
+              description: "Root request",
+              link: "https://grafana.example.com/trace/1",
+              status: "ok",
+              color: "#38bdf8",
+              on_critical_path: true,
+              tags: { env: "prod" },
+            },
+            {
+              id: "llm",
+              name: "llm.generate",
+              parent: "req",
+              depth: 1,
+              has_children: false,
+              start: 230,
+              duration: 190,
+              self_time: 190,
+              service: "inference",
+              description: "128 tokens decoded",
+              link: null,
+              status: "warn",
+              color: "#a855f7",
+              on_critical_path: true,
+              tags: {},
+            },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("traces");
+    if (cell.kind === "traces") {
+      expect(cell.spans).toHaveLength(2);
+      expect(cell.spans[0]!.link).toBe("https://grafana.example.com/trace/1");
+      expect(cell.spans[0]!.description).toBe("Root request");
+      expect(cell.spans[1]!.status).toBe("warn");
+      expect(cell.spans[1]!.on_critical_path).toBe(true);
     }
   });
 });

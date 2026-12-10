@@ -28,6 +28,12 @@ import {
   sortTableByColumn,
   type TableHitTarget,
 } from "./charts/table";
+import { hitTestTracesTarget, toggleTraceSpanCollapse } from "./charts/traces";
+import {
+  hitTestDataLink,
+  hitTestUniversalLink,
+  openFluxioLink,
+} from "./charts/base";
 import { consumeTexHoverChanged, setActiveTexHoverLink } from "./charts/tex";
 import {
   hitTestTexCalculatorTarget,
@@ -658,6 +664,30 @@ export class FluxioViewer {
           }
           return;
         }
+        const linkHit = hitTestUniversalLink(worldPt.x, worldPt.y);
+        if (linkHit) {
+          e.preventDefault();
+          openFluxioLink(linkHit.url);
+          return;
+        }
+        const trHit = hitTestTracesTarget(worldPt.x, worldPt.y);
+        if (trHit) {
+          e.preventDefault();
+          if (trHit.kind === "toggle") {
+            toggleTraceSpanCollapse(trHit.cellId, trHit.spanId);
+            this.cellCache.clear();
+            this.scheduleDraw(true);
+          } else if (trHit.kind === "link") {
+            openFluxioLink(trHit.url);
+          }
+          return;
+        }
+        const dataLinkHit = hitTestDataLink(worldPt.x, worldPt.y);
+        if (dataLinkHit) {
+          e.preventDefault();
+          openFluxioLink(dataLinkHit.url);
+          return;
+        }
         const tblHit = hitTestTableTarget(worldPt.x, worldPt.y);
         if (tblHit) {
           e.preventDefault();
@@ -930,15 +960,24 @@ export class FluxioViewer {
         const overTable = Boolean(
           hitTestTableTarget(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overTraces = Boolean(
+          hitTestTracesTarget(this.pointerWorld.x, this.pointerWorld.y),
+        );
+        const overLink = Boolean(
+          hitTestUniversalLink(this.pointerWorld.x, this.pointerWorld.y),
+        );
+        const overDataLink = Boolean(
+          hitTestDataLink(this.pointerWorld.x, this.pointerWorld.y),
+        );
         const overLegend = Boolean(
           hitTestLegendItem(this.pointerWorld.x, this.pointerWorld.y, this.rects),
         );
         this.canvas.style.cursor = overCompare
           ? "ew-resize"
-          : overGraphNode
-            ? "grab"
-            : overToggle || overCalc || overTable || overLegend
-              ? "pointer"
+          : overDataLink || overToggle || overCalc || overTable || overTraces || overLink || overLegend
+            ? "pointer"
+            : overGraphNode
+              ? "grab"
               : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
         const prevHit = this.hoveredCellId;
@@ -978,6 +1017,9 @@ export class FluxioViewer {
       axis2DPanningCellId = null;
       specScrollDrag = null;
       comparingCellId = null;
+      const wasGraphCleanClick =
+        Boolean(draggingGraphNode) &&
+        Math.hypot(e.clientX - downClientX, e.clientY - downClientY) < 4;
       if (draggingGraphNode) {
         draggingGraphNode = null;
         this.canvas.style.cursor = "grab";
@@ -987,6 +1029,15 @@ export class FluxioViewer {
         this.canvas.releasePointerCapture(e.pointerId);
       } catch {
         // Ignore if not captured
+      }
+      if (wasGraphCleanClick && e.type === "pointerup") {
+        const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
+        const worldPt = screenToWorld(this.viewport, sx, sy);
+        const dlHit = hitTestDataLink(worldPt.x, worldPt.y);
+        if (dlHit) {
+          openFluxioLink(dlHit.url);
+          return;
+        }
       }
       if (wasCleanClick && e.type === "pointerup") {
         const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);

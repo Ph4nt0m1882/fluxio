@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CHART_METHOD_ALIASES = {
     "barh": "bar",
     "bar_gauge": "gauge",
+    "waterfall": "traces",
     "stairs": "step",
     "stackplot": "plot",
     "fill": "plot",

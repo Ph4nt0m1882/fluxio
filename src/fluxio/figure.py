@@ -22,6 +22,7 @@ from .charts import (
     StateTimeline,
     StatusHistory,
     Table,
+    Traces,
     bar_gauge as _bar_gauge_factory,
     Colormesh,
     Contour,
@@ -71,6 +72,7 @@ from .charts import (
     phase_spectrum as _phase_spectrum_factory,
     xcorr as _xcorr_factory,
 )
+from .charts.base import sanitize_link_url
 from .charts.plot3d import is_3d_series_dict
 from .html_export import render_jupyter_html, render_standalone_html
 from .protocol import ToolbarConfig
@@ -210,12 +212,21 @@ def _make_figure_chart_method(
         elif param.kind == inspect.Parameter.KEYWORD_ONLY:
             kw_params.append(param)
 
+    kw_name_set = {p.name for p in kw_params}
     grid_params = [
         inspect.Parameter("row", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="int | None"),
         inspect.Parameter("col", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="int | None"),
         inspect.Parameter("row_span", inspect.Parameter.KEYWORD_ONLY, default=1, annotation="int"),
         inspect.Parameter("col_span", inspect.Parameter.KEYWORD_ONLY, default=1, annotation="int"),
     ]
+    if "link" not in kw_name_set:
+        grid_params.append(
+            inspect.Parameter("link", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="str | None")
+        )
+    if "link_label" not in kw_name_set:
+        grid_params.append(
+            inspect.Parameter("link_label", inspect.Parameter.KEYWORD_ONLY, default="", annotation="str")
+        )
     self_param = inspect.Parameter("self", inspect.Parameter.POSITIONAL_OR_KEYWORD)
     fig_sig = inspect.Signature(
         [self_param, *pos_params, *kw_params, *grid_params],
@@ -271,6 +282,12 @@ def _make_figure_chart_method(
         init_kw["row_span"] = row_span
         init_kw["col_span"] = col_span
         visual = factory(*init_pos, **init_kw) if factory is not None else chart_cls(*init_pos, **init_kw)
+        link_val = values.get("link")
+        if link_val is not None:
+            visual.link = sanitize_link_url(link_val)
+        link_lbl_val = values.get("link_label")
+        if link_lbl_val:
+            visual.link_label = str(link_lbl_val).strip()
         self.add(visual, row=row, col=col, row_span=row_span, col_span=col_span)
         return visual
 
@@ -358,14 +375,56 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "state_timeline",
     "status_history",
     "candlestick",
+    "traces",
+    "waterfall",
 )
 
 
 def _bind_subplot_slot_chart_methods(slot_cls: type[SubplotSlot], figure_cls: type[Figure]) -> None:
-    """Attach explicit-signature `SubplotSlot.<chart>` forwarders from `Figure.<chart>`."""
+    """Attach universal `link`/`link_label` support and explicit-signature `SubplotSlot.<chart>` forwarders."""
     for name in _SUBPLOT_SLOT_CHART_METHODS:
         fig_fn = getattr(figure_cls, name)
         fig_sig = inspect.signature(fig_fn)
+
+        if "link" not in fig_sig.parameters:
+            params_list = list(fig_sig.parameters.values())
+            var_kw_idx = next(
+                (i for i, p in enumerate(params_list) if p.kind == inspect.Parameter.VAR_KEYWORD),
+                len(params_list),
+            )
+            extra_params = [
+                inspect.Parameter("link", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="str | None"),
+                inspect.Parameter("link_label", inspect.Parameter.KEYWORD_ONLY, default="", annotation="str"),
+            ]
+            new_params = params_list[:var_kw_idx] + extra_params + params_list[var_kw_idx:]
+            wrapped_sig = fig_sig.replace(parameters=new_params)
+
+            def _make_link_wrapper(orig_fn: Any, w_sig: inspect.Signature) -> Any:
+                def _wrapped(self: Figure, *args: Any, **kwargs: Any) -> Any:
+                    lnk = kwargs.pop("link", None)
+                    lnk_lbl = kwargs.pop("link_label", "")
+                    res = orig_fn(self, *args, **kwargs)
+                    if lnk is not None and hasattr(res, "link"):
+                        res.link = sanitize_link_url(lnk)
+                    if lnk_lbl and hasattr(res, "link_label"):
+                        res.link_label = str(lnk_lbl).strip()
+                    return res
+
+                _wrapped.__name__ = orig_fn.__name__
+                _wrapped.__qualname__ = orig_fn.__qualname__
+                _wrapped.__doc__ = getattr(orig_fn, "__doc__", None)
+                _wrapped.__signature__ = w_sig  # type: ignore[attr-defined]
+                _wrapped.__annotations__ = {
+                    **getattr(orig_fn, "__annotations__", {}),
+                    "link": "str | None",
+                    "link_label": "str",
+                }
+                return _wrapped
+
+            fig_fn = _make_link_wrapper(fig_fn, wrapped_sig)
+            setattr(figure_cls, name, fig_fn)
+            fig_sig = wrapped_sig
+
         slot_params = [p for p in fig_sig.parameters.values() if p.name not in ("row", "col")]
         slot_sig = fig_sig.replace(parameters=slot_params)
 
@@ -523,6 +582,8 @@ class Figure:
         *,
         title: str = "",
         subtitle: str = "",
+        link: str | None = None,
+        link_label: str = "",
         theme: str = "dark",
         style: dict[str, Any] | None = None,
         size: tuple[int, int] = (900, 520),
@@ -536,6 +597,8 @@ class Figure:
         self.cols = int(cols)
         self.title = title
         self.subtitle = subtitle
+        self.link: str | None = sanitize_link_url(link)
+        self.link_label: str = str(link_label or "").strip()
         self.theme_name = theme
         self.style = FigureStyle(self, style)
         self.size = (int(size[0]), int(size[1]))
@@ -1903,6 +1966,7 @@ class Figure:
         color: Any = None,
         cmap: str = "viridis",
         icon: Any = None,
+        links: Any = None,
         show_values: bool = False,
         unit: str = "",
         precision: int | None = None,
@@ -1976,6 +2040,7 @@ class Figure:
                             color=color,
                             cmap=cmap,
                             icon=icon,
+                            links=links,
                             show_values=show_values if show_values else None,
                             unit=unit if unit else None,
                             precision=precision,
@@ -2009,6 +2074,7 @@ class Figure:
             color=color,
             cmap=cmap,
             icon=icon,
+            links=links,
             show_values=show_values,
             unit=unit,
             precision=precision,
@@ -2626,6 +2692,18 @@ class Figure:
         "candlestick",
         doc="Add a Japanese OHLC `Candlestick` chart with volume bars, moving averages, and translucent `prediction=` forecast at `(row, col)`.",
     )
+    traces = _make_figure_chart_method(
+        Traces,
+        "traces",
+        superpose_attr="traces",
+        doc="Add a hierarchical `Traces` / waterfall chart with nested spans, descriptions, clickable links, and critical-path highlighting at `(row, col)`.",
+    )
+    waterfall = _make_figure_chart_method(
+        Traces,
+        "waterfall",
+        superpose_attr="traces",
+        doc="Alias of `traces()` — add a hierarchical `Traces` waterfall chart at `(row, col)`.",
+    )
 
     def quiver(
         self,
@@ -3052,16 +3130,19 @@ class Figure:
         bake_duration: float | None = None,
     ) -> dict[str, Any]:
         theme_dict = self.resolved_theme
-        cell_dicts = [
-            c.to_dict(
+        cell_dicts = []
+        for c in self.cells:
+            cd = c.to_dict(
                 theme_dict=theme_dict,
                 t=t,
                 step_index=step_index,
                 bake_duration=bake_duration,
                 fps=self.fps,
             )
-            for c in self.cells
-        ]
+            if getattr(c, "link", None):
+                cd["link"] = c.link
+                cd["link_label"] = getattr(c, "link_label", "") or ""
+            cell_dicts.append(cd)
         merged_icons: dict[str, Any] = {}
         for cd in cell_dicts:
             c_icons = cd.get("icons")
@@ -3077,6 +3158,8 @@ class Figure:
             "id": self.id,
             "title": self.title,
             "subtitle": self.subtitle,
+            "link": self.link,
+            "link_label": self.link_label,
             "rows": self.rows,
             "cols": self.cols,
             "size": [self.size[0], self.size[1]],

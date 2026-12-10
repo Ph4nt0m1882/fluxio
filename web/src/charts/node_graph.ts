@@ -16,7 +16,9 @@ import {
 } from "./axis2d";
 import {
   addRoundedRectSubpath,
+  clearCellDataLinkHitBoxes,
   computeCardUiScale,
+  registerDataLinkHitBox,
   renderCardSurfaceAndFrame,
   renderTuiHeaderAndBadge,
 } from "./base";
@@ -284,9 +286,21 @@ export function renderNodeGraphChart(
       (walkSpec ? 24 * s : 0),
   );
 
+  clearCellDataLinkHitBoxes(cell.id);
   for (const p of placed.values()) {
     p.sx = xMinPx + p.spec.x * (xMaxPx - xMinPx);
     p.sy = yMinPx + p.spec.y * (yMaxPx - yMinPx);
+    if (p.spec.link) {
+      registerDataLinkHitBox(
+        cell.id,
+        `node:${p.spec.id}`,
+        p.spec.link,
+        p.sx - p.hw,
+        p.sy - p.hh,
+        p.hw * 2,
+        p.hh * 2,
+      );
+    }
   }
 
   graphLayoutMap.set(cell.id, {
@@ -898,6 +912,10 @@ export function renderNodeGraphChart(
     if (nd.zone) rows.push(["Zone", nd.zone]);
     if (nd.status) rows.push(["Status", nd.status.toUpperCase()]);
     rows.push(["Links", `${inCnt} in · ${outCnt} out`]);
+    if (nd.link) {
+      const shortUrl = nd.link.length > 34 ? nd.link.slice(0, 31) + "..." : nd.link;
+      rows.push(["Click →", shortUrl]);
+    }
     for (const [dk, dv] of Object.entries(nd.details)) {
       rows.push([dk, dv]);
     }

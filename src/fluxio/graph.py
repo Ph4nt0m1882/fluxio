@@ -25,6 +25,7 @@ class Node:
     zone: str | None = None
     pos: tuple[float, float] | None = None
     shape: str | None = None
+    link: str | None = None
 
     def __post_init__(self) -> None:
         self.id = str(self.id)
@@ -49,6 +50,8 @@ class Node:
             out["pos"] = self.pos
         if self.shape is not None:
             out["shape"] = self.shape
+        if self.link is not None:
+            out["link"] = self.link
         return out
 
 

@@ -27,7 +27,7 @@ from ..threshold import (
     render_thresholds_svg_fills,
     render_thresholds_svg_overlays,
 )
-from .base import register_chart_renderers
+from .base import register_chart_renderers, sanitize_link_url
 from .braille import _ansi_fg
 from .families import (
     Axis2D,
@@ -211,6 +211,19 @@ def _expand_bases(raw_base: Any, n: int) -> list[float]:
     return [float(seq[i % len(seq)]) for i in range(n)]
 
 
+def _expand_bar_links(links_raw: Any, cats: list[str]) -> list[str | None]:
+    n = len(cats)
+    if links_raw is None:
+        return [None] * n
+    if isinstance(links_raw, Mapping):
+        return [sanitize_link_url(links_raw.get(c)) for c in cats]
+    if isinstance(links_raw, str):
+        u = sanitize_link_url(links_raw)
+        return [u] * n
+    seq = list(links_raw)
+    return [sanitize_link_url(seq[i]) if i < len(seq) else None for i in range(n)]
+
+
 @dataclass
 class _BarSeries:
     """Internal representation of one static or dynamic bar series inside `Bar`."""
@@ -220,6 +233,7 @@ class _BarSeries:
     base_raw: Any = None
     color_raw: Any = None
     icon_raw: Any = None
+    links_raw: Any = None
     cmap: str = "viridis"
     alpha: float = 0.92
     label: str = ""
@@ -230,6 +244,7 @@ class _BarSeries:
     _static_totals: list[bool] = field(default_factory=list, init=False, repr=False)
     _static_colors: list[str | None] = field(default_factory=list, init=False, repr=False)
     _static_icons: list[str | None] = field(default_factory=list, init=False, repr=False)
+    _static_links: list[str | None] = field(default_factory=list, init=False, repr=False)
     _static_uids: list[str] = field(default_factory=list, init=False, repr=False)
     _uniform_color: str | None = field(default=None, init=False, repr=False)
     _default_icon: str | None = field(default=None, init=False, repr=False)
@@ -291,6 +306,7 @@ class _BarSeries:
         self._uniform_color = u_col
         self._static_colors = pt_cols
         self._static_icons = _expand_bar_icons(ic_val, n, self._default_icon, self._icons)
+        self._static_links = _expand_bar_links(self.links_raw, cats)
         self._static_uids = [f"b_{i}_{cats[i]}" for i in range(n)]
         self._morph.clear()
 
@@ -499,6 +515,7 @@ class _BarSeries:
                 "totals": list(self._static_totals),
                 "colors": list(self._static_colors),
                 "icons": list(self._static_icons),
+                "links": list(self._static_links),
                 "slots": [float(i) for i in range(len(self._static_vals))] if self._morph.active else None,
                 "uids": list(self._static_uids),
             }
@@ -527,6 +544,7 @@ class _BarSeries:
             "totals": tots,
             "colors": cols,
             "icons": _expand_bar_icons(self.icon_raw, n, self._default_icon, self._icons),
+            "links": _expand_bar_links(self.links_raw, cats),
         }
 
 
@@ -553,6 +571,7 @@ class Bar(Axis2D):
         color: Any = None,
         cmap: str = "viridis",
         icon: Any = None,
+        links: Any = None,
         show_values: bool = False,
         unit: str = "",
         precision: int | None = None,
@@ -640,6 +659,7 @@ class Bar(Axis2D):
                 color=color,
                 cmap=cmap,
                 icon=icon,
+                links=links,
                 alpha=alpha,
                 label=label,
             )
@@ -660,6 +680,7 @@ class Bar(Axis2D):
         color: Any = None,
         cmap: str = "viridis",
         icon: Any = None,
+        links: Any = None,
         show_values: bool | None = None,
         unit: str | None = None,
         precision: int | None = None,
@@ -755,6 +776,7 @@ class Bar(Axis2D):
                 base_raw=base,
                 color_raw=color,
                 icon_raw=icon,
+                links_raw=links,
                 cmap=cmap,
                 alpha=alpha,
                 label=label,
@@ -965,6 +987,7 @@ class Bar(Axis2D):
                 "totals": ca["totals"],
                 "colors": ca["colors"],
                 "icons": ca["icons"],
+                "links": ca.get("links") or [None] * len(ca["values"]),
                 "color": sr._uniform_color,
                 "icon": rep_ic,
                 "alpha": sr.alpha,
@@ -1086,6 +1109,7 @@ def _align_series_to_categories(
     src_tots = list(ev.get("totals") or ())
     src_cols = list(ev.get("colors") or ())
     src_ics = list(ev.get("icons") or ())
+    src_links = list(ev.get("links") or ())
     src_slots = ev.get("slots")
     src_uids = ev.get("uids")
     cats_list = list(categories)
@@ -1098,6 +1122,7 @@ def _align_series_to_categories(
             "totals": [bool(src_tots[i]) if i < len(src_tots) else False for i in range(n)],
             "colors": [src_cols[i] if i < len(src_cols) else None for i in range(n)],
             "icons": [src_ics[i] if i < len(src_ics) else None for i in range(n)],
+            "links": [src_links[i] if i < len(src_links) else None for i in range(n)],
         }
         if src_slots is not None:
             aligned_res["slots"] = [float(s) for s in src_slots]
@@ -1110,6 +1135,7 @@ def _align_series_to_categories(
     out_t: list[bool] = []
     out_c: list[str | None] = []
     out_ic: list[str | None] = []
+    out_lnk: list[str | None] = []
     out_uids: list[str] = []
     for k_idx, cat in enumerate(cats_list):
         j = idx_map.get(cat)
@@ -1119,6 +1145,7 @@ def _align_series_to_categories(
             out_t.append(False)
             out_c.append(None)
             out_ic.append(None)
+            out_lnk.append(None)
             out_uids.append(f"b_pad_{k_idx}_{cat}")
         else:
             out_v.append(float(src_vals[j]))
@@ -1126,6 +1153,7 @@ def _align_series_to_categories(
             out_t.append(bool(src_tots[j]) if j < len(src_tots) else False)
             out_c.append(src_cols[j] if j < len(src_cols) else None)
             out_ic.append(src_ics[j] if j < len(src_ics) else None)
+            out_lnk.append(src_links[j] if j < len(src_links) else None)
             out_uids.append(str(src_uids[j]) if (src_uids is not None and j < len(src_uids)) else f"b_{j}_{cat}")
     res_dict: dict[str, Any] = {
         "categories": cats_list,
@@ -1134,6 +1162,7 @@ def _align_series_to_categories(
         "totals": out_t,
         "colors": out_c,
         "icons": out_ic,
+        "links": out_lnk,
     }
     if src_uids is not None:
         res_dict["uids"] = out_uids
@@ -1180,6 +1209,7 @@ def _apply_bar_sort(
                 "totals": [sr["totals"][i] for i in order],
                 "colors": [sr["colors"][i] for i in order],
                 "icons": [sr["icons"][i] for i in order],
+                "links": [(sr.get("links") or [None] * n)[i] for i in order],
             }
         )
     return (new_cats, new_series)

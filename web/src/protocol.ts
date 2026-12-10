@@ -22,6 +22,8 @@ export interface BaseCellFields {
   color: string | null;
   style: CellStyleOverride | null;
   description: string;
+  link?: string | null;
+  link_label?: string;
   dynamic: boolean;
 }
 
@@ -401,6 +403,7 @@ export interface BarSeriesSpec {
   totals: boolean[];
   colors: Array<string | null>;
   icons: Array<string | null>;
+  links?: Array<string | null>;
   slots?: number[];
   uids?: string[];
   color: string | null;
@@ -1468,6 +1471,7 @@ export interface NodeGraphNodeSpec {
   zone: string | null;
   color: string;
   icon_id: string | null;
+  link?: string | null;
   details: Record<string, string>;
 }
 
@@ -2506,12 +2510,45 @@ export interface TableCellSpec extends BaseCellFields {
   icons?: Record<string, IconSpec>;
 }
 
+export interface TracesSpanSpec {
+  id: string;
+  name: string;
+  parent: string | null;
+  depth: number;
+  has_children: boolean;
+  start: number;
+  duration: number;
+  self_time: number;
+  service: string;
+  description: string;
+  link: string | null;
+  status: "ok" | "warn" | "error";
+  color: string;
+  icon_id: string | null;
+  on_critical_path: boolean;
+  tags: Record<string, string>;
+}
+
+export interface TracesCellSpec extends BaseCellFields {
+  kind: "traces";
+  unit: string;
+  critical_path: boolean;
+  show_duration: boolean;
+  show_service: boolean;
+  spans: TracesSpanSpec[];
+  service_legend: Array<{ label: string; color: string }>;
+  t_min: number;
+  t_max: number;
+  icons?: Record<string, IconSpec>;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | GaugeCellSpec
   | StateTimelineCellSpec
   | StatusHistoryCellSpec
   | CandlestickCellSpec
+  | TracesCellSpec
   | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
@@ -2560,6 +2597,8 @@ export interface FigureSpec {
   id: string;
   title: string;
   subtitle: string;
+  link?: string | null;
+  link_label?: string;
   rows: number;
   cols: number;
   size: [number, number];
@@ -2894,6 +2933,8 @@ function parseBaseCellFields(
     color: typeof item.color === "string" ? item.color : null,
     style: styleObj,
     description: String(item.description ?? ""),
+    link: typeof item.link === "string" && item.link.trim() ? item.link.trim() : null,
+    link_label: String(item.link_label ?? ""),
     dynamic: Boolean(item.dynamic ?? false),
   };
 }
@@ -3294,6 +3335,9 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           icons: Array.isArray(s.icons)
             ? s.icons.map((ic) => (typeof ic === "string" ? ic : null))
             : vals.map(() => defIc),
+          links: Array.isArray(s.links)
+            ? s.links.map((lk) => (typeof lk === "string" && lk.trim() ? lk.trim() : null))
+            : vals.map(() => null),
           slots: Array.isArray(s.slots)
             ? s.slots.map((n) => Number(n))
             : undefined,
@@ -4782,6 +4826,7 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
               zone: typeof no.zone === "string" ? no.zone : null,
               color: String(no.color ?? "#38bdf8"),
               icon_id: typeof no.icon_id === "string" ? no.icon_id : null,
+              link: typeof no.link === "string" && no.link.trim() ? no.link.trim() : null,
               details,
             };
           })
@@ -6613,6 +6658,73 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
       };
     }
 
+    if (kind === "traces") {
+      const spans: TracesSpanSpec[] = Array.isArray(item.spans)
+        ? item.spans.map((sRaw, sIdx) => {
+            const sr =
+              sRaw && typeof sRaw === "object"
+                ? (sRaw as Record<string, unknown>)
+                : {};
+            const stRaw = String(sr.status ?? "ok").trim().toLowerCase();
+            const status: "ok" | "warn" | "error" =
+              stRaw === "error" || stRaw === "err" || stRaw === "crit"
+                ? "error"
+                : stRaw === "warn" || stRaw === "warning"
+                  ? "warn"
+                  : "ok";
+            const tags: Record<string, string> = {};
+            if (sr.tags && typeof sr.tags === "object") {
+              for (const [tk, tv] of Object.entries(sr.tags as Record<string, unknown>)) {
+                tags[tk] = String(tv);
+              }
+            }
+            return {
+              id: String(sr.id ?? `sp_${sIdx}`),
+              name: String(sr.name ?? sr.id ?? `Span ${sIdx + 1}`),
+              parent: typeof sr.parent === "string" ? sr.parent : null,
+              depth: Math.max(0, Number(sr.depth ?? 0)),
+              has_children: Boolean(sr.has_children ?? false),
+              start: Math.max(0, Number(sr.start ?? 0)),
+              duration: Math.max(0, Number(sr.duration ?? 0)),
+              self_time: Math.max(0, Number(sr.self_time ?? sr.duration ?? 0)),
+              service: String(sr.service ?? "default"),
+              description: String(sr.description ?? ""),
+              link: typeof sr.link === "string" && sr.link.trim() ? sr.link.trim() : null,
+              status,
+              color: String(sr.color ?? "#38bdf8"),
+              icon_id: typeof sr.icon_id === "string" ? sr.icon_id : null,
+              on_critical_path: Boolean(sr.on_critical_path ?? false),
+              tags,
+            };
+          })
+        : [];
+      const service_legend = Array.isArray(item.service_legend)
+        ? item.service_legend.map((lRaw) => {
+            const lr =
+              lRaw && typeof lRaw === "object"
+                ? (lRaw as Record<string, unknown>)
+                : {};
+            return {
+              label: String(lr.label ?? ""),
+              color: String(lr.color ?? "#38bdf8"),
+            };
+          })
+        : [];
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "traces",
+        unit: String(item.unit ?? "ms"),
+        critical_path: Boolean(item.critical_path ?? true),
+        show_duration: Boolean(item.show_duration ?? true),
+        show_service: Boolean(item.show_service ?? true),
+        spans,
+        service_legend,
+        t_min: Number(item.t_min ?? 0),
+        t_max: Number(item.t_max ?? 1),
+        icons: parseIconsRecord(item.icons),
+      };
+    }
+
     if (kind === "candlestick") {
       const rawC = Array.isArray(item.candles) ? item.candles : [];
       const candles: CandleItemSpec[] = rawC
@@ -6714,6 +6826,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
     id: String(obj.id ?? "fig_default"),
     title: String(obj.title ?? ""),
     subtitle: String(obj.subtitle ?? ""),
+    link: typeof obj.link === "string" && obj.link.trim() ? obj.link.trim() : null,
+    link_label: String(obj.link_label ?? ""),
     rows,
     cols,
     size: [width, height],
