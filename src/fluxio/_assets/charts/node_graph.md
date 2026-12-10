@@ -15,6 +15,7 @@ Declarative, zero-dependency network topology and architecture graph visualizati
   - **`"card"` & `"circle"` Node Shapes** — `"card"` renders a hardware/service card with `fx.Icon`, bold label, monospace IP/port `subtitle`, accent bar, and glowing `status="ok" | "warn" | "crit" | "idle"` LED; `"circle"` renders a compact router/endpoint medallion with icon and label underneath.
   - **Boundary-Clipped Bezier Links & Animated Packets** — arrowheads clip cleanly to the exact outer perimeter of rectangular cards and circular medallions, opposing/parallel links curve apart automatically, protocol pills sit at curve midpoints, and `animate=True` streams glowing packet comets along active flows.
 - **Interactive `<canvas>` Spotlight & Drag-and-Drop** — hovering any node or link spotlights its 1-hop neighborhood with a rich metadata tooltip (`Role / Addr`, `Zone`, `Status`, `Links`, custom `details`), and `draggable=True` lets viewers reposition nodes live with the pointer while edges and subnet zones follow in real time.
+- **First-Class Graph Data Structures & Algorithm Animations (`fx.Graph`, `fx.DAG`, `fx.Tree`)** — construct classic object-oriented graphs with `fx.Node`, `fx.Edge`, `fx.Graph`, acyclic `fx.DAG` (`.topological_sort()`), and rooted `fx.Tree` (`.add_child()`, `.depth()`, `.height()`, `.leaves()`), then pass them directly to `fx.node_graph(g, walk=g.dijkstra("A", target="F"))` to animate BFS, DFS, Dijkstra shortest-path, Preorder/Postorder, or custom walks with a glowing edge-gliding orb, live `d=` distance badges, and Play/Pause/Replay controls.
 
 ## Signatures
 
@@ -30,6 +31,8 @@ fx.NodeGraph(
     directed: bool = True,          # Default directional arrowheads on edges
     draggable: bool = True,         # Interactive node drag-and-drop on HTML5 <canvas>
     seed: int = 42,                 # Deterministic RNG seed for layout="force"
+    walk: GraphWalk | None = None,  # Algorithm traversal animation (g.bfs(), g.dfs(), g.dijkstra(), tree.preorder())
+    speed: float = 1.0,             # Walk playback speed in steps/second
     card_title: str = "",
     label: str = "",
     color: str | None = None,
@@ -100,4 +103,24 @@ fig[0, 1].node_graph(
     card_title="Ring Mesh (Circular)",
 )
 fig.save("topologies.png")
+```
+
+### 3. Classic `fx.Graph` / `fx.Tree` & Animated Algorithm Walks (`walk=`)
+
+```python
+import fluxio as fx
+
+g = fx.Graph(directed=True)
+for u, v, w in [("A", "B", 4), ("A", "C", 2), ("C", "B", 1), ("B", "D", 5), ("C", "D", 8), ("B", "E", 2), ("E", "D", 1)]:
+    g.add_edge(u, v, weight=w)
+
+walk = g.dijkstra("A", target="D", speed=1.1)
+fx.node_graph(g, walk=walk, node_shape="circle", title="Dijkstra Shortest Path (A → D)").show()
+
+tree = fx.Tree("Root")
+tree.add_child("Root", "Left")
+tree.add_child("Root", "Right")
+tree.add_child("Left", "LL")
+tree.add_child("Left", "LR")
+fx.node_graph(tree, walk=tree.preorder(speed=1.2), title="Tree Preorder Traversal").show()
 ```

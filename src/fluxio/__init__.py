@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 from .audio import AudioStream
+from .graph import DAG, Edge, Graph, GraphWalk, Node, Tree, WalkStep
 from .charts import (
     Axis2D,
     Bar,
@@ -160,6 +161,13 @@ __all__ = [
     "VALID_ACCENT_SIDES",
     "VALID_VARIANTS",
     "AudioStream",
+    "Node",
+    "Edge",
+    "Graph",
+    "DAG",
+    "Tree",
+    "WalkStep",
+    "GraphWalk",
     "Axis2D",
     "BackgroundImage",
     "Bar",

@@ -133,6 +133,87 @@ class TableColumnRef:
         """Return current values in this column."""
         ...
 
+class Node:
+    """Vertex / node inside a `Graph`, `DAG`, or `Tree`."""
+    def __init__(self, id: str, label: str = '', subtitle: str = '', value: Any = None, color: str | None = None, icon: Icon | None = None, status: str | None = None, zone: str | None = None, pos: tuple[float, float] | None = None, shape: str | None = None) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def to_node_graph_dict(self) -> dict[str, Any]: ...
+
+class Edge:
+    """Directed or undirected edge connecting `source` -> `target`."""
+    def __init__(self, source: str, target: str, weight: float = 1.0, label: str = '', directed: bool = True, color: str | None = None, style: str = 'solid') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def to_node_graph_dict(self, *, show_weight: bool = False) -> dict[str, Any]: ...
+
+class Graph:
+    """Classic directed or undirected graph object (`Node` + `Edge`) with built-in traversal & shortest-path animations."""
+    def __init__(self, nodes: Sequence[Node | str] | None = None, edges: Sequence[Edge | tuple[Any, ...]] | None = None, *, directed: bool = True, default_layout: str = 'layered', default_direction: str = 'LR') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def __getitem__(self, node_id: str) -> Node: ...
+    @property
+    def nodes(self) -> list[Node]: ...
+    @property
+    def edges(self) -> list[Edge]: ...
+    def add_node(self, node_or_id: Node | str, *, label: str = '', subtitle: str = '', value: Any = None, color: str | None = None, icon: Icon | None = None, status: str | None = None, zone: str | None = None, pos: tuple[float, float] | None = None, shape: str | None = None) -> Node: ...
+    def add_edge(self, source_or_edge: Edge | Node | str, target: Node | str | None = None, *, weight: float = 1.0, label: str = '', color: str | None = None, style: str = 'solid') -> Edge: ...
+    def out_edges(self, node_or_id: Node | str) -> list[Edge]: ...
+    def in_edges(self, node_or_id: Node | str) -> list[Edge]: ...
+    def neighbors(self, node_or_id: Node | str) -> list[Node]: ...
+    def degree(self, node_or_id: Node | str) -> int: ...
+    def is_connected(self) -> bool: ...
+    def has_cycle(self) -> bool: ...
+    def to_adjacency_matrix(self) -> tuple[list[list[float]], list[str]]:
+        """Return `(matrix, node_labels)` directly usable in `fx.matrix(...)` / `fx.matshow(...)`."""
+        ...
+    def bfs(self, start: Node | str, *, target: Node | str | None = None, speed: float = 1.0) -> GraphWalk: ...
+    def dfs(self, start: Node | str, *, target: Node | str | None = None, speed: float = 1.0) -> GraphWalk: ...
+    def dijkstra(self, start: Node | str, *, target: Node | str | None = None, speed: float = 1.0) -> GraphWalk: ...
+    def custom_walk(self, steps: Sequence[WalkStep | tuple[str, str]], *, algorithm: str = 'custom', path: Sequence[str] | None = None, speed: float = 1.0) -> GraphWalk: ...
+    def to_node_graph(self, **kwargs: Any) -> Any: ...
+    def show(self, **kwargs: Any) -> Any: ...
+
+class DAG(Graph):
+    """Directed Acyclic Graph — enforces acyclicity on every `add_edge` and provides `.topological_sort()`."""
+    def __init__(self, nodes: Sequence[Node | str] | None = None, edges: Sequence[Edge | tuple[Any, ...]] | None = None, *, default_direction: str = 'LR') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def add_edge(self, source_or_edge: Edge | Node | str, target: Node | str | None = None, *, weight: float = 1.0, label: str = '', color: str | None = None, style: str = 'solid') -> Edge: ...
+    def topological_sort(self) -> list[str]: ...
+
+class Tree(DAG):
+    """Rooted Directed Acyclic Connected Tree — enforces at most 1 parent per node, defaults to top-down `'TB'` layout, and provides tree traversals."""
+    def __init__(self, root: Node | str | None = None, *, default_direction: str = 'TB') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def root(self) -> str | None: ...
+    def add_edge(self, source_or_edge: Edge | Node | str, target: Node | str | None = None, *, weight: float = 1.0, label: str = '', color: str | None = None, style: str = 'solid') -> Edge: ...
+    def add_child(self, parent: Node | str, child: Node | str, *, weight: float = 1.0, label: str = '', color: str | None = None, icon: Icon | None = None) -> Node: ...
+    def parent(self, node_or_id: Node | str) -> str | None: ...
+    def children(self, node_or_id: Node | str) -> list[Node]: ...
+    def depth(self, node_or_id: Node | str) -> int: ...
+    def height(self) -> int: ...
+    def leaves(self) -> list[str]: ...
+    def preorder(self, *, speed: float = 1.0) -> GraphWalk: ...
+    def postorder(self, *, speed: float = 1.0) -> GraphWalk: ...
+
+class WalkStep:
+    """One atomic step of an animated graph algorithm traversal."""
+    def __init__(self, active_node: str | None = None, from_node: str | None = None, to_node: str | None = None, visited: list[str] = ..., frontier: list[str] = ..., distances: dict[str, float] = ..., path: list[str] = ..., caption: str = '') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def to_dict(self) -> dict[str, Any]: ...
+
+class GraphWalk:
+    """Declarative step-by-step traversal animation trace (BFS, DFS, Dijkstra, Preorder, Custom)."""
+    def __init__(self, algorithm: str, steps: list[WalkStep], path: list[str] = ..., speed: float = 1.0) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def to_dict(self) -> dict[str, Any]: ...
+
 class Threshold:
     """Reusable `Axis2D` threshold / zone primitive (`y=...`, `x=...`, `center`/`radius`, `polygon`, or `where=...`)."""
     def __init__(self, where_pos: str | Callable[[float, float], bool | float] | None = None, *, y: float | str | Sequence[float | None] | None = None, x: float | str | Sequence[float | None] | None = None, center: tuple[float, float] | Sequence[float] | None = None, radius: float | Sequence[float] | None = None, polygon: Sequence[Sequence[float]] | None = None, line: tuple[tuple[float, float], tuple[float, float] | None, float | None] | None = None, segments: Sequence[tuple[float, float, float, float]] | None = None, smooth: bool = False, where: str | Callable[[float, float], bool | float] | None = None, outside: bool = False, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#ef4444', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.9, fill: bool | None = None, fill_alpha: float = 0.14, icon: Icon | str | None = None, icon_pos: Any = 'center', icon_size: float = 11.0, marker: str | None = None) -> None:
@@ -839,7 +920,7 @@ class Matrix(Field2D):
 
 class NodeGraph(Scene):
     """Level-3 Network Topology & Directed Graph Visualization (`Visual` -> `Scene` -> `NodeGraph`)."""
-    def __init__(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, **figure_kwargs: Any) -> None:
+    def __init__(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str | None = None, node_shape: str = 'card', directed: bool | None = None, draggable: bool = True, walk: Any = None, speed: float = 1.0, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, **figure_kwargs: Any) -> None:
         """Initialize self.  See help(type(self)) for accurate signature."""
         ...
     @property
@@ -1564,7 +1645,7 @@ class SubplotSlot:
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
-    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> NodeGraph:
+    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str | None = None, node_shape: str = 'card', directed: bool | None = None, draggable: bool = True, walk: Any = None, speed: float = 1.0, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> NodeGraph:
         """Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`."""
         ...
     def tex(self, content: TexSource, *, label: str = '', align: str = 'center', font_size: float = 20.0, line_spacing: float = 1.6, numbered: bool = False, notes: Sequence[str] | None = None, colors: Sequence[str | None] | None = None, highlight: int | Sequence[int] | None = None, color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1) -> Tex:
@@ -1716,7 +1797,7 @@ class Figure:
     def radar(self, axes_or_data: Any = None, values: Any = None, *, ranges: Mapping[str, Sequence[Any]] | Sequence[Sequence[Any]] | None = None, rlim: tuple[float, float] | Sequence[float] | None = None, rmin: float | None = None, rmax: float | None = None, levels: int = 4, grid_shape: str = 'polygon', curve: str = 'linear', start_angle: float = 90.0, clockwise: bool = True, fill: bool = True, fill_alpha: float = 0.22, linewidth: float = 2.3, linestyle: str = 'solid', marker: str = 'circle', s: float = 4.6, show_values: bool = False, show_ticks: bool = True, legend: str | bool | None = None, color: str | Sequence[str] | None = None, cmap: str | None = None, icon: Any = None, alpha: float = 0.94, unit: str = '', precision: int | None = None, label: str = '', card_title: str = '', description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Radar:
         """Create or superpose a multi-series `Radar` / spider chart at `(row, col)`."""
         ...
-    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> NodeGraph:
+    def node_graph(self, nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str | None = None, node_shape: str = 'card', directed: bool | None = None, draggable: bool = True, walk: Any = None, speed: float = 1.0, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> NodeGraph:
         """Create or update a network topology `NodeGraph` (`layered`, `force`, or `circular`) at `(row, col)`."""
         ...
     def colormesh(self, c_or_x: Any, y: Any = None, c: Any = None, *, x: Any = None, cmap: str = 'viridis', vmin: float | None = None, vmax: float | None = None, shading: str = 'auto', edgecolors: str | None = None, linewidth: float = 0.8, alpha: float = 1.0, annotate: bool | str = False, xticklabels: Sequence[str] | None = None, yticklabels: Sequence[str] | None = None, colorbar: bool = True, colorbar_label: str = '', unit: str = '', precision: int | None = None, view: str = '2d', geometry: str = 'planar', allow_3d: bool = True, elev: float = 38.0, azim: float = -52.0, zscale: float = 1.0, xlabel: str = '', ylabel: str = '', zlabel: str = 'Value', xlim: Sequence[float | None] | None = None, ylim: Sequence[float | None] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, grid: bool = False, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1) -> Colormesh:
@@ -1952,7 +2033,7 @@ def magnitude_spectrum(signal: Any, *, fs: float | None = None, window: str = 'h
 def matrix(data: Any, *, labels: Sequence[str] | None = None, row_labels: Sequence[str] | None = None, col_labels: Sequence[str] | None = None, cmap: str = 'viridis', vmin: float | None = None, vmax: float | None = None, center: float | None = None, complex_mode: str = 'phase_mag', triangle: str = 'full', diagonal: bool = True, annotate: bool | str = 'auto', grid: bool = True, colorbar: bool = True, colorbar_label: str = '', unit: str = '', precision: int | None = None, xlabel: str = '', ylabel: str = '', card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> Matrix:
     """Create a standalone 2D real or complex `Matrix` visualization & algebraic object."""
     ...
-def node_graph(nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> NodeGraph:
+def node_graph(nodes: Any = None, edges: Sequence[Any] | None = None, *, layout: str = 'layered', direction: str = 'LR', node_shape: str = 'card', directed: bool = True, draggable: bool = True, seed: int = 42, walk: Any = None, speed: float = 1.0, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> NodeGraph:
     """Create a standalone network topology `NodeGraph` visualization."""
     ...
 def phase_spectrum(signal: Any, *, fs: float | None = None, window: str = 'hann', detrend: str = 'none', pad_to: int | None = None, units: str = 'rad', fmin: float | None = None, fmax: float | None = None, fill: bool = False, fill_alpha: float = 0.14, linewidth: float = 2.1, linestyle: str = 'solid', color: str | Sequence[str] | None = None, label: str | Sequence[str] | None = None, show_legend: bool | None = None, legend_pos: str = 'top', xlabel: str = 'Frequency (Hz)', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (720, 420), theme: str = 'dark', fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> Spectrum:
@@ -4511,6 +4592,7 @@ Declarative, zero-dependency network topology and architecture graph visualizati
   - **`"card"` & `"circle"` Node Shapes** — `"card"` renders a hardware/service card with `fx.Icon`, bold label, monospace IP/port `subtitle`, accent bar, and glowing `status="ok" | "warn" | "crit" | "idle"` LED; `"circle"` renders a compact router/endpoint medallion with icon and label underneath.
   - **Boundary-Clipped Bezier Links & Animated Packets** — arrowheads clip cleanly to the exact outer perimeter of rectangular cards and circular medallions, opposing/parallel links curve apart automatically, protocol pills sit at curve midpoints, and `animate=True` streams glowing packet comets along active flows.
 - **Interactive `<canvas>` Spotlight & Drag-and-Drop** — hovering any node or link spotlights its 1-hop neighborhood with a rich metadata tooltip (`Role / Addr`, `Zone`, `Status`, `Links`, custom `details`), and `draggable=True` lets viewers reposition nodes live with the pointer while edges and subnet zones follow in real time.
+- **First-Class Graph Data Structures & Algorithm Animations (`fx.Graph`, `fx.DAG`, `fx.Tree`)** — construct classic object-oriented graphs with `fx.Node`, `fx.Edge`, `fx.Graph`, acyclic `fx.DAG` (`.topological_sort()`), and rooted `fx.Tree` (`.add_child()`, `.depth()`, `.height()`, `.leaves()`), then pass them directly to `fx.node_graph(g, walk=g.dijkstra("A", target="F"))` to animate BFS, DFS, Dijkstra shortest-path, Preorder/Postorder, or custom walks with a glowing edge-gliding orb, live `d=` distance badges, and Play/Pause/Replay controls.
 
 ## Signatures
 
@@ -4526,6 +4608,8 @@ fx.NodeGraph(
     directed: bool = True,          # Default directional arrowheads on edges
     draggable: bool = True,         # Interactive node drag-and-drop on HTML5 <canvas>
     seed: int = 42,                 # Deterministic RNG seed for layout="force"
+    walk: GraphWalk | None = None,  # Algorithm traversal animation (g.bfs(), g.dfs(), g.dijkstra(), tree.preorder())
+    speed: float = 1.0,             # Walk playback speed in steps/second
     card_title: str = "",
     label: str = "",
     color: str | None = None,
@@ -4596,6 +4680,26 @@ fig[0, 1].node_graph(
     card_title="Ring Mesh (Circular)",
 )
 fig.save("topologies.png")
+```
+
+### 3. Classic `fx.Graph` / `fx.Tree` & Animated Algorithm Walks (`walk=`)
+
+```python
+import fluxio as fx
+
+g = fx.Graph(directed=True)
+for u, v, w in [("A", "B", 4), ("A", "C", 2), ("C", "B", 1), ("B", "D", 5), ("C", "D", 8), ("B", "E", 2), ("E", "D", 1)]:
+    g.add_edge(u, v, weight=w)
+
+walk = g.dijkstra("A", target="D", speed=1.1)
+fx.node_graph(g, walk=walk, node_shape="circle", title="Dijkstra Shortest Path (A → D)").show()
+
+tree = fx.Tree("Root")
+tree.add_child("Root", "Left")
+tree.add_child("Root", "Right")
+tree.add_child("Left", "LL")
+tree.add_child("Left", "LR")
+fx.node_graph(tree, walk=tree.preorder(speed=1.2), title="Tree Preorder Traversal").show()
 ```
 
 ---

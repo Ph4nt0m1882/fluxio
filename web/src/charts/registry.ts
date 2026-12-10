@@ -389,6 +389,9 @@ export const CHART_REGISTRY: ChartRegistryMap = {
     },
     applyOfflineFrame(cell, elapsedSec) {
       cell.packet_phase = ((elapsedSec * 0.55) % 1 + 1) % 1;
+      if (cell.walk && cell.walk.steps.length > 0) {
+        cell.walk_time = Math.max(0, elapsedSec);
+      }
     },
     isAnimating: isAnyNodeGraphAnimating,
   },

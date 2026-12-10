@@ -374,10 +374,12 @@ class NodeGraph(Scene):
         edges: Sequence[Any] | None = None,
         *,
         layout: str = "layered",
-        direction: str = "LR",
+        direction: str | None = None,
         node_shape: str = "card",
-        directed: bool = True,
+        directed: bool | None = None,
         draggable: bool = True,
+        walk: Any = None,
+        speed: float = 1.0,
         seed: int = 42,
         card_title: str = "",
         label: str = "",
@@ -396,12 +398,19 @@ class NodeGraph(Scene):
             col_span=col_span,
             **figure_kwargs,
         )
+        from ..graph import Graph, GraphWalk
+
+        is_fx_graph = isinstance(nodes, Graph)
+        eff_dir = direction if direction is not None else (nodes.default_direction if is_fx_graph else "LR")
+        eff_directed = bool(directed) if directed is not None else (nodes.directed if is_fx_graph else True)
         self.layout = _normalize_layout(layout)
-        self.direction = _normalize_direction(direction)
+        self.direction = _normalize_direction(eff_dir)
         self.node_shape = _normalize_node_shape(node_shape)
-        self.directed = bool(directed)
+        self.directed = eff_directed
         self.draggable = bool(draggable)
         self.seed = int(seed)
+        self._walk: GraphWalk | None = walk if isinstance(walk, GraphWalk) else None
+        self._walk_speed: float = max(0.15, float(speed))
 
         self._nodes: dict[str, dict[str, Any]] = {}
         self._edges: list[dict[str, Any]] = []
@@ -421,9 +430,29 @@ class NodeGraph(Scene):
 
     @property
     def is_dynamic(self) -> bool:
-        return self._dyn_buf.is_active or any(bool(e.get("animate")) for e in self._edges)
+        return (
+            self._dyn_buf.is_active
+            or self._walk is not None
+            or any(bool(e.get("animate")) for e in self._edges)
+        )
 
     def _ingest_nodes_arg(self, raw_nodes: Any) -> None:
+        from ..graph import Graph
+
+        if isinstance(raw_nodes, Graph):
+            show_w = any(abs(e.weight - 1.0) > 1e-6 for e in raw_nodes.edges)
+            for nd in raw_nodes.nodes:
+                d = nd.to_node_graph_dict()
+                nid = d.pop("id")
+                lbl = d.pop("label", nid)
+                self.node(nid, lbl, **d)
+            for ed in raw_nodes.edges:
+                d = ed.to_node_graph_dict(show_weight=show_w)
+                src = d.pop("source")
+                dst = d.pop("target")
+                self.edge(src, dst, **d)
+            return
+
         # Support NetworkX-like graph objects (`hasattr(raw_nodes, 'nodes') and hasattr(raw_nodes, 'edges')`)
         if hasattr(raw_nodes, "nodes") and hasattr(raw_nodes, "edges"):
             for nid in raw_nodes.nodes:
@@ -777,7 +806,7 @@ class NodeGraph(Scene):
         compiled = self._compile_scene_at(t, accent_fb)
         icons_dict = {ic_id: ic.to_dict() for ic_id, ic in self._icons_reg.items()}
 
-        return {
+        out_dict: dict[str, Any] = {
             "id": self.id,
             "row": self.row,
             "col": self.col,
@@ -801,6 +830,12 @@ class NodeGraph(Scene):
             "zones": compiled["zones"],
             "packet_phase": compiled["packet_phase"],
         }
+        if self._walk is not None:
+            wd = self._walk.to_dict()
+            wd["speed"] = self._walk_speed
+            out_dict["walk"] = wd
+            out_dict["walk_time"] = float(t)
+        return out_dict
 
 
 def node_graph(
@@ -813,6 +848,8 @@ def node_graph(
     directed: bool = True,
     draggable: bool = True,
     seed: int = 42,
+    walk: Any = None,
+    speed: float = 1.0,
     card_title: str = "",
     label: str = "",
     color: str | None = None,
@@ -829,6 +866,8 @@ def node_graph(
         directed=directed,
         draggable=draggable,
         seed=seed,
+        walk=walk,
+        speed=speed,
         card_title=card_title,
         label=label,
         color=color,

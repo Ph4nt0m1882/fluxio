@@ -4036,4 +4036,62 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(fig.cells[2]!.candles[1]!.predicted).toBe(true);
     }
   });
+
+  it("parses NodeGraph algorithm walk specs (Dijkstra steps, distances, path)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_ng_walk",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_ng",
+          kind: "node_graph",
+          nodes: [
+            { id: "A", label: "A", x: 0.1, y: 0.5 },
+            { id: "B", label: "B", x: 0.9, y: 0.5 },
+          ],
+          edges: [{ uid: "e0", source: "A", target: "B", label: "3" }],
+          walk: {
+            algorithm: "dijkstra",
+            speed: 1.5,
+            path: ["A", "B"],
+            steps: [
+              {
+                active_node: "A",
+                from_node: null,
+                to_node: null,
+                visited: ["A"],
+                frontier: ["B"],
+                distances: { A: 0, B: 3 },
+                path: [],
+                caption: "Dijkstra · Settle A (d=0)",
+              },
+              {
+                active_node: "B",
+                from_node: "A",
+                to_node: "B",
+                visited: ["A", "B"],
+                frontier: [],
+                distances: { A: 0, B: 3 },
+                path: ["A", "B"],
+                caption: "Shortest path: A → B (cost=3)",
+              },
+            ],
+          },
+          walk_time: 0.5,
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("node_graph");
+    if (cell.kind === "node_graph") {
+      expect(cell.walk?.algorithm).toBe("dijkstra");
+      expect(cell.walk?.speed).toBe(1.5);
+      expect(cell.walk?.steps.length).toBe(2);
+      expect(cell.walk?.steps[1]!.distances["B"]).toBe(3);
+      expect(cell.walk?.path).toEqual(["A", "B"]);
+      expect(cell.walk_time).toBe(0.5);
+    }
+  });
 });

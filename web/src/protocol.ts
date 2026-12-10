@@ -1492,6 +1492,24 @@ export interface NodeGraphZoneSpec {
   node_ids: string[];
 }
 
+export interface GraphWalkStepSpec {
+  active_node: string | null;
+  from_node: string | null;
+  to_node: string | null;
+  visited: string[];
+  frontier: string[];
+  distances: Record<string, number>;
+  path: string[];
+  caption: string;
+}
+
+export interface GraphWalkSpec {
+  algorithm: string;
+  steps: GraphWalkStepSpec[];
+  path: string[];
+  speed: number;
+}
+
 export interface NodeGraphCellSpec {
   id: string;
   row: number;
@@ -1514,6 +1532,8 @@ export interface NodeGraphCellSpec {
   edges: NodeGraphEdgeSpec[];
   zones: NodeGraphZoneSpec[];
   packet_phase: number;
+  walk?: GraphWalkSpec | null;
+  walk_time?: number;
 }
 
 export interface ColormeshFrame {
@@ -2587,6 +2607,7 @@ export interface TickUpdate {
   radar_series?: RadarSeriesSpec[];
   ring_ticks?: number[];
   packet_phase?: number;
+  walk_time?: number;
   x_grid?: number[][] | null;
   y_grid?: number[][] | null;
   values?: Array<Array<number | null>>;
@@ -4806,6 +4827,50 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
           })
         : [];
 
+      let walk: GraphWalkSpec | null = null;
+      if (item.walk && typeof item.walk === "object") {
+        const wRaw = item.walk as Record<string, unknown>;
+        const rawSteps = Array.isArray(wRaw.steps) ? wRaw.steps : [];
+        const steps: GraphWalkStepSpec[] = rawSteps.map((sRaw) => {
+          const sr =
+            sRaw && typeof sRaw === "object"
+              ? (sRaw as Record<string, unknown>)
+              : {};
+          const distMap: Record<string, number> = {};
+          if (sr.distances && typeof sr.distances === "object") {
+            for (const [dk, dv] of Object.entries(
+              sr.distances as Record<string, unknown>,
+            )) {
+              const nv = Number(dv);
+              if (Number.isFinite(nv)) distMap[dk] = nv;
+            }
+          }
+          return {
+            active_node:
+              typeof sr.active_node === "string" ? sr.active_node : null,
+            from_node: typeof sr.from_node === "string" ? sr.from_node : null,
+            to_node: typeof sr.to_node === "string" ? sr.to_node : null,
+            visited: Array.isArray(sr.visited)
+              ? sr.visited.map((v) => String(v))
+              : [],
+            frontier: Array.isArray(sr.frontier)
+              ? sr.frontier.map((v) => String(v))
+              : [],
+            distances: distMap,
+            path: Array.isArray(sr.path) ? sr.path.map((v) => String(v)) : [],
+            caption: String(sr.caption ?? ""),
+          };
+        });
+        walk = {
+          algorithm: String(wRaw.algorithm ?? "walk"),
+          steps,
+          path: Array.isArray(wRaw.path)
+            ? wRaw.path.map((v) => String(v))
+            : [],
+          speed: Math.max(0.15, Number(wRaw.speed ?? 1.0)),
+        };
+      }
+
       return {
         ...parseBaseCellFields(item, idx, styleObj),
         kind: "node_graph",
@@ -4819,6 +4884,8 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         edges,
         zones,
         packet_phase: Number(item.packet_phase ?? 0.35),
+        walk,
+        walk_time: Number(item.walk_time ?? 0),
       };
     }
 
@@ -6829,6 +6896,7 @@ export function applyTickMessage(spec: FigureSpec, msg: TickMessage): void {
       if (Array.isArray(upd.ring_ticks)) cell.ring_ticks = upd.ring_ticks;
     } else if (cell.kind === "node_graph") {
       if (typeof upd.packet_phase === "number") cell.packet_phase = upd.packet_phase;
+      if (typeof upd.walk_time === "number") cell.walk_time = upd.walk_time;
     } else if (cell.kind === "colormesh") {
       if (Array.isArray(upd.x_edges)) cell.x_edges = upd.x_edges;
       if (Array.isArray(upd.y_edges)) cell.y_edges = upd.y_edges;

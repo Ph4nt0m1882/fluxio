@@ -211,7 +211,9 @@ export function renderNodeGraphChart(
   }
 
   const hasAnimatedEdge = cell.edges.some((e) => e.animate);
-  if (hasAnimatedEdge && playing) {
+  const walkSpec =
+    cell.walk && cell.walk.steps.length > 0 ? cell.walk : null;
+  if ((hasAnimatedEdge || walkSpec !== null) && playing) {
     animatingGraphIds.add(cell.id);
   } else {
     animatingGraphIds.delete(cell.id);
@@ -278,7 +280,8 @@ export function renderNodeGraphChart(
       18 * s -
       maxHh -
       zonePad -
-      (anyCircle ? 14 * s : 0),
+      (anyCircle ? 14 * s : 0) -
+      (walkSpec ? 24 * s : 0),
   );
 
   for (const p of placed.values()) {
@@ -406,6 +409,36 @@ export function renderNodeGraphChart(
       ? ((performance.now() / 1000) * 0.55) % 1
       : cell.packet_phase;
 
+  // Compute current algorithm walk state if `cell.walk` is attached
+  let walkStepIdx = 0;
+  let walkSubT = 0;
+  let walkStep: NonNullable<NodeGraphCellSpec["walk"]>["steps"][number] | null = null;
+  const walkVisited = new Set<string>();
+  const walkFrontier = new Set<string>();
+  const walkPathNodes = new Set<string>();
+  const walkPathEdgeKeys = new Set<string>();
+  const edgePairKey = (a: string, b: string) => `${a}\u0000${b}`;
+
+  if (walkSpec) {
+    const nSteps = walkSpec.steps.length;
+    const totalUnits = nSteps + 1.5;
+    const rawPos = ((cell.walk_time ?? 0) * Math.max(0.15, walkSpec.speed)) % totalUnits;
+    walkStepIdx = Math.min(nSteps - 1, Math.floor(Math.max(0, rawPos)));
+    walkSubT = Math.max(0, Math.min(1, rawPos - walkStepIdx));
+    walkStep = walkSpec.steps[walkStepIdx] ?? null;
+    if (walkStep) {
+      for (const nid of walkStep.visited) walkVisited.add(nid);
+      for (const nid of walkStep.frontier) walkFrontier.add(nid);
+      for (const nid of walkStep.path) walkPathNodes.add(nid);
+      for (let pi = 0; pi + 1 < walkStep.path.length; pi++) {
+        const a = walkStep.path[pi]!;
+        const b = walkStep.path[pi + 1]!;
+        walkPathEdgeKeys.add(edgePairKey(a, b));
+        walkPathEdgeKeys.add(edgePairKey(b, a));
+      }
+    }
+  }
+
   ctx.save();
 
   // 1. Subnet / VLAN Zone Enclosures
@@ -466,12 +499,27 @@ export function renderNodeGraphChart(
     const dstN = placed.get(ed.target);
     if (!gm || !srcN || !dstN) continue;
 
+    const isPathEdge =
+      walkStep !== null &&
+      walkPathEdgeKeys.has(edgePairKey(ed.source, ed.target));
+    const isActiveWalkEdge =
+      walkStep !== null &&
+      walkStep.from_node !== null &&
+      walkStep.to_node !== null &&
+      ((ed.source === walkStep.from_node && ed.target === walkStep.to_node) ||
+        (!ed.directed &&
+          ed.source === walkStep.to_node &&
+          ed.target === walkStep.from_node));
+
     const isFocused = !hasSpotlight || activeEdgeUids.has(ed.uid);
     const alphaMul = isFocused ? 1 : 0.24;
-    const strokeCol =
-      hasSpotlight && activeEdgeUids.has(ed.uid)
-        ? lightenHex(ed.color, 0.22)
-        : ed.color;
+    const strokeCol = isPathEdge
+      ? "#facc15"
+      : isActiveWalkEdge
+        ? "#38bdf8"
+        : hasSpotlight && activeEdgeUids.has(ed.uid)
+          ? lightenHex(ed.color, 0.22)
+          : ed.color;
 
     ctx.beginPath();
     ctx.moveTo(gm.p0.x, gm.p0.y);
@@ -479,9 +527,15 @@ export function renderNodeGraphChart(
     if (ed.linestyle === "dashed") ctx.setLineDash([6.5 * s, 4.5 * s]);
     else if (ed.linestyle === "dotted") ctx.setLineDash([2.2 * s, 3.8 * s]);
     else ctx.setLineDash([]);
-    ctx.strokeStyle = rgbaString(strokeCol, 0.88 * alphaMul);
+    ctx.strokeStyle = rgbaString(strokeCol, (isPathEdge || isActiveWalkEdge ? 0.98 : 0.88) * alphaMul);
     ctx.lineWidth =
-      (hasSpotlight && activeEdgeUids.has(ed.uid) ? ed.linewidth * 1.3 : ed.linewidth) * s;
+      (isPathEdge
+        ? Math.max(ed.linewidth * 1.55, 3.2)
+        : isActiveWalkEdge
+          ? Math.max(ed.linewidth * 1.35, 2.8)
+          : hasSpotlight && activeEdgeUids.has(ed.uid)
+            ? ed.linewidth * 1.3
+            : ed.linewidth) * s;
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -562,25 +616,49 @@ export function renderNodeGraphChart(
     const isFocused = !hasSpotlight || activeNodeIds.has(nd.id);
     const isDirectlyHovered =
       hoverTarget?.kind === "node" && hoverTarget.node.spec.id === nd.id;
+    const isWalkPath = walkPathNodes.has(nd.id);
+    const isWalkActive = walkStep !== null && walkStep.active_node === nd.id;
+    const isWalkFrontier = walkFrontier.has(nd.id);
+    const isWalkVisited = walkVisited.has(nd.id);
     const alphaMul = isFocused ? 1 : 0.28;
-    const borderCol = isDirectlyHovered ? lightenHex(nd.color, 0.25) : nd.color;
+    const walkAccent = isWalkPath
+      ? "#facc15"
+      : isWalkActive
+        ? "#38bdf8"
+        : isWalkFrontier
+          ? "#f59e0b"
+          : isWalkVisited
+            ? "#22c55e"
+            : null;
+    const borderCol = isDirectlyHovered
+      ? lightenHex(walkAccent ?? nd.color, 0.25)
+      : (walkAccent ?? nd.color);
     const icSpec = nd.icon_id ? iconsMap[nd.icon_id] : undefined;
 
     ctx.save();
     ctx.globalAlpha = alphaMul;
 
     if (nd.shape === "circle") {
-      if (isDirectlyHovered) {
+      if (isDirectlyHovered || isWalkActive || isWalkPath) {
+        const pulse = isWalkActive ? (1 + 0.25 * Math.sin(walkSubT * Math.PI)) : 1;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, p.hw + 4.5 * s, 0, Math.PI * 2);
-        ctx.fillStyle = rgbaString(nd.color, 0.22);
+        ctx.arc(p.sx, p.sy, p.hw + 5.2 * s * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = rgbaString(walkAccent ?? nd.color, isWalkActive ? 0.3 : 0.22);
         ctx.fill();
+      } else if (isWalkFrontier) {
+        ctx.beginPath();
+        ctx.setLineDash([3.5 * s, 3 * s]);
+        ctx.arc(p.sx, p.sy, p.hw + 4 * s, 0, Math.PI * 2);
+        ctx.strokeStyle = rgbaString("#f59e0b", 0.85);
+        ctx.lineWidth = 1.6 * s;
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, p.hw, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(15, 23, 42, 0.95)";
       ctx.fill();
-      ctx.lineWidth = (isDirectlyHovered ? 2.4 : 1.8) * s;
+      ctx.lineWidth = (isDirectlyHovered || isWalkActive || isWalkPath ? 2.6 : 1.8) * s;
       ctx.strokeStyle = borderCol;
       ctx.stroke();
 
@@ -610,10 +688,12 @@ export function renderNodeGraphChart(
       const h = p.hh * 2;
 
       ctx.save();
-      ctx.shadowColor = isDirectlyHovered
-        ? rgbaString(nd.color, 0.38)
-        : "rgba(2, 6, 23, 0.48)";
-      ctx.shadowBlur = (isDirectlyHovered ? 14 : 8) * s;
+      ctx.shadowColor = isWalkActive || isWalkPath
+        ? rgbaString(walkAccent ?? nd.color, 0.55)
+        : isDirectlyHovered
+          ? rgbaString(nd.color, 0.38)
+          : "rgba(2, 6, 23, 0.48)";
+      ctx.shadowBlur = (isWalkActive || isWalkPath ? 16 : isDirectlyHovered ? 14 : 8) * s;
       ctx.shadowOffsetY = 2.5 * s;
       ctx.beginPath();
       addRoundedRectSubpath(ctx, x0, y0, w, h, 8.5 * s);
@@ -621,9 +701,19 @@ export function renderNodeGraphChart(
       ctx.fill();
       ctx.restore();
 
+      if (isWalkFrontier && !isWalkActive && !isWalkPath) {
+        ctx.beginPath();
+        ctx.setLineDash([4 * s, 3 * s]);
+        addRoundedRectSubpath(ctx, x0 - 3 * s, y0 - 3 * s, w + 6 * s, h + 6 * s, 10 * s);
+        ctx.strokeStyle = rgbaString("#f59e0b", 0.85);
+        ctx.lineWidth = 1.5 * s;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.beginPath();
       addRoundedRectSubpath(ctx, x0, y0, w, h, 8.5 * s);
-      ctx.lineWidth = (isDirectlyHovered ? 2.1 : 1.5) * s;
+      ctx.lineWidth = (isDirectlyHovered || isWalkActive || isWalkPath ? 2.4 : 1.5) * s;
       ctx.strokeStyle = borderCol;
       ctx.stroke();
 
@@ -631,7 +721,7 @@ export function renderNodeGraphChart(
       ctx.beginPath();
       ctx.moveTo(x0 + 3.2 * s, y0 + 6 * s);
       ctx.lineTo(x0 + 3.2 * s, y0 + h - 6 * s);
-      ctx.strokeStyle = nd.color;
+      ctx.strokeStyle = walkAccent ?? nd.color;
       ctx.lineWidth = 2.4 * s;
       ctx.lineCap = "round";
       ctx.stroke();
@@ -678,7 +768,122 @@ export function renderNodeGraphChart(
       }
     }
 
+    // Optional Dijkstra / weighted distance badge
+    if (walkStep && walkStep.distances[nd.id] !== undefined) {
+      const dv = walkStep.distances[nd.id]!;
+      const dStr = `d=${Number.isInteger(dv) ? dv : dv.toFixed(1)}`;
+      ctx.font = `700 ${Math.max(8, Math.round(8.6 * s))}px ${MONOSPACE_STACK}`;
+      const dw = ctx.measureText(dStr).width + 8 * s;
+      const dh = 13.5 * s;
+      const dx = p.sx + p.hw - dw * 0.5;
+      const dy = p.sy - p.hh - dh * 0.6;
+      ctx.beginPath();
+      addRoundedRectSubpath(ctx, dx, dy, dw, dh, 4 * s);
+      ctx.fillStyle = isWalkPath
+        ? "#facc15"
+        : isWalkActive
+          ? "#38bdf8"
+          : "rgba(15, 23, 42, 0.94)";
+      ctx.fill();
+      ctx.strokeStyle = isWalkPath || isWalkActive ? "#0f172a" : rgbaString(borderCol, 0.85);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = isWalkPath || isWalkActive ? "#0f172a" : "#e2e8f0";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(dStr, dx + dw * 0.5, dy + dh * 0.5 + 0.5);
+    }
+
     ctx.restore();
+  }
+
+  // 3b. Animated Algorithm Walker Orb & Step Caption Pill
+  if (walkSpec && walkStep) {
+    const smoothT = walkSubT * walkSubT * (3 - 2 * walkSubT);
+    let orbPt: { x: number; y: number } | null = null;
+    if (walkStep.from_node && walkStep.to_node) {
+      const fromP = placed.get(walkStep.from_node);
+      const toP = placed.get(walkStep.to_node);
+      if (fromP && toP) {
+        const fwdEdge = cell.edges.find(
+          (e) => e.source === walkStep!.from_node && e.target === walkStep!.to_node,
+        );
+        const revEdge = !fwdEdge
+          ? cell.edges.find(
+              (e) => e.source === walkStep!.to_node && e.target === walkStep!.from_node,
+            )
+          : undefined;
+        const gm = fwdEdge
+          ? edgeGeoms.get(fwdEdge.uid)
+          : revEdge
+            ? edgeGeoms.get(revEdge.uid)
+            : undefined;
+        if (gm) {
+          const u = fwdEdge ? smoothT : 1 - smoothT;
+          orbPt = evalQuadBezier(gm.p0, gm.ctrl, gm.p1, u);
+        } else {
+          orbPt = {
+            x: fromP.sx + (toP.sx - fromP.sx) * smoothT,
+            y: fromP.sy + (toP.sy - fromP.sy) * smoothT,
+          };
+        }
+      }
+    }
+
+    if (orbPt) {
+      const orbColor = walkStep.path.length > 0 ? "#facc15" : "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(orbPt.x, orbPt.y, 10.5 * s, 0, Math.PI * 2);
+      ctx.fillStyle = rgbaString(orbColor, 0.28);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(orbPt.x, orbPt.y, 6.2 * s, 0, Math.PI * 2);
+      ctx.fillStyle = rgbaString(orbColor, 0.85);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(orbPt.x, orbPt.y, 3.0 * s, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+    }
+
+    // Bottom-left step caption pill with progress bar
+    const stepText = `Step ${walkStepIdx + 1}/${walkSpec.steps.length} · ${
+      walkStep.caption || walkSpec.algorithm.toUpperCase()
+    }`;
+    const pillFontPx = Math.max(8.5, Math.round(9.5 * s));
+    ctx.font = `600 ${pillFontPx}px ${MONOSPACE_STACK}`;
+    const maxPillW = Math.max(80 * s, rect.width - padX * 2);
+    const fitCaption = truncateCanvasText(ctx, stepText, maxPillW - 18 * s);
+    const pw = Math.min(maxPillW, ctx.measureText(fitCaption).width + 18 * s);
+    const ph = 19 * s;
+    const px = rect.x + padX;
+    const py = rect.y + rect.height - ph - 8 * s;
+
+    ctx.beginPath();
+    addRoundedRectSubpath(ctx, px, py, pw, ph, 6 * s);
+    ctx.fillStyle = "rgba(9, 13, 22, 0.9)";
+    ctx.fill();
+    ctx.strokeStyle = rgbaString(
+      walkStep.path.length > 0 ? "#facc15" : "#38bdf8",
+      0.65,
+    );
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Progress bar at bottom of pill
+    const prog = (walkStepIdx + walkSubT) / Math.max(1, walkSpec.steps.length);
+    ctx.beginPath();
+    ctx.moveTo(px + 5 * s, py + ph - 1.5 * s);
+    ctx.lineTo(px + 5 * s + (pw - 10 * s) * Math.min(1, prog), py + ph - 1.5 * s);
+    ctx.strokeStyle = walkStep.path.length > 0 ? "#facc15" : "#38bdf8";
+    ctx.lineWidth = 2 * s;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fitCaption, px + 9 * s, py + ph * 0.46);
   }
 
   ctx.restore();
