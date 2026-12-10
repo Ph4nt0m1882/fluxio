@@ -1942,6 +1942,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "polar",
       "tex",
       "tex_calculator",
+      "broken_barh",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -3699,6 +3700,44 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.lines[0]!.calculated).toBe("\\text{error}");
       expect(cell.lines[0]!.is_error).toBe(true);
       expect(cell.lines[1]!.calculated).toBe("\\text{undefined}");
+    }
+  });
+
+  it("parses BrokenBarh (Gantt) specs with lanes, progress, icons, and milestone symbols", () => {
+    const fig = parseFigureSpec({
+      cells: [
+        {
+          id: "c_gantt",
+          kind: "broken_barh",
+          label: "Sprint Roadmap",
+          lanes: [
+            {
+              id: "lane_0",
+              index: 0,
+              label: "Backend",
+              y: 0,
+              height: 0.7,
+              color: "#38bdf8",
+              segments: [
+                { start: 0, duration: 3, label: "API", progress: 1.0, group: "Eng" },
+                { start: 4, duration: 2.5, label: "Auth", progress: 0.5, group: "Eng" },
+              ],
+            },
+          ],
+          milestones: [
+            { id: "ms_0", x: 3, y: 0.35, label: "Freeze", symbol: "diamond", color: "#f59e0b", vline: true },
+          ],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("broken_barh");
+    if (cell.kind === "broken_barh") {
+      expect(cell.lanes).toHaveLength(1);
+      expect(cell.lanes[0]!.segments).toHaveLength(2);
+      expect(cell.lanes[0]!.segments[1]!.progress).toBe(0.5);
+      expect(cell.milestones[0]!.symbol).toBe("diamond");
+      expect(cell.milestones[0]!.vline).toBe(true);
     }
   });
 });

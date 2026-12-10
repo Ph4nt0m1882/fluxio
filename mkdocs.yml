@@ -99,6 +99,7 @@ nav:
           - Polar (Curves, Wind Rose & Scatter): charts/polar.md
           - Log & Custom Scales (semilogx, semilogy, loglog): charts/loglog.md
           - Reference Lines & Spans (axline, hlines, spans): charts/axline.md
+          - BrokenBarh (Gantt, Icons & Milestones): charts/broken_barh.md
       - 8. Indicators & KPIs:
           - Number: charts/number.md
       - 10. Topology, Profiling & Cartography:

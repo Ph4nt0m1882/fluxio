@@ -9,6 +9,7 @@ import type { ResolvedCellStyle } from "../themes";
 import { isAnyBarRaceAnimating, renderBarChart } from "./bar";
 import { renderBar3DChart } from "./bar3d";
 import { renderBoxplotChart } from "./boxplot";
+import { renderBrokenBarhChart } from "./broken_barh";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
 import { renderCorrelogramChart } from "./correlogram";
@@ -730,6 +731,11 @@ export const CHART_REGISTRY: ChartRegistryMap = {
   tex_calculator: {
     render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
       renderTexCalculatorChart(ctx, cell, rect, cs, rawHover, pointerWorld);
+    },
+  },
+  broken_barh: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap }) {
+      renderBrokenBarhChart(ctx, cell, rect, cs, rawHover, pointerWorld, dpr, iconsMap);
     },
   },
 };

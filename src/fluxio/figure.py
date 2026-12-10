@@ -16,6 +16,7 @@ from .charts import (
     Bar,
     Bar3D,
     Boxplot,
+    BrokenBarh,
     Colormesh,
     Contour,
     Correlogram,
@@ -298,6 +299,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "scatter",
     "bar",
     "barh",
+    "broken_barh",
     "stem",
     "step",
     "stairs",
@@ -2568,6 +2570,12 @@ class Figure:
         TexCalculator,
         "tex_calculator",
         doc="Add an interactive `TexCalculator` formula editor & live calculator at `(row, col)`.",
+    )
+    broken_barh = _make_figure_chart_method(
+        BrokenBarh,
+        "broken_barh",
+        superpose_attr="broken_barh",
+        doc="Add a horizontal `BrokenBarh` (Gantt / timeline schedule with `fx.Icon` & milestones) at `(row, col)`.",
     )
 
     def quiver(

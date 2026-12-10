@@ -339,6 +339,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Infinite horizontal/vertical/slanted guide lines (axhline, axvline, axline), bounded segments & half-infinite rays (hlines, vlines), and shaded bands (axhspan, axvspan) with fx.infty support.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-cyan" href="broken_barh/">
+    <img class="fx-gallery-thumb" src="../assets/charts/broken_barh.png" alt="BrokenBarh — fig.broken_barh()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Axis2D</span>
+      <h3 class="fx-gallery-title">BrokenBarh — fig.broken_barh()</h3>
+      <p class="fx-gallery-desc">Horizontal broken-bar timelines & Gantt schedules with progress bars, per-lane/segment fx.Icon, symbolic milestones (diamond, star, flag), and sticky tooltips.</p>
+    </div>
+  </a>
 </div>
 
 ## 8. Indicators & KPIs

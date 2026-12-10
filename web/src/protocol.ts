@@ -2275,6 +2275,53 @@ export interface TexCalculatorCellSpec extends BaseCellFields {
   lines: TexCalculatorLineSpec[];
 }
 
+export interface BrokenBarhSegmentSpec {
+  start: number;
+  duration: number;
+  label: string;
+  color: string | null;
+  progress: number | null;
+  icon_id: string | null;
+  group: string;
+}
+
+export interface BrokenBarhLaneSpec {
+  id: string;
+  index: number;
+  label: string;
+  y: number;
+  height: number;
+  color: string | null;
+  icon_id: string | null;
+  group: string;
+  segments: BrokenBarhSegmentSpec[];
+}
+
+export interface BrokenBarhMilestoneSpec {
+  id: string;
+  x: number;
+  y: number;
+  lane_index: number | null;
+  label: string;
+  symbol: "diamond" | "star" | "flag" | "triangle" | "circle";
+  color: string;
+  icon_id: string | null;
+  vline: boolean;
+}
+
+export interface BrokenBarhCellSpec extends Axis2DBaseFields {
+  kind: "broken_barh";
+  track: boolean;
+  show_labels: boolean;
+  bar_radius: number;
+  alpha: number;
+  unit: string;
+  precision: number | null;
+  icons?: Record<string, IconSpec>;
+  lanes: BrokenBarhLaneSpec[];
+  milestones: BrokenBarhMilestoneSpec[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | PlotCellSpec
@@ -2316,7 +2363,8 @@ export type CellSpec =
   | CorrelogramCellSpec
   | PolarCellSpec
   | TexCellSpec
-  | TexCalculatorCellSpec;
+  | TexCalculatorCellSpec
+  | BrokenBarhCellSpec;
 
 export interface FigureSpec {
   version: string;
@@ -6036,6 +6084,78 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         numbered: Boolean(item.numbered),
         lines: parseTexLines(item.lines),
         frames,
+      };
+    }
+
+    if (kind === "broken_barh") {
+      const icons = parseIconsRecord(item.icons);
+      const rawLanes = Array.isArray(item.lanes) ? item.lanes : [];
+      const lanes: BrokenBarhLaneSpec[] = rawLanes
+        .filter((l) => l && typeof l === "object")
+        .map((l, li) => {
+          const o = l as Record<string, unknown>;
+          const rawSegs = Array.isArray(o.segments) ? o.segments : [];
+          const segments: BrokenBarhSegmentSpec[] = rawSegs
+            .filter((sg) => sg && typeof sg === "object")
+            .map((sg) => {
+              const sObj = sg as Record<string, unknown>;
+              const pRaw = parseOptFiniteNumber(sObj.progress);
+              return {
+                start: Number(sObj.start ?? 0),
+                duration: Math.max(0, Number(sObj.duration ?? 0)),
+                label: String(sObj.label ?? ""),
+                color: typeof sObj.color === "string" ? sObj.color : null,
+                progress: pRaw !== null ? Math.max(0, Math.min(1, pRaw)) : null,
+                icon_id: typeof sObj.icon_id === "string" ? sObj.icon_id : null,
+                group: String(sObj.group ?? ""),
+              };
+            });
+          return {
+            id: String(o.id ?? `lane_${li}`),
+            index: Number(o.index ?? li),
+            label: String(o.label ?? `Task ${li + 1}`),
+            y: Number(o.y ?? li),
+            height: Math.max(0.1, Number(o.height ?? 0.68)),
+            color: typeof o.color === "string" ? o.color : null,
+            icon_id: typeof o.icon_id === "string" ? o.icon_id : null,
+            group: String(o.group ?? ""),
+            segments,
+          };
+        });
+      const rawMs = Array.isArray(item.milestones) ? item.milestones : [];
+      const milestones: BrokenBarhMilestoneSpec[] = rawMs
+        .filter((m) => m && typeof m === "object")
+        .map((m, mi) => {
+          const o = m as Record<string, unknown>;
+          const symRaw = String(o.symbol ?? "diamond").toLowerCase();
+          const symbol: BrokenBarhMilestoneSpec["symbol"] =
+            symRaw === "star" || symRaw === "flag" || symRaw === "triangle" || symRaw === "circle"
+              ? symRaw
+              : "diamond";
+          return {
+            id: String(o.id ?? `ms_${mi}`),
+            x: Number(o.x ?? 0),
+            y: Number(o.y ?? 0),
+            lane_index: typeof o.lane_index === "number" ? o.lane_index : null,
+            label: String(o.label ?? ""),
+            symbol,
+            color: typeof o.color === "string" ? o.color : "#f59e0b",
+            icon_id: typeof o.icon_id === "string" ? o.icon_id : null,
+            vline: Boolean(o.vline),
+          };
+        });
+      return {
+        ...parseAxis2DBaseFields(item, idx, styleObj),
+        kind: "broken_barh",
+        track: item.track !== false,
+        show_labels: item.show_labels !== false,
+        bar_radius: Math.max(0, Number(item.bar_radius ?? 6)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.9))),
+        unit: String(item.unit ?? ""),
+        precision: typeof item.precision === "number" ? item.precision : null,
+        icons,
+        lanes,
+        milestones,
       };
     }
 

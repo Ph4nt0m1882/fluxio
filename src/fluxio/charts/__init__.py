@@ -4,6 +4,7 @@ from .bar import Bar, barh
 from .bar3d import Bar3D, bar3d
 from .base import Visual
 from .boxplot import Boxplot, boxplot
+from .broken_barh import BrokenBarh, broken_barh
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
 from .correlogram import Correlogram, acorr, xcorr
@@ -74,6 +75,7 @@ __all__ = [
     "Bar",
     "Bar3D",
     "Boxplot",
+    "BrokenBarh",
     "Colormesh",
     "Contour",
     "Correlogram",
@@ -130,6 +132,7 @@ __all__ = [
     "bar3d",
     "barh",
     "boxplot",
+    "broken_barh",
     "cohere",
     "colormesh",
     "contour",

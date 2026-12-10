@@ -2000,6 +2000,45 @@ def _build_axline_thumb() -> Any:
     return fig
 
 
+def _build_broken_barh_thumb() -> Any:
+    import fluxio as fx
+
+    ic_py = fx.Icon.brand("python", badge="#ffffff")
+    fig = fx.Figure(
+        title="BrokenBarh — Gantt Schedule, Icons & Milestones",
+        size=(760, 428),
+        theme="dark",
+    )
+    g = fig.style(accent="#38bdf8", accent_side="left").broken_barh(
+        {
+            "Design": [
+                {"start": 0, "duration": 2.5, "label": "Specs", "color": "#a855f7", "progress": 1.0, "group": "Design"},
+                {"start": 3.5, "duration": 2.0, "label": "Review", "color": "#a855f7", "progress": 0.85, "group": "Design"},
+            ],
+            "Backend": [
+                {"start": 1.5, "duration": 4.5, "label": "Core API", "color": "#38bdf8", "progress": 0.75, "icon": ic_py, "group": "Engineering"},
+                {"start": 6.8, "duration": 2.0, "label": "Hardening", "color": "#38bdf8", "progress": 0.3, "group": "Engineering"},
+            ],
+            "Frontend": [
+                {"start": 2.5, "duration": 5.0, "label": "Canvas UI", "color": "#10b981", "progress": 0.65, "group": "Engineering"},
+            ],
+            "QA & Release": [
+                {"start": 6.0, "duration": 3.5, "label": "E2E & GA", "color": "#f59e0b", "progress": 0.35, "group": "QA"},
+            ],
+        },
+        milestones=[
+            {"x": 2.5, "lane": "Design", "label": "Spec Freeze", "symbol": "diamond", "color": "#f59e0b"},
+            {"x": 6.0, "lane": "Backend", "label": "Beta Cut", "symbol": "star", "color": "#38bdf8"},
+            {"x": 9.5, "lane": "QA & Release", "label": "GA Launch", "symbol": "flag", "color": "#f43f5e", "vline": True},
+        ],
+        card_title="Q4 Launch Schedule",
+        xlabel="Week",
+        unit="wk",
+    )
+    g.axvline(5.5, label="Today", color="#f59e0b")
+    return fig
+
+
 def _build_tex_thumb() -> Any:
     import fluxio as fx
 
@@ -2537,6 +2576,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-amber",
         summary="Infinite horizontal/vertical/slanted guide lines (axhline, axvline, axline), bounded segments & half-infinite rays (hlines, vlines), and shaded bands (axhspan, axvspan) with fx.infty support.",
         builder=_build_axline_thumb,
+    ),
+    GalleryEntry(
+        slug="broken_barh",
+        title="BrokenBarh — fig.broken_barh()",
+        family="Axis2D",
+        category="7. Polar & Projections",
+        accent_class="fx-cyan",
+        summary="Horizontal broken-bar timelines & Gantt schedules with progress bars, per-lane/segment fx.Icon, symbolic milestones (diamond, star, flag), and sticky tooltips.",
+        builder=_build_broken_barh_thumb,
     ),
     GalleryEntry(
         slug="number",
