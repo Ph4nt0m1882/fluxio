@@ -609,7 +609,12 @@ export class FluxioViewer {
     const has3DCamera = (
       c: FigureSpec["cells"][number] | undefined,
     ): c is Extract<FigureSpec["cells"][number], Field2DBaseFields | Space3DBaseFields> =>
-      Boolean(c && "allow_3d" in c && c.allow_3d);
+      Boolean(
+        c &&
+          "allow_3d" in c &&
+          c.allow_3d &&
+          !(c.kind === "model" && c.exposition === "static"),
+      );
 
     this.canvas.addEventListener("contextmenu", (e) => {
       const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);

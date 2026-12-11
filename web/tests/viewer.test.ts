@@ -1970,6 +1970,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "candlestick",
       "traces",
       "flame_graph",
+      "model",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -4208,6 +4209,44 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.direction).toBe("icicle");
       expect(cell.palette).toBe("package");
       expect(cell.frames[0]!.link).toBe("vscode://file/train.py:10");
+    }
+  });
+
+  it("parses Model3D specs (wireframe/solid/rainbow, isometric, static/fix/rotate exposition)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_model",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_m",
+          kind: "model",
+          mode: "solid",
+          exposition: "rotate",
+          rotate_speed: 45,
+          projection: "ortho",
+          elev: 35.264,
+          azim: 45,
+          texture: "rainbow",
+          vertices: [
+            [-0.5, -0.5, -0.5],
+            [0.5, -0.5, -0.5],
+            [0.5, 0.5, -0.5],
+          ],
+          faces: [[0, 1, 2]],
+          face_colors: ["#ff00aa"],
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("model");
+    if (cell.kind === "model") {
+      expect(cell.exposition).toBe("rotate");
+      expect(cell.rotate_speed).toBe(45);
+      expect(cell.projection).toBe("ortho");
+      expect(cell.vertices).toHaveLength(3);
+      expect(cell.face_colors[0]).toBe("#ff00aa");
     }
   });
 });

@@ -12,6 +12,7 @@ from .status_history import StatusHistory, status_history
 from .table import Table, TableColumnRef, table
 from .traces import Traces, traces, waterfall
 from .flame_graph import FlameGraph, flame_graph
+from .model import Model3D, model
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
 from .correlogram import Correlogram, acorr, xcorr
@@ -91,6 +92,7 @@ __all__ = [
     "TableColumnRef",
     "Traces",
     "FlameGraph",
+    "Model3D",
     "Colormesh",
     "Contour",
     "Correlogram",
@@ -157,6 +159,7 @@ __all__ = [
     "traces",
     "waterfall",
     "flame_graph",
+    "model",
     "cohere",
     "colormesh",
     "contour",

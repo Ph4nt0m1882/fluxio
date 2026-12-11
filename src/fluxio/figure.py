@@ -24,6 +24,7 @@ from .charts import (
     Table,
     Traces,
     FlameGraph,
+    Model3D,
     bar_gauge as _bar_gauge_factory,
     Colormesh,
     Contour,
@@ -379,6 +380,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "traces",
     "waterfall",
     "flame_graph",
+    "model",
 )
 
 
@@ -2711,6 +2713,11 @@ class Figure:
         "flame_graph",
         superpose_attr="flame_graph",
         doc="Add an interactive `FlameGraph` / Icicle chart with click-to-zoom, module coloring, diff mode, and cProfile support at `(row, col)`.",
+    )
+    model = _make_figure_chart_method(
+        Model3D,
+        "model",
+        doc="Add a 3D mesh / procedural `Model3D` visualization (.obj/.stl/.ply, NumPy, wireframe/solid/rainbow, isometric, static/fix/rotate exposition) at `(row, col)`.",
     )
 
     def quiver(

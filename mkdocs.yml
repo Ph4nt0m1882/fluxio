@@ -88,6 +88,7 @@ nav:
           - Bar3D (3D Shaded Prisms): charts/bar3d.md
           - Quiver3D (3D Vector Fields): charts/quiver3d.md
           - Voxels (Volumetric Cubes): charts/voxels.md
+          - Model3D (Meshes, OBJ/STL & Isometric): charts/model.md
       - 6. Signal Processing & Spectra:
           - Specgram (STFT, Mel & Live Audio): charts/specgram.md
           - Psd (Welch Power Spectral Density): charts/psd.md

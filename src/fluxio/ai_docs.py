@@ -2321,6 +2321,44 @@ def _build_radar_thumb() -> Any:
     return fig
 
 
+def _build_model_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=3,
+        title="Model3D — Wireframe, Isometric & Rainbow Textured Meshes",
+        size=(1060, 440),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#38bdf8", accent_side="left").model(
+        "cube",
+        mode="wireframe",
+        projection="isometric",
+        exposition="static",
+        linewidth=2.0,
+        card_title="1. Wireframe Cube (Static)",
+    )
+    fig[0, 1].style(accent="#a855f7", accent_side="left").model(
+        "cube",
+        mode="solid",
+        texture="rainbow",
+        projection="isometric",
+        exposition="rotate",
+        card_title="2. Rainbow Cube (Rotate)",
+    )
+    fig[0, 2].style(accent="#10b981", accent_side="left").model(
+        "torus",
+        mode="both",
+        texture="rainbow",
+        edge_color="#0f172a",
+        linewidth=0.7,
+        exposition="fix",
+        card_title="3. Rainbow Torus (Fix/Orbit)",
+    )
+    return fig
+
+
 def _build_flame_graph_thumb() -> Any:
     import fluxio as fx
 
@@ -2895,6 +2933,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         accent_class="fx-amber",
         summary="Interactive Flame & Icicle call-stack profiler with click-to-zoom, module/diff palettes, Ctrl+Click vscode:// source links, and built-in with fg.profile() cProfile capture.",
         builder=_build_flame_graph_thumb,
+    ),
+    GalleryEntry(
+        slug="model",
+        title="Model3D — fig.model()",
+        family="Space3D",
+        category="5. 3D Visualizations (Space3D)",
+        accent_class="fx-purple",
+        summary="3D mesh & procedural model viewer (.obj/.stl/.ply, NumPy arrays, primitives) with wireframe/solid/xray modes, isometric projection, rainbow textures, and static/fix/rotate exposition.",
+        builder=_build_model_thumb,
     ),
     GalleryEntry(
         slug="geomap",

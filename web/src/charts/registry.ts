@@ -16,6 +16,7 @@ import { renderStateTimelineChart } from "./state_timeline";
 import { renderStatusHistoryChart } from "./status_history";
 import { renderTracesChart } from "./traces";
 import { renderFlameGraphChart } from "./flame_graph";
+import { isAnyModel3DAnimating, renderModel3DChart } from "./model";
 import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -788,6 +789,17 @@ export const CHART_REGISTRY: ChartRegistryMap = {
     render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
       renderFlameGraphChart(ctx, cell, rect, cs, rawHover, pointerWorld);
     },
+  },
+  model: {
+    render({ ctx, cell, rect, cs, rawHover, playing }) {
+      renderModel3DChart(ctx, cell, rect, cs, rawHover, playing);
+    },
+    applyOfflineFrame(cell, elapsedSec) {
+      if (cell.exposition === "rotate") {
+        cell.rotate_angle = elapsedSec * cell.rotate_speed;
+      }
+    },
+    isAnimating: isAnyModel3DAnimating,
   },
 };
 

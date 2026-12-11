@@ -2570,6 +2570,22 @@ export interface FlameGraphCellSpec extends BaseCellFields {
   max_depth: number;
 }
 
+export interface Model3DCellSpec extends Space3DBaseFields {
+  kind: "model";
+  mode: "solid" | "wireframe" | "both" | "xray";
+  exposition: "static" | "fix" | "rotate";
+  rotate_speed: number;
+  rotate_angle?: number;
+  texture: string | null;
+  edge_color: string | null;
+  linewidth: number;
+  alpha: number;
+  show_axes: boolean;
+  vertices: Array<[number, number, number]>;
+  faces: Array<[number, number, number]>;
+  face_colors: string[];
+}
+
 export type CellSpec =
   | NumberCellSpec
   | GaugeCellSpec
@@ -2578,6 +2594,7 @@ export type CellSpec =
   | CandlestickCellSpec
   | TracesCellSpec
   | FlameGraphCellSpec
+  | Model3DCellSpec
   | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
@@ -6684,6 +6701,44 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         show_values: Boolean(item.show_values),
         cell_radius: Math.max(0, Number(item.cell_radius ?? 4)),
         icons,
+      };
+    }
+
+    if (kind === "model") {
+      const mRaw = String(item.mode ?? "solid").trim().toLowerCase();
+      const mode: "solid" | "wireframe" | "both" | "xray" =
+        mRaw === "wireframe" || mRaw === "both" || mRaw === "xray" ? mRaw : "solid";
+      const eRaw = String(item.exposition ?? "fix").trim().toLowerCase();
+      const exposition: "static" | "fix" | "rotate" =
+        eRaw === "static" || eRaw === "rotate" ? eRaw : "fix";
+      const vertices: Array<[number, number, number]> = Array.isArray(item.vertices)
+        ? item.vertices
+            .filter((v) => Array.isArray(v) && v.length >= 3)
+            .map((v) => [Number(v[0]), Number(v[1]), Number(v[2])] as [number, number, number])
+        : [];
+      const faces: Array<[number, number, number]> = Array.isArray(item.faces)
+        ? item.faces
+            .filter((f) => Array.isArray(f) && f.length >= 3)
+            .map((f) => [Number(f[0]), Number(f[1]), Number(f[2])] as [number, number, number])
+        : [];
+      const face_colors: string[] = Array.isArray(item.face_colors)
+        ? item.face_colors.map((c) => String(c ?? "#38bdf8"))
+        : [];
+      return {
+        ...parseSpace3DBaseFields(item, idx, styleObj),
+        kind: "model",
+        mode,
+        exposition,
+        rotate_speed: Number(item.rotate_speed ?? 36),
+        rotate_angle: 0,
+        texture: typeof item.texture === "string" ? item.texture : null,
+        edge_color: typeof item.edge_color === "string" ? item.edge_color : null,
+        linewidth: Math.max(0.5, Number(item.linewidth ?? 1.4)),
+        alpha: Math.max(0.1, Math.min(1, Number(item.alpha ?? 0.94))),
+        show_axes: Boolean(item.show_axes ?? false),
+        vertices,
+        faces,
+        face_colors,
       };
     }
 

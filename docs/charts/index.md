@@ -257,6 +257,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">3D volumetric voxel grids [nx][ny][nz] with 6-bit hidden interior face culling, directional shading, boolean/scalar/hex support, and exploded gap views.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-purple" href="model/">
+    <img class="fx-gallery-thumb" src="../assets/charts/model.png" alt="Model3D — fig.model()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Space3D</span>
+      <h3 class="fx-gallery-title">Model3D — fig.model()</h3>
+      <p class="fx-gallery-desc">3D mesh & procedural model viewer (.obj/.stl/.ply, NumPy arrays, primitives) with wireframe/solid/xray modes, isometric projection, rainbow textures, and static/fix/rotate exposition.</p>
+    </div>
+  </a>
 </div>
 
 ## 6. Signal Processing & Spectra
