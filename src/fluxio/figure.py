@@ -25,6 +25,7 @@ from .charts import (
     Traces,
     FlameGraph,
     Model3D,
+    Pavage,
     bar_gauge as _bar_gauge_factory,
     Colormesh,
     Contour,
@@ -381,6 +382,7 @@ _SUBPLOT_SLOT_CHART_METHODS = (
     "waterfall",
     "flame_graph",
     "model",
+    "pavage",
 )
 
 
@@ -2718,6 +2720,11 @@ class Figure:
         Model3D,
         "model",
         doc="Add a 3D mesh / procedural `Model3D` visualization (.obj/.stl/.ply, NumPy, wireframe/solid/rainbow, isometric, static/fix/rotate exposition) at `(row, col)`.",
+    )
+    pavage = _make_figure_chart_method(
+        Pavage,
+        "pavage",
+        doc="Add a 2D Escher-style `Pavage` tessellation with constructive `fx.Tile`, vector lattice, auto-checker, and live Escher editor at `(row, col)`.",
     )
 
     def quiver(

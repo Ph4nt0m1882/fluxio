@@ -116,6 +116,7 @@ nav:
           - Geomap (Global & 2.5D Local): charts/geomap.md
           - Tex (Equations & Proofs): charts/tex.md
           - TexCalculator (Interactive Math Input): charts/tex_calculator.md
+          - Pavage (Escher Tessellations & Tile Builder): charts/pavage.md
   - AI & LLM:
       - Chatbot & Prompting Guide: ai-integration.md
       - llms.txt (Compact): llms.txt

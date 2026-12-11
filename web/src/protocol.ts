@@ -2586,6 +2586,50 @@ export interface Model3DCellSpec extends Space3DBaseFields {
   face_colors: string[];
 }
 
+export interface PavagePieceSpec {
+  op: "add" | "subtract";
+  shape: string;
+  offset: [number, number];
+  scale: number;
+  rotate: number;
+  color: string | null;
+  polygon: Array<[number, number]>;
+}
+
+export type PavageDetailSpec =
+  | { kind: "circle"; x: number; y: number; r: number; fill: string }
+  | { kind: "polyline"; points: Array<[number, number]>; stroke: string; width: number };
+
+export interface PavageCheckSpec {
+  valid: boolean;
+  coverage: number;
+  overlap: number;
+  gap: number;
+  message: string;
+}
+
+export interface PavageCellSpec extends BaseCellFields {
+  kind: "pavage";
+  tile_name: string;
+  polygon: Array<[number, number]>;
+  escher_left: Array<[number, number]>;
+  escher_bottom: Array<[number, number]>;
+  pieces: PavagePieceSpec[];
+  details: PavageDetailSpec[];
+  v1: [number, number];
+  v2: [number, number];
+  repeat: [number, number];
+  infinite: boolean;
+  colors: string[];
+  show_vectors: boolean;
+  show_checker: boolean;
+  editable: boolean;
+  edge_color: string;
+  linewidth: number;
+  alpha: number;
+  check: PavageCheckSpec;
+}
+
 export type CellSpec =
   | NumberCellSpec
   | GaugeCellSpec
@@ -2595,6 +2639,7 @@ export type CellSpec =
   | TracesCellSpec
   | FlameGraphCellSpec
   | Model3DCellSpec
+  | PavageCellSpec
   | TableCellSpec
   | PlotCellSpec
   | ScatterCellSpec
@@ -6701,6 +6746,96 @@ export function parseFigureSpec(raw: unknown): FigureSpec {
         show_values: Boolean(item.show_values),
         cell_radius: Math.max(0, Number(item.cell_radius ?? 4)),
         icons,
+      };
+    }
+
+    if (kind === "pavage") {
+      const parsePts = (raw: unknown): Array<[number, number]> =>
+        Array.isArray(raw)
+          ? raw
+              .filter((p) => Array.isArray(p) && p.length >= 2)
+              .map((p) => [Number(p[0]), Number(p[1])] as [number, number])
+          : [];
+      const pieces: PavagePieceSpec[] = Array.isArray(item.pieces)
+        ? item.pieces.map((pRaw) => {
+            const pr =
+              pRaw && typeof pRaw === "object"
+                ? (pRaw as Record<string, unknown>)
+                : {};
+            return {
+              op: pr.op === "subtract" ? "subtract" : "add",
+              shape: String(pr.shape ?? "polygon"),
+              offset: Array.isArray(pr.offset) && pr.offset.length >= 2
+                ? [Number(pr.offset[0]), Number(pr.offset[1])]
+                : [0, 0],
+              scale: Number(pr.scale ?? 1),
+              rotate: Number(pr.rotate ?? 0),
+              color: typeof pr.color === "string" ? pr.color : null,
+              polygon: parsePts(pr.polygon),
+            };
+          })
+        : [];
+      const details: PavageDetailSpec[] = Array.isArray(item.details)
+        ? item.details
+            .map((dRaw): PavageDetailSpec | null => {
+              const dr =
+                dRaw && typeof dRaw === "object"
+                  ? (dRaw as Record<string, unknown>)
+                  : {};
+              if (dr.kind === "circle") {
+                return {
+                  kind: "circle",
+                  x: Number(dr.x ?? 0),
+                  y: Number(dr.y ?? 0),
+                  r: Number(dr.r ?? 0.05),
+                  fill: String(dr.fill ?? "#ffffff"),
+                };
+              }
+              if (dr.kind === "polyline") {
+                return {
+                  kind: "polyline",
+                  points: parsePts(dr.points),
+                  stroke: String(dr.stroke ?? "#0f172a"),
+                  width: Number(dr.width ?? 1.5),
+                };
+              }
+              return null;
+            })
+            .filter((d): d is PavageDetailSpec => d !== null)
+        : [];
+      const chkRaw =
+        item.check && typeof item.check === "object"
+          ? (item.check as Record<string, unknown>)
+          : {};
+      return {
+        ...parseBaseCellFields(item, idx, styleObj),
+        kind: "pavage",
+        tile_name: String(item.tile_name ?? "Tile"),
+        polygon: parsePts(item.polygon),
+        escher_left: parsePts(item.escher_left),
+        escher_bottom: parsePts(item.escher_bottom),
+        pieces,
+        details,
+        v1: Array.isArray(item.v1) && item.v1.length >= 2 ? [Number(item.v1[0]), Number(item.v1[1])] : [1, 0],
+        v2: Array.isArray(item.v2) && item.v2.length >= 2 ? [Number(item.v2[0]), Number(item.v2[1])] : [0, 1],
+        repeat: Array.isArray(item.repeat) && item.repeat.length >= 2
+          ? [Math.max(1, Number(item.repeat[0])), Math.max(1, Number(item.repeat[1]))]
+          : [5, 4],
+        infinite: Boolean(item.infinite ?? false),
+        colors: Array.isArray(item.colors) ? item.colors.map((c) => String(c)) : ["#38bdf8", "#a855f7", "#10b981", "#f59e0b"],
+        show_vectors: Boolean(item.show_vectors ?? true),
+        show_checker: Boolean(item.show_checker ?? true),
+        editable: Boolean(item.editable ?? false),
+        edge_color: String(item.edge_color ?? "#0f172a"),
+        linewidth: Math.max(0.4, Number(item.linewidth ?? 1.4)),
+        alpha: Math.max(0.15, Math.min(1, Number(item.alpha ?? 0.92))),
+        check: {
+          valid: Boolean(chkRaw.valid ?? true),
+          coverage: Number(chkRaw.coverage ?? 1),
+          overlap: Number(chkRaw.overlap ?? 0),
+          gap: Number(chkRaw.gap ?? 0),
+          message: String(chkRaw.message ?? ""),
+        },
       };
     }
 

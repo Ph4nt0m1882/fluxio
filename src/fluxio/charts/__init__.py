@@ -13,6 +13,7 @@ from .table import Table, TableColumnRef, table
 from .traces import Traces, traces, waterfall
 from .flame_graph import FlameGraph, flame_graph
 from .model import Model3D, model
+from .pavage import Circle, Pavage, Quad, Segment, Tile, TilingCheck, Triangle, pavage
 from .colormesh import Colormesh, colormesh
 from .contour import Contour, contour, contourf
 from .correlogram import Correlogram, acorr, xcorr
@@ -93,6 +94,13 @@ __all__ = [
     "Traces",
     "FlameGraph",
     "Model3D",
+    "Circle",
+    "Pavage",
+    "Quad",
+    "Segment",
+    "Tile",
+    "TilingCheck",
+    "Triangle",
     "Colormesh",
     "Contour",
     "Correlogram",
@@ -160,6 +168,7 @@ __all__ = [
     "waterfall",
     "flame_graph",
     "model",
+    "pavage",
     "cohere",
     "colormesh",
     "contour",

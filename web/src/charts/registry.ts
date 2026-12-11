@@ -17,6 +17,7 @@ import { renderStatusHistoryChart } from "./status_history";
 import { renderTracesChart } from "./traces";
 import { renderFlameGraphChart } from "./flame_graph";
 import { isAnyModel3DAnimating, renderModel3DChart } from "./model";
+import { renderPavageChart } from "./pavage";
 import { renderTableChart } from "./table";
 import { renderColormeshChart } from "./colormesh";
 import { renderContourChart } from "./contour";
@@ -800,6 +801,11 @@ export const CHART_REGISTRY: ChartRegistryMap = {
       }
     },
     isAnimating: isAnyModel3DAnimating,
+  },
+  pavage: {
+    render({ ctx, cell, rect, cs, rawHover, pointerWorld }) {
+      renderPavageChart(ctx, cell, rect, cs, rawHover, pointerWorld);
+    },
   },
 };
 

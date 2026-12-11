@@ -2321,6 +2321,33 @@ def _build_radar_thumb() -> Any:
     return fig
 
 
+def _build_pavage_thumb() -> Any:
+    import fluxio as fx
+
+    fig = fx.Figure(
+        rows=1,
+        cols=2,
+        title="Pavage — Escher Monkey Tessellation & Constructive Tile Auto-Checker",
+        size=(1040, 460),
+        theme="dark",
+    )
+    fig[0, 0].style(accent="#facc15", accent_side="left").pavage(
+        "escher_monkey",
+        repeat=(4, 3),
+        show_vectors=True,
+        editable=True,
+        card_title="Escher Monkeys (v₁, v₂ + Live Handles)",
+    )
+    fig[0, 1].style(accent="#38bdf8", accent_side="left").pavage(
+        "escher_bird",
+        repeat=(4, 3),
+        colors=["#0ea5e9", "#6366f1", "#14b8a6", "#f43f5e"],
+        show_vectors=False,
+        card_title="Escher Flying Birds (100% Valid)",
+    )
+    return fig
+
+
 def _build_model_thumb() -> Any:
     import fluxio as fx
 
@@ -2944,6 +2971,15 @@ GALLERY_ENTRIES: tuple[GalleryEntry, ...] = (
         builder=_build_model_thumb,
     ),
     GalleryEntry(
+        slug="pavage",
+        title="Pavage — fig.pavage()",
+        family="Scene",
+        category="10. Topology, Profiling & Cartography",
+        accent_class="fx-amber",
+        summary="Escher-style 2D plane tessellations with constructive fx.Tile builder (.add/.subtract/.sculpt_edge), vector lattice gluing, mathematical auto-checker, and live handle sculpting.",
+        builder=_build_pavage_thumb,
+    ),
+    GalleryEntry(
         slug="geomap",
         title="Geomap — fig.geomap()",
         family="Scene",
@@ -3514,6 +3550,12 @@ def generate_stub_pyi() -> str:
         fx.Tree,
         fx.WalkStep,
         fx.GraphWalk,
+        fx.Tile,
+        fx.TilingCheck,
+        fx.Segment,
+        fx.Quad,
+        fx.Triangle,
+        fx.Circle,
         fx.Threshold,
         fx.ToolbarConfig,
         fx.Visual,

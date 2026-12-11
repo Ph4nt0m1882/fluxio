@@ -30,6 +30,7 @@ import {
 } from "./charts/table";
 import { hitTestTracesTarget, toggleTraceSpanCollapse } from "./charts/traces";
 import { hitTestFlameGraphTarget, zoomFlameGraphFrame } from "./charts/flame_graph";
+import { dragPavageHandleToWorld, hitTestPavageHandle, type PavageHandleHit } from "./charts/pavage";
 import {
   hitTestDataLink,
   hitTestUniversalLink,
@@ -595,6 +596,7 @@ export class FluxioViewer {
     let comparingCellId: string | null = null;
     let axis2DPanningCellId: string | null = null;
     let draggingGraphNode: { cellId: string; nodeId: string } | null = null;
+    let draggingPavageHandle: PavageHandleHit | null = null;
     let downClientX = 0;
     let downClientY = 0;
     let lastX = 0;
@@ -639,6 +641,15 @@ export class FluxioViewer {
           downClientX = e.clientX;
           downClientY = e.clientY;
           this.canvas.style.cursor = "ew-resize";
+          this.canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+        const pavHit = hitTestPavageHandle(worldPt.x, worldPt.y);
+        if (pavHit) {
+          draggingPavageHandle = pavHit;
+          downClientX = e.clientX;
+          downClientY = e.clientY;
+          this.canvas.style.cursor = "grabbing";
           this.canvas.setPointerCapture(e.pointerId);
           return;
         }
@@ -904,6 +915,26 @@ export class FluxioViewer {
           this.cellCache.clear();
           this.scheduleDraw(true);
         }
+      } else if (draggingPavageHandle) {
+        const { x: sx, y: sy } = this.getLocalPointer(e.clientX, e.clientY);
+        const worldPt = screenToWorld(this.viewport, sx, sy);
+        const pCell = this.spec.cells.find(
+          (c) => c.id === draggingPavageHandle!.cellId,
+        );
+        if (
+          pCell &&
+          pCell.kind === "pavage" &&
+          dragPavageHandleToWorld(
+            pCell,
+            draggingPavageHandle.edge,
+            draggingPavageHandle.index,
+            worldPt.x,
+            worldPt.y,
+          )
+        ) {
+          this.cellCache.clear();
+          this.scheduleDraw(true);
+        }
       } else if (draggingGraphNode) {
         if (stopPtr) e.stopPropagation();
         this.pointerWorld = screenToWorld(this.viewport, sx, sy);
@@ -975,6 +1006,9 @@ export class FluxioViewer {
         const overGraphNode = Boolean(
           hitTestDraggableGraphNode(this.pointerWorld.x, this.pointerWorld.y),
         );
+        const overPavageHandle = Boolean(
+          hitTestPavageHandle(this.pointerWorld.x, this.pointerWorld.y),
+        );
         const overToggle = Boolean(
           hitTestField2DToggle(this.pointerWorld.x, this.pointerWorld.y),
         );
@@ -1001,11 +1035,13 @@ export class FluxioViewer {
         );
         this.canvas.style.cursor = overCompare
           ? "ew-resize"
-          : overDataLink || overToggle || overCalc || overTable || overTraces || overFlame || overLink || overLegend
-            ? "pointer"
-            : overGraphNode
-              ? "grab"
-              : "";
+          : overPavageHandle
+            ? "grab"
+            : overDataLink || overToggle || overCalc || overTable || overTraces || overFlame || overLink || overLegend
+              ? "pointer"
+              : overGraphNode
+                ? "grab"
+                : "";
         const hit = hitTestCell(this.rects, this.viewport, sx, sy);
         const prevHit = this.hoveredCellId;
         this.setHoveredCell(hit);
@@ -1030,7 +1066,8 @@ export class FluxioViewer {
         !axis2DPanningCellId &&
         !specScrollDrag &&
         !comparingCellId &&
-        !draggingGraphNode
+        !draggingGraphNode &&
+        !draggingPavageHandle
       ) {
         return;
       }
@@ -1047,6 +1084,10 @@ export class FluxioViewer {
       const wasGraphCleanClick =
         Boolean(draggingGraphNode) &&
         Math.hypot(e.clientX - downClientX, e.clientY - downClientY) < 4;
+      if (draggingPavageHandle) {
+        draggingPavageHandle = null;
+        this.canvas.style.cursor = "grab";
+      }
       if (draggingGraphNode) {
         draggingGraphNode = null;
         this.canvas.style.cursor = "grab";

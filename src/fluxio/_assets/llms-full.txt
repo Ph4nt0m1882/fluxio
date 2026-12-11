@@ -214,6 +214,125 @@ class GraphWalk:
         ...
     def to_dict(self) -> dict[str, Any]: ...
 
+class Tile:
+    """Constructive 2D tessellation proto-tile (`fx.Tile`) with Escher edge sculpting & auto-checker."""
+    def __init__(self, polygon: Sequence[Sequence[float]], *, v1: tuple[float, float] = (1.0, 0.0), v2: tuple[float, float] = (0.0, 1.0), escher_left: Sequence[tuple[float, float]] | None = None, escher_bottom: Sequence[tuple[float, float]] | None = None, details: Sequence[Mapping[str, Any]] | None = None, name: str = 'Tile') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @classmethod
+    def square(cls, size: float = 1.0) -> Tile: ...
+    @classmethod
+    def hexagon(cls, radius: float = 0.6) -> Tile: ...
+    @classmethod
+    def triangle(cls, size: float = 1.0) -> Tile: ...
+    @classmethod
+    def polygon_tile(cls, points: Sequence[Sequence[float]], *, v1: tuple[float, float] = (1.0, 0.0), v2: tuple[float, float] = (0.0, 1.0), name: str = 'Polygon') -> Tile: ...
+    @classmethod
+    def escher_monkey(cls) -> Tile:
+        """Playful M.C. Escher-style interlocking monkey tessellation (100% valid tiling!)."""
+        ...
+    @classmethod
+    def escher_bird(cls) -> Tile:
+        """Interlocking Escher flying bird tessellation (100% valid tiling!)."""
+        ...
+    @classmethod
+    def herringbone(cls) -> Tile:
+        """L-shaped tromino tile that interlocks cleanly."""
+        ...
+    @classmethod
+    def from_shape(cls, shape: _GeoShape, *, v1: tuple[float, float] | None = None, v2: tuple[float, float] | None = None) -> Tile:
+        """Create a `Tile` directly from a `Quad`, `Triangle`, or `Circle` sub-object."""
+        ...
+    def attach(self, shape: _GeoShape, *, edge: str | Segment, to: Segment, ratio: float = 1.0, align: str = 'start', op: str = 'add', color: str | None = None) -> Tile:
+        """Snap `shape`'s `edge` flush onto target segment `to` (scaled by `ratio`, aligned at `'start'|'center'|'end'`)."""
+        ...
+    def sculpt_edge(self, edge: str, points: Sequence[tuple[float, float]]) -> Tile:
+        """Sculpt the `'left'` or `'bottom'` edge; its opposite edge updates automatically to preserve 100% tiling!"""
+        ...
+    def add(self, shape: str | Sequence[Sequence[float]], *, offset: tuple[float, float] = (0.5, 0.5), scale: float = 0.4, rotate: float = 0.0, color: str | None = None) -> Tile:
+        """Constructively add a shape (resized, rotated, and slid via `offset`) onto this tile."""
+        ...
+    def subtract(self, shape: str | Sequence[Sequence[float]], *, offset: tuple[float, float] = (0.5, 0.5), scale: float = 0.35, rotate: float = 0.0) -> Tile:
+        """Constructively carve out a shape (resized, rotated, and slid via `offset`) from this tile."""
+        ...
+    def detail(self, detail_spec: Mapping[str, Any]) -> Tile:
+        """Attach an internal decorative detail (`circle` or `polyline`) rendered inside every repeated tile."""
+        ...
+    def contains_point(self, x: float, y: float) -> bool: ...
+    def check_tiling(self, v1: tuple[float, float] | None = None, v2: tuple[float, float] | None = None, *, resolution: int = 36) -> TilingCheck:
+        """Mathematically verify whether translating this tile by `(v1, v2)` covers the plane with no gaps or overlaps."""
+        ...
+
+class TilingCheck:
+    """Result of the mathematical tiling auto-checker on a `(v1, v2)` lattice."""
+    def __init__(self, valid: bool, coverage: float, overlap: float, gap: float, message: str) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    def to_dict(self) -> dict[str, Any]: ...
+
+class Segment:
+    """Directed 2D edge segment on a geometric shape (`Quad`, `Triangle`, `Tile`)."""
+    def __init__(self, p0: tuple[float, float], p1: tuple[float, float], name: str = '') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @property
+    def dx(self) -> float: ...
+    @property
+    def dy(self) -> float: ...
+    @property
+    def length(self) -> float: ...
+    @property
+    def angle(self) -> float: ...
+    @property
+    def midpoint(self) -> tuple[float, float]: ...
+    def subsegment(self, ratio: float = 1.0, align: str = 'start') -> Segment:
+        """Return a sub-segment of length `ratio * self.length` aligned at `'start'`, `'center'`, or `'end'`."""
+        ...
+
+class Quad(_GeoShape):
+    """Quadrilateral shape exposing named `bottom`, `right`, `top`, `left` segments and corner angles."""
+    def __init__(self, vertices: Sequence[Sequence[float]], *, name: str = 'Quad') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @classmethod
+    def square(cls, size: float = 1.0) -> Quad: ...
+    @classmethod
+    def rectangle(cls, width: float = 1.0, height: float = 0.6) -> Quad: ...
+    @property
+    def bottom(self) -> Segment: ...
+    @property
+    def right(self) -> Segment: ...
+    @property
+    def top(self) -> Segment: ...
+    @property
+    def left(self) -> Segment: ...
+
+class Triangle(_GeoShape):
+    """Triangle shape exposing `shortest`, `middle`, and `longest` segments and interior angles."""
+    def __init__(self, vertices: Sequence[Sequence[float]], *, name: str = 'Triangle') -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+    @classmethod
+    def equilateral(cls, side: float = 1.0) -> Triangle: ...
+    @classmethod
+    def right(cls, a: float = 3.0, b: float = 4.0) -> Triangle: ...
+    @classmethod
+    def from_angle_and_sides(cls, *, angle: float = 90.0, shortest: float = 0.5, other: float | None = None, longest: float | None = None) -> Triangle:
+        """Construct a triangle from the interior `angle` (degrees) between `shortest` and `other`/`longest`."""
+        ...
+    @property
+    def shortest(self) -> Segment: ...
+    @property
+    def middle(self) -> Segment: ...
+    @property
+    def longest(self) -> Segment: ...
+
+class Circle(_GeoShape):
+    """Polygonal approximation of a circle for constructive tile assembly."""
+    def __init__(self, radius: float = 0.5, *, center: tuple[float, float] = (0.0, 0.0), segments: int = 24) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
+
 class Threshold:
     """Reusable `Axis2D` threshold / zone primitive (`y=...`, `x=...`, `center`/`radius`, `polygon`, or `where=...`)."""
     def __init__(self, where_pos: str | Callable[[float, float], bool | float] | None = None, *, y: float | str | Sequence[float | None] | None = None, x: float | str | Sequence[float | None] | None = None, center: tuple[float, float] | Sequence[float] | None = None, radius: float | Sequence[float] | None = None, polygon: Sequence[Sequence[float]] | None = None, line: tuple[tuple[float, float], tuple[float, float] | None, float | None] | None = None, segments: Sequence[tuple[float, float, float, float]] | None = None, smooth: bool = False, where: str | Callable[[float, float], bool | float] | None = None, outside: bool = False, label: str = '', show_label: bool = True, in_legend: bool = False, color: str = '#ef4444', linestyle: str = 'dashed', linewidth: float = 1.8, alpha: float = 0.9, fill: bool | None = None, fill_alpha: float = 0.14, icon: Icon | str | None = None, icon_pos: Any = 'center', icon_size: float = 11.0, marker: str | None = None) -> None:
@@ -550,6 +669,15 @@ class Model3D(Space3D):
     def torus(cls, **kwargs: Any) -> Model3D: ...
     @classmethod
     def icosahedron(cls, **kwargs: Any) -> Model3D: ...
+    @property
+    def is_dynamic(self) -> bool: ...
+    def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
+
+class Pavage(Scene):
+    """2D Plane Tessellation (`fx.Pavage` / `fx.pavage()`) with vector lattice tiling, auto-checker, and live Escher editor."""
+    def __init__(self, tile: Tile | str | Sequence[Sequence[float]] = 'escher_monkey', *, v1: tuple[float, float] | None = None, v2: tuple[float, float] | None = None, repeat: tuple[int, int] = (5, 4), infinite: bool = False, colors: Sequence[str] | None = None, show_vectors: bool = True, show_checker: bool = True, editable: bool = False, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.92, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> None:
+        """Initialize self.  See help(type(self)) for accurate signature."""
+        ...
     @property
     def is_dynamic(self) -> bool: ...
     def to_dict(self, *, theme_dict: Mapping[str, Any], t: float = 0.0, step_index: int | None = 0, bake_duration: float | None = None, fps: int = 30) -> dict[str, Any]: ...
@@ -1737,6 +1865,9 @@ class SubplotSlot:
     def model(self, source: Any = 'cube', *, mode: str = 'solid', exposition: str = 'fix', rotate_speed: float = 36.0, texture: Any = None, subdivisions: int | None = None, colors: Any = None, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.94, show_axes: bool = False, projection: str = 'persp', elev: float | None = None, azim: float | None = None, cmap: str = 'viridis', card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Model3D:
         """Add a 3D mesh / procedural `Model3D` visualization (.obj/.stl/.ply, NumPy, wireframe/solid/rainbow, isometric, static/fix/rotate exposition) at `(row, col)`."""
         ...
+    def pavage(self, tile: Tile | str | Sequence[Sequence[float]] = 'escher_monkey', *, v1: tuple[float, float] | None = None, v2: tuple[float, float] | None = None, repeat: tuple[int, int] = (5, 4), infinite: bool = False, colors: Sequence[str] | None = None, show_vectors: bool = True, show_checker: bool = True, editable: bool = False, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.92, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Pavage:
+        """Add a 2D Escher-style `Pavage` tessellation with constructive `fx.Tile`, vector lattice, auto-checker, and live Escher editor at `(row, col)`."""
+        ...
 
 class Figure:
     """Global Fluxio visualization container supporting grids, custom styles, terminal print, and exports."""
@@ -1964,6 +2095,9 @@ class Figure:
     def model(self, source: Any = 'cube', *, mode: str = 'solid', exposition: str = 'fix', rotate_speed: float = 36.0, texture: Any = None, subdivisions: int | None = None, colors: Any = None, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.94, show_axes: bool = False, projection: str = 'persp', elev: float | None = None, azim: float | None = None, cmap: str = 'viridis', card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Model3D:
         """Add a 3D mesh / procedural `Model3D` visualization (.obj/.stl/.ply, NumPy, wireframe/solid/rainbow, isometric, static/fix/rotate exposition) at `(row, col)`."""
         ...
+    def pavage(self, tile: Tile | str | Sequence[Sequence[float]] = 'escher_monkey', *, v1: tuple[float, float] | None = None, v2: tuple[float, float] | None = None, repeat: tuple[int, int] = (5, 4), infinite: bool = False, colors: Sequence[str] | None = None, show_vectors: bool = True, show_checker: bool = True, editable: bool = False, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.92, card_title: str = '', label: str = '', color: str | None = None, description: str = '', row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Pavage:
+        """Add a 2D Escher-style `Pavage` tessellation with constructive `fx.Tile`, vector lattice, auto-checker, and live Escher editor at `(row, col)`."""
+        ...
     def quiver(self, u_or_x: Any, v_or_y: Any = None, u: Any = None, v: Any = None, v_3d: Any = None, w_3d: Any = None, *, x: Any = None, y: Any = None, z: Any = None, w: Any = None, c: Any = None, cmap: str = 'viridis', color: str | None = None, normalize: bool = False, pivot: str = 'mid', scale: float = 1.0, stride: int = 1, linewidth: float = 1.6, alpha: float = 0.94, vmin: float | None = None, vmax: float | None = None, colorbar: bool | None = None, colorbar_label: str = '', xlabel: str = '', ylabel: str = '', zlabel: str = 'Z', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, zlim: tuple[float, float] | None = None, geometry: str = 'planar', elev: float = 22.0, azim: float = -20.0, projection: str = 'persp', show_grid: bool = True, card_title: str = '', card_subtitle: str = '', no_bg: bool = False, frameless: bool = False, row: int | None = None, col: int | None = None, row_span: int = 1, col_span: int = 1, link: str | None = None, link_label: str = '') -> Any:
         """Add a 2D `Quiver` vector field (or auto-detect 3D `Quiver3D` for 6-arg `(x, y, z, u, v, w)` or 3D `(U, V, W)`)."""
         ...
@@ -2058,6 +2192,9 @@ def flame_graph(stacks: Any = None, *, direction: str = 'icicle', palette: str =
     ...
 def model(source: Any = 'cube', *, mode: str = 'solid', exposition: str = 'fix', rotate_speed: float = 36.0, texture: Any = None, subdivisions: int | None = None, colors: Any = None, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.94, show_axes: bool = False, projection: str = 'persp', elev: float | None = None, azim: float | None = None, cmap: str = 'viridis', card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> Model3D:
     """Create a standalone 3D mesh / procedural model visualization (`fx.Model3D`)."""
+    ...
+def pavage(tile: Tile | str | Sequence[Sequence[float]] = 'escher_monkey', *, v1: tuple[float, float] | None = None, v2: tuple[float, float] | None = None, repeat: tuple[int, int] = (5, 4), infinite: bool = False, colors: Sequence[str] | None = None, show_vectors: bool = True, show_checker: bool = True, editable: bool = False, edge_color: str | None = None, linewidth: float = 1.4, alpha: float = 0.92, card_title: str = '', label: str = '', color: str | None = None, description: str = '', **figure_kwargs: Any) -> Pavage:
+    """Create a standalone 2D plane tessellation (`fx.Pavage`) with vector tiling and auto-checker."""
     ...
 def cohere(x: Any, y: Any = None, *, fs: float = 2.0, nfft: int = 256, noverlap: int | None = None, window: str = 'hann', detrend: str = 'mean', fmin: float | None = None, fmax: float | None = None, fill: bool = True, fill_alpha: float = 0.22, peaks: int | bool = 3, linewidth: float = 2.2, linestyle: str = 'solid', color: str | Sequence[str] | None = None, label: str | Sequence[str] | None = None, show_legend: bool | None = None, legend_pos: str = 'top', xlabel: str = 'Frequency (Hz)', ylabel: str = '', xlim: tuple[float, float] | None = None, ylim: tuple[float, float] | None = None, xmin: float | None = None, xmax: float | None = None, xstep: float | None = None, ymin: float | None = None, ymax: float | None = None, ystep: float | None = None, show_grid: bool = True, card_title: str = '', description: str = '', title: str = '', subtitle: str = '', size: tuple[int, int] = (720, 420), theme: str = 'dark', fps: int = 20, no_bg: bool = False, frameless: bool = False, row_span: int = 1, col_span: int = 1) -> CrossSpectrum:
     """Create a standalone Magnitude-Squared Coherence (`C_xy(f)`) chart between two signals."""
@@ -5041,6 +5178,63 @@ fig.number(
     n.style(accent="#34d399", accent_side="left")
     print(n)      # Or `n.print()` for live in-place updates!
     ```
+
+---
+
+<!-- source: docs/charts/pavage.md -->
+
+# `Pavage` — Escher Tessellations, Constructive `fx.Tile` & Auto-Checker (`fx.Pavage` / `fx.pavage` / `fig.pavage()`)
+
+**OOP Hierarchy**: `Visual` → `Scene` → **`Pavage`**
+
+Interactive 2D plane tessellation engine with a constructive **`fx.Tile`** builder, vector lattice gluing ($\vec{v}_1, \vec{v}_2$), mathematical auto-checker, and live Escher edge sculpting:
+
+- **Constructive `fx.Tile` Builder**:
+  - Start from `fx.Tile.square()`, `.hexagon()`, `.triangle()`, `.escher_monkey()`, `.escher_bird()`, or `.polygon_tile(pts)`.
+  - Combine, resize, rotate, and slide pieces via `.add(shape, offset=..., scale=..., rotate=...)` and `.subtract(...)`.
+  - Sculpt paired opposite edges via `.sculpt_edge("left", pts)` / `.sculpt_edge("bottom", pts)` so the complementary edge updates automatically to guarantee 100% tiling!
+- **Mathematical Auto-Checker (`tile.check_tiling(v1, v2)`)**:
+  - Verifies coverage, overlap, and gaps across the fundamental parallelogram `(v1, v2)` and displays a live `✓ Valid Tiling` / `⚠ Invalid` status badge.
+- **Interactive Live Escher Editor (`editable=True`)**:
+  - Drag the glowing control handles on the fundamental tile `(0, 0)` directly on `<canvas>` to morph the entire tiled plane at 60 FPS!
+
+## Signatures
+
+```python
+fx.pavage(
+    tile: Tile | str | Sequence[Sequence[float]] = "escher_monkey",
+    *,
+    v1: tuple[float, float] | None = None,
+    v2: tuple[float, float] | None = None,
+    repeat: tuple[int, int] = (5, 4),
+    colors: Sequence[str] | None = None,
+    show_vectors: bool = True,
+    show_checker: bool = True,
+    editable: bool = False,
+    edge_color: str | None = None,
+    linewidth: float = 1.4,
+    alpha: float = 0.92,
+    card_title: str = "",
+    label: str = "",
+    size: tuple[int, int] = (860, 480),
+    title: str = "",
+    theme: str = "dark",
+) -> Pavage
+```
+
+## Example
+
+```python
+import fluxio as fx
+
+# 1. Escher Monkey tessellation with live interactive sculpting handles
+fx.pavage("escher_monkey", show_vectors=True, editable=True, title="Escher Monkeys (Drag Handles)").show()
+
+# 2. Constructive Tile + Auto-Checker
+tile = fx.Tile.square().add("triangle", offset=(0.5, 0.0), scale=0.35).subtract("triangle", offset=(0.5, 1.0), scale=0.35)
+print(tile.check_tiling())
+fx.pavage(tile, show_vectors=True, title="Custom Constructive Tile").show()
+```
 
 ---
 

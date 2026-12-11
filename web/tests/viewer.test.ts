@@ -1971,6 +1971,7 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       "traces",
       "flame_graph",
       "model",
+      "pavage",
     ];
     expect(Object.keys(CHART_REGISTRY).sort()).toEqual(expectedKinds.sort());
     expect(lightenHex("#204060", 0.5)).toBe("#90a0b0");
@@ -4247,6 +4248,37 @@ describe("Fluxio TypeScript Viewer Core, Variants & Customization", () => {
       expect(cell.projection).toBe("ortho");
       expect(cell.vertices).toHaveLength(3);
       expect(cell.face_colors[0]).toBe("#ff00aa");
+    }
+  });
+
+  it("parses Pavage specs (Escher tile, lattice vectors, auto-checker, and editable handles)", () => {
+    const fig = parseFigureSpec({
+      version: "0.1",
+      id: "fig_pav",
+      rows: 1,
+      cols: 1,
+      cells: [
+        {
+          id: "c_pav",
+          kind: "pavage",
+          tile_name: "Escher Monkey",
+          polygon: [[0, 0], [1, 0], [1, 1], [0, 1]],
+          escher_left: [[-0.15, 0.4]],
+          escher_bottom: [[0.5, -0.15]],
+          v1: [1, 0],
+          v2: [0, 1],
+          repeat: [4, 3],
+          editable: true,
+          check: { valid: true, coverage: 1, overlap: 0, gap: 0, message: "Valid Tiling · 100% coverage" },
+        },
+      ],
+    });
+    const cell = fig.cells[0]!;
+    expect(cell.kind).toBe("pavage");
+    if (cell.kind === "pavage") {
+      expect(cell.editable).toBe(true);
+      expect(cell.check.valid).toBe(true);
+      expect(cell.escher_left).toHaveLength(1);
     }
   });
 });

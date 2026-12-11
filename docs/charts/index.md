@@ -442,6 +442,14 @@ Every preview below is **auto-generated directly by Python** (`uv run python -m 
       <p class="fx-gallery-desc">Interactive Flame & Icicle call-stack profiler with click-to-zoom, module/diff palettes, Ctrl+Click vscode:// source links, and built-in with fg.profile() cProfile capture.</p>
     </div>
   </a>
+  <a class="fx-gallery-card fx-amber" href="pavage/">
+    <img class="fx-gallery-thumb" src="../assets/charts/pavage.png" alt="Pavage — fig.pavage()" />
+    <div class="fx-gallery-body">
+      <span class="fx-gallery-badge">Scene</span>
+      <h3 class="fx-gallery-title">Pavage — fig.pavage()</h3>
+      <p class="fx-gallery-desc">Escher-style 2D plane tessellations with constructive fx.Tile builder (.add/.subtract/.sculpt_edge), vector lattice gluing, mathematical auto-checker, and live handle sculpting.</p>
+    </div>
+  </a>
   <a class="fx-gallery-card fx-cyan" href="geomap/">
     <img class="fx-gallery-thumb" src="../assets/charts/geomap.png" alt="Geomap — fig.geomap()" />
     <div class="fx-gallery-body">
